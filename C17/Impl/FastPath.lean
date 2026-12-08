@@ -159,7 +159,7 @@ theorem drop_plain (c : Utf8.Cursor s) (h : c.pos.toNat < s.bytes.size)
     drop (ofCursor c) (n + 1) = drop (ofCursor (c.ascii h (Plain.lt_of_plain _ hb))) n := by
   rw [FiniteStream.drop, next?_plain c h hb]
 
-theorem toList_end (c : Utf8.Cursor s) (h : ¬c.pos < s.bytes.usize) : toList (ofCursor c) = [] := by
+theorem toList_end (c : Utf8.Cursor s) (h : ¬c.pos < s.usize) : toList (ofCursor c) = [] := by
   have e : Utf8.Cursor.next? c = none := by unfold Utf8.Cursor.next?; split; contradiction; rfl
   have : next? (ofCursor c) = none := by
     show Splices.next? _ = _
@@ -172,7 +172,7 @@ theorem pos_ascii (c : Utf8.Cursor s) (h : c.pos.toNat < s.bytes.size) (hb) :
 /-- Skip the bytes from `c` on that satisfy `q`, all plain. -/
 @[specialize] def skip (q : UInt8 → Bool) (hq : ∀ b, q b → Plain.isPlain b) (c : Utf8.Cursor s) :
     Utf8.Cursor s :=
-  if h : c.pos < s.bytes.usize then
+  if h : c.pos < s.usize then
     have hlt := c.lt_of_lt_usize h
     if hb : q (s.bytes.uget c.pos hlt) then skip q hq (c.ascii hlt (Plain.lt_of_plain _ (hq _ hb)))
     else c
@@ -205,7 +205,7 @@ theorem skip_stop (q : UInt8 → Bool) (hq : ∀ b, q b → Plain.isPlain b) (c 
   fun_induction skip q hq c with
   | case1 c _ _ _ ih => exact ih h
   | case2 c _ _ hb => exact Bool.eq_false_iff.mpr hb
-  | case3 c h' => exact absurd (USize.lt_iff_toNat_lt.mpr (Utf8.toNat_usize s.small ▸ h)) h'
+  | case3 c h' => exact absurd (USize.lt_iff_toNat_lt.mpr (s.toNat_usize ▸ h)) h'
 
 /-- The lexeme at `p` that ends at `d`, `n` characters on. -/
 @[inline] def lexemeTo {L : List Char → Prop} (p : Phase2 s) (d : Utf8.Cursor s) (n : Nat)
@@ -231,7 +231,7 @@ theorem skip_offset (q : UInt8 → Bool) (hq : ∀ b, q b → Plain.isPlain b) (
 
 /-! ### White space -/
 
-theorem space_munch (c : Utf8.Cursor s) (h : ¬(skip Plain.isSpace Plain.plain_of_space c).pos < s.bytes.usize ∨
+theorem space_munch (c : Utf8.Cursor s) (h : ¬(skip Plain.isSpace Plain.plain_of_space c).pos < s.usize ∨
       ∃ hlt, Plain.isPlain (byte (skip Plain.isSpace Plain.plain_of_space c) hlt)) :
     MaxMunch WhiteSpaces (toList (ofCursor c))
       (some (toList (ofCursor (skip Plain.isSpace Plain.plain_of_space c)))) := by
@@ -255,7 +255,7 @@ def space (p : Phase2 s) : Lexeme WhiteSpaces p := whiteSpaces.lexemeOfEmpty nof
 @[inline] def spaceFast (p : Phase2 s) : Lexeme WhiteSpaces p :=
   let c := p.inner.inner
   let d := skip Plain.isSpace Plain.plain_of_space c
-  if h : d.pos < s.bytes.usize then
+  if h : d.pos < s.usize then
     have hlt := d.lt_of_lt_usize h
     if hb : Plain.isPlain (s.bytes.uget d.pos hlt) then
       lexemeTo p d (d.pos - c.pos).toNat (skip_offset ..) (space_munch c (.inr ⟨hlt, hb⟩))
@@ -284,7 +284,7 @@ theorem run_munch {L : List Char → Prop} (q : UInt8 → Bool) (hq : ∀ b, q b
     (hL : ∀ w, (∀ y ∈ w, ∃ b, q b ∧ y = Char.ofUInt8 b) → L (Char.ofUInt8 (byte c hlt) :: w))
     (hstop : ∀ w b x, (∀ y ∈ w, ∃ b, q b ∧ y = Char.ofUInt8 b) → P b → q b = false →
       ¬L (Char.ofUInt8 (byte c hlt) :: w ++ Char.ofUInt8 b :: x))
-    (h : ¬(skip q hq (c.ascii hlt (Plain.lt_of_plain _ ha))).pos < s.bytes.usize ∨
+    (h : ¬(skip q hq (c.ascii hlt (Plain.lt_of_plain _ ha))).pos < s.usize ∨
       ∃ hd, P (byte (skip q hq (c.ascii hlt (Plain.lt_of_plain _ ha))) hd)) :
     MaxMunch L (toList (ofCursor c))
       (some (toList (ofCursor (skip q hq (c.ascii hlt (Plain.lt_of_plain _ ha)))))) := by
@@ -312,7 +312,7 @@ theorem numberStop_plain (b : UInt8) (h : numberStop b) : Plain.isPlain b := by
 theorem ident_munch {header} (c : Utf8.Cursor s) (hlt : c.pos.toNat < s.bytes.size)
     (ha : Plain.isNondigit (byte c hlt))
     (h : ¬(skip Plain.isIdent Plain.plain_of_ident
-        (c.ascii hlt (Plain.lt_of_plain _ (ident_of_nondigit _ ha).2))).pos < s.bytes.usize ∨
+        (c.ascii hlt (Plain.lt_of_plain _ (ident_of_nondigit _ ha).2))).pos < s.usize ∨
       ∃ hd, identStop (byte (skip Plain.isIdent Plain.plain_of_ident
         (c.ascii hlt (Plain.lt_of_plain _ (ident_of_nondigit _ ha).2))) hd)) :
     MaxMunch (PreprocessingToken header) (toList (ofCursor c))
@@ -333,7 +333,7 @@ theorem ident_munch {header} (c : Utf8.Cursor s) (hlt : c.pos.toNat < s.bytes.si
 theorem number_munch {header} (c : Utf8.Cursor s) (hlt : c.pos.toNat < s.bytes.size)
     (ha : Plain.isDigit (byte c hlt))
     (h : ¬(skip Plain.isNumber Plain.plain_of_number
-        (c.ascii hlt (Plain.lt_of_plain _ (number_of_digit _ ha)))).pos < s.bytes.usize ∨
+        (c.ascii hlt (Plain.lt_of_plain _ (number_of_digit _ ha)))).pos < s.usize ∨
       ∃ hd, numberStop (byte (skip Plain.isNumber Plain.plain_of_number
         (c.ascii hlt (Plain.lt_of_plain _ (number_of_digit _ ha)))) hd)) :
     MaxMunch (PreprocessingToken header) (toList (ofCursor c))
@@ -463,14 +463,14 @@ verified lexers.
 The type is the specification: `{x // x = element? header p}` has one inhabitant. -/
 @[inline] def elementSub (header : Bool) (p : Phase2 s) : {x // x = element? header p} :=
   let c := p.inner.inner
-  if h : c.pos < s.bytes.usize then
+  if h : c.pos < s.usize then
     have hlt := c.lt_of_lt_usize h
     let a := s.bytes.uget c.pos hlt
     if ha : Plain.isNondigit a then
       have fa := Plain.nondigit _ ha
       have hp := (ident_of_nondigit _ ha).2
       let d := skip Plain.isIdent Plain.plain_of_ident (c.ascii hlt (Plain.lt_of_plain _ hp))
-      if hd : d.pos < s.bytes.usize then
+      if hd : d.pos < s.usize then
         have hdlt := d.lt_of_lt_usize hd
         if he : identStop (s.bytes.uget d.pos hdlt) then
           let t := lexemeTo p d (d.pos - c.pos).toNat (run_offset _ _ c hlt hp)
@@ -485,7 +485,7 @@ The type is the specification: `{x // x = element? header p}` has one inhabitant
       have fa := Plain.digit _ ha
       have hp := number_of_digit _ ha
       let d := skip Plain.isNumber Plain.plain_of_number (c.ascii hlt (Plain.lt_of_plain _ hp))
-      if hd : d.pos < s.bytes.usize then
+      if hd : d.pos < s.usize then
         have hdlt := d.lt_of_lt_usize hd
         if he : numberStop (s.bytes.uget d.pos hdlt) then
           let t := lexemeTo p d (d.pos - c.pos).toNat (run_offset _ _ c hlt hp)
@@ -499,7 +499,7 @@ The type is the specification: `{x // x = element? header p}` has one inhabitant
     else if ha : a = 0x22 then
       have hp : Plain.isPlain a := by rw [ha]; rfl
       let d := skip Plain.isSChar (fun b h => (Plain.schar b h).1) (c.ascii hlt (Plain.lt_of_plain _ hp))
-      if hd : d.pos < s.bytes.usize then
+      if hd : d.pos < s.usize then
         have hdlt := d.lt_of_lt_usize hd
         if he : s.bytes.uget d.pos hdlt = 0x22 then
           have he' : Plain.isPlain (s.bytes.uget d.pos hdlt) := by rw [he]; rfl
@@ -514,7 +514,7 @@ The type is the specification: `{x // x = element? header p}` has one inhabitant
       have hp : Plain.isPlain a := by rw [ha]; rfl
       let c₁ := c.ascii hlt (Plain.lt_of_plain _ hp)
       let d := skip Plain.isCChar (fun b h => (Plain.cchar b h).1) c₁
-      if hd : d.pos < s.bytes.usize then
+      if hd : d.pos < s.usize then
         have hdlt := d.lt_of_lt_usize hd
         if he : s.bytes.uget d.pos hdlt = 0x27 ∧ d.pos ≠ c₁.pos then
           have he' : Plain.isPlain (s.bytes.uget d.pos hdlt) := by rw [he.1]; rfl

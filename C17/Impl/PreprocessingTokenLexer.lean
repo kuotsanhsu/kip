@@ -282,16 +282,16 @@ end
 /-- `c-char-sequence` and `s-char-sequence`, for the characters `P` that need no escape. -/
 @[inline] def escapedSequence (P : Char → Prop) [DecidablePred P] [CharClass P]
     (hP : ∀ c, HexadecimalDigit c → P c) (hd : (sat P).first.Disjoint escape.first := by decide) :
-    Lexer (Sequence fun w => Single P w ∨ EscapeSequence w) :=
+    Lexer (Plus fun w => Single P w ∨ EscapeSequence w) :=
   let x := (sat P).orElse escape rfl hd
   (x.seq (many x rfl rfl) rfl).subst fun _ =>
-    (((Sequence.iff_star' fun | .inr h => escapeSequence_ne_nil h).trans
+    (((Plus.iff_star' fun | .inr h => escapeSequence_ne_nil h).trans
       (and_congr_left' (star_escape hP))).trans (Star.cons_iff (x.not_nil rfl))).symm
 
 /-! ## Character constants (6.4.4.4) and string literals (6.4.5) -/
 
-@[inline] def cChars : Lexer (Sequence CChar) := escapedSequence CPlain fun _ => cPlain_of_hex
-@[inline] def sChars : Lexer (Sequence SChar) := escapedSequence SPlain fun _ => sPlain_of_hex
+@[inline] def cChars : Lexer (Plus CChar) := escapedSequence CPlain fun _ => cPlain_of_hex
+@[inline] def sChars : Lexer (Plus SChar) := escapedSequence SPlain fun _ => sPlain_of_hex
 
 @[inline] def charConst : Lexer CharacterConstant :=
   ((sat CharPrefix).opt.seq ((eq '\'').seq (cChars.seq (eq '\'')))).subst fun w => {
@@ -342,8 +342,8 @@ def punctuatorTrie : Trie := .ofList (punctuators.map String.toList)
 @[inline] def punct : Lexer Punctuator := oneOf (punctuators.map String.toList) punctuatorTrie
 
 theorem sequence_single_iff {p : Char → Prop} {w} :
-    Sequence (Single p) w ↔ ∃ u v, Single p u ∧ (∀ c ∈ v, p c) ∧ w = u ++ v :=
-  Sequence.iff_star.trans <| exists_congr fun _ => exists_congr fun _ =>
+    Plus (Single p) w ↔ ∃ u v, Single p u ∧ (∀ c ∈ v, p c) ∧ w = u ++ v :=
+  Plus.iff_star.trans <| exists_congr fun _ => exists_congr fun _ =>
     and_congr_right' (and_congr_left' Star.single_iff)
 
 @[inline] def headerName : Lexer HeaderName :=

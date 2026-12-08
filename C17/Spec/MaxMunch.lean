@@ -159,7 +159,7 @@ theorem star_none (h : MaxMunch L l none) : MaxMunch (Star L) l (some l) where
   sound | _, rfl => ⟨[], .nil, rfl⟩
   max
     | _, _, .nil, rfl => ⟨l, rfl, List.suffix_refl l⟩
-    | _, _, .cons hu _, e => (h.max_none hu (e.trans (List.append_assoc ..))).elim
+    | _, _, .cons _ _ hu _, e => (h.max_none hu (e.trans (List.append_assoc ..))).rec
 
 /-- A word of `L`, then the longest match of `Star L`, is the longest match of `Star L`, if no
 character that continues a word of `L` starts a word of `Star L`. -/
@@ -167,10 +167,10 @@ theorem star {m} (hd : ∀ w c x w', L w → L (w ++ c :: x) → Star L (c :: w'
     (h₁ : MaxMunch L l (some m)) (h₂ : MaxMunch (Star L) m (some r)) :
     MaxMunch (Star L) l (some r) :=
   h₁.sound_some.elim fun u ⟨hu, e₁⟩ => h₂.sound_some.elim fun v ⟨hv, e₂⟩ =>
-  ⟨fun | _, rfl => ⟨u ++ v, .cons hu hv,
+  ⟨fun | _, rfl => ⟨u ++ v, .cons _ _ hu hv,
       e₁.trans <| (congrArg (u ++ ·) e₂).trans (List.append_assoc ..).symm⟩, fun
     | _, _, .nil, rfl => ⟨r, rfl, h₂.suffix.trans h₁.suffix⟩
-    | _, _, .cons hu hv, e => ⟨r, rfl,
+    | _, _, .cons _ _ hu hv, e => ⟨r, rfl,
       match h₁.split hd hu hv (e.trans (List.append_assoc ..)) with
       | .inl e' => h₂.max_some hv e'
       | .inr ⟨_, hs⟩ => h₂.suffix.trans hs⟩⟩

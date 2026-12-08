@@ -101,7 +101,7 @@ def CChar (w : List Char) : Prop :=
 **DD 6.4.4.4p1** `Behavior.noU8CharacterConstant`: no `u8`, so `u8'x'` is an identifier and a
 character constant. -/
 inductive CharacterConstant : List Char → Prop
-  | mk (p : Opt fun c => c = 'L' ∨ c = 'u' ∨ c = 'U') s : Sequence CChar s →
+  | mk (p : Opt fun c => c = 'L' ∨ c = 'u' ∨ c = 'U') s : Plus CChar s →
       CharacterConstant (p ++ '\'' :: (s ++ ['\'']))
 
 /-! ## String literals (6.4.5) -/
@@ -114,7 +114,7 @@ def SChar (w : List Char) : Prop :=
   Single (fun c => c ≠ '"' ∧ c ≠ '\\' ∧ c ≠ '\n') w ∨ EscapeSequence w
 
 inductive StringLiteral : List Char → Prop
-  | mk (p : Opt EncodingPrefix) (s : Opt (Sequence SChar)) : StringLiteral (p ++ '"' :: (s ++ ['"']))
+  | mk (p : Opt EncodingPrefix) (s : Opt (Plus SChar)) : StringLiteral (p ++ '"' :: (s ++ ['"']))
 
 /-! ## Punctuators (6.4.6) -/
 
@@ -145,8 +145,8 @@ def QChar (c : Char) : Prop := c ≠ '\n' ∧ c ≠ '"'
 * **DD 6.4.9p1, 6.4.7p3** `Behavior.commentInHeaderName`: `//` and `/*` within are part of the
   header name, not comments. -/
 inductive HeaderName : List Char → Prop
-  | angle s : Sequence (Single HChar) s → HeaderName ('<' :: (s ++ ['>']))
-  | quote s : Sequence (Single QChar) s → HeaderName ('"' :: (s ++ ['"']))
+  | angle s : Plus (Single HChar) s → HeaderName ('<' :: (s ++ ['>']))
+  | quote s : Plus (Single QChar) s → HeaderName ('"' :: (s ++ ['"']))
 
 /-! ## Preprocessing tokens (6.4) -/
 
@@ -485,7 +485,7 @@ theorem punctuator_of {a v}
 A quote that ends a literal cannot sit inside a longer one: within the characters of a literal a
 quote follows a backslash. -/
 
-theorem Sequence.mem_single {p : Char → Prop} {s} (h : Sequence (Single p) s) : ∀ c ∈ s, p c := by
+theorem Sequence.mem_single {p : Char → Prop} {s} (h : Plus (Single p) s) : ∀ c ∈ s, p c := by
   induction h with
   | single w h => obtain ⟨c, hc, rfl⟩ := h; simpa using hc
   | tail s w _ h ih =>
@@ -511,7 +511,7 @@ theorem Star.quote_escaped {P : Char → Prop} {q : Char} (hq : ¬P q) (hb : q �
     ∀ w y, z = w ++ q :: y → (∀ c ∈ w, c ≠ '\\') → False := by
   induction h with
   | nil => intro w y e; simp at e
-  | cons hu _ ih =>
+  | cons _ _ hu _ ih =>
     intro w y e hw
     rcases List.append_eq_append_iff.mp e with ⟨a, e₁, e₂⟩ | ⟨_ | ⟨d, b⟩, e₁, e₂⟩
     · exact ih a y e₂ fun c hc => hw c (e₁ ▸ List.mem_append_right _ hc)
@@ -529,11 +529,12 @@ theorem Star.quote_escaped {P : Char → Prop} {q : Char} (hq : ¬P q) (hb : q �
         | nil => exact hb (List.cons.inj e₁).1.symm
         | cons v w => exact hw v (.head _) (List.cons.inj e₁).1.symm
 
-theorem Star.of_chars {P : Char → Prop} {E : List Char → Prop} {w} (h : ∀ c ∈ w, P c) :
-    Star (fun u => Single P u ∨ E u) w := by
-  induction w with
-  | nil => exact .nil
-  | cons c w ih => exact .cons (u := [c]) (.inl ⟨c, h c (.head _), rfl⟩) (ih fun d hd => h d (.tail _ hd))
+theorem Star.of_chars {P : Char → Prop} {L : List Char → Prop} {w} (h : ∀ c ∈ w, P c) :
+    Star (fun u => Single P u ∨ L u) w :=
+  match w with
+  | [] => .nil
+  | c :: w => .cons [c] w (.inl ⟨c, h c (.head w), rfl⟩) (of_chars fun d hd => h d (hd.tail c))
+
 
 /-- The quote that ends `s` and then `q`: if `s ++ [q]` is `w ++ q :: c :: x`, that `q` is in `s`. -/
 theorem split_quote {s w x : List Char} {q c} (e : s ++ [q] = w ++ q :: c :: x) :
@@ -548,14 +549,14 @@ theorem StringLiteral.of_chars {w} (hw : ∀ c ∈ w, c ≠ '"' ∧ c ≠ '\\' �
   cases w with
   | nil => exact .mk none none
   | cons c w =>
-    have : Sequence SChar (c :: w) :=
-      (Sequence.iff_star' fun h => h.elim (fun ⟨_, _, e⟩ => nomatch e)
+    have : Plus SChar (c :: w) :=
+      (Plus.iff_star' fun h => h.elim (fun ⟨_, _, e⟩ => nomatch e)
         fun h => match EscapeSequence.head h with | ⟨_, e⟩ => nomatch e).mpr ⟨Star.of_chars hw, nofun⟩
     exact .mk none (some ⟨_, this⟩)
 
 theorem CharacterConstant.of_chars {w} (hw : ∀ c ∈ w, c ≠ '\'' ∧ c ≠ '\\' ∧ c ≠ '\n')
     (hn : w ≠ []) : CharacterConstant ('\'' :: (w ++ ['\''])) :=
-  .mk none w <| (Sequence.iff_star' fun h => h.elim (fun ⟨_, _, e⟩ => nomatch e)
+  .mk none w <| (Plus.iff_star' fun h => h.elim (fun ⟨_, _, e⟩ => nomatch e)
     fun h => match EscapeSequence.head h with | ⟨_, e⟩ => nomatch e).mpr ⟨Star.of_chars hw, hn⟩
 
 /-- **A string literal ends at its closing quote**, when no backslash comes before it: no
@@ -599,9 +600,9 @@ theorem string_stop {header : Bool} {w c x} (hw : ∀ y ∈ w, y ≠ '"' ∧ y �
       · obtain ⟨b, e'⟩ := e (s := []) rfl
         simp at e'
       · obtain ⟨b, rfl⟩ := e rfl
-        obtain ⟨u₁, v₁, hu₁, hv₁, e₁⟩ := Sequence.iff_star.mp hs
+        obtain ⟨u₁, v₁, hu₁, hv₁, e₁⟩ := Plus.iff_star.mp hs
         exact Star.quote_escaped (P := fun c => c ≠ '"' ∧ c ≠ '\\' ∧ c ≠ '\n') (by simp) (by decide)
-          (.cons hu₁ hv₁) w b e₁.symm hb
+          (.cons u₁ v₁ hu₁ hv₁) w b e₁.symm hb
     · rcases hp with rfl | rfl | rfl | rfl <;> simp at hu
   | punctuator _ hp =>
     subst hu
@@ -631,9 +632,9 @@ theorem char_stop {header : Bool} {w c x} (hw : ∀ y ∈ w, y ≠ '\'' ∧ y �
         apply split_quote (c := c) (x := x)
         simp at hu
         simpa using hu.symm
-      obtain ⟨u₁, v₁, hu₁, hv₁, e₁⟩ := Sequence.iff_star.mp hs
+      obtain ⟨u₁, v₁, hu₁, hv₁, e₁⟩ := Plus.iff_star.mp hs
       exact Star.quote_escaped (P := fun c => c ≠ '\'' ∧ c ≠ '\\' ∧ c ≠ '\n') (by simp) (by decide)
-        (.cons hu₁ hv₁) w b e₁.symm hb
+        (.cons u₁ v₁ hu₁ hv₁) w b e₁.symm hb
     · rcases hp with rfl | rfl | rfl <;> simp at hu
   | string_literal _ hs =>
     obtain ⟨d, v, e', h⟩ := hs.head

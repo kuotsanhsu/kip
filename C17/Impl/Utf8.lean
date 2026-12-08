@@ -1,4 +1,5 @@
 import C17.Impl.FiniteStream
+import C17.Impl.ByteArray
 import Std.WP
 
 /-! # UTF-8 source files
@@ -239,10 +240,8 @@ theorem loop_eq {a : ByteArray} {hs : a.size < USize.size} {i : USize} {hi : i.t
 /-! ## Validated sources -/
 
 /-- The bytes of a source file: valid UTF-8, and small enough to index with `USize`. -/
-structure Source where
-  bytes : ByteArray
+structure Source extends ByteArray.Small where
   valid : bytes.IsValidUTF8
-  small : bytes.size < USize.size
 
 /-- What an error says about the bytes. -/
 def Error.Spec (a : ByteArray) : Error → Prop
@@ -271,21 +270,22 @@ where finally
 
 open Std.WP in
 /-- `validate.spec` as a plain statement about the result. -/
-theorem validate_spec (a : ByteArray) :
-    match validate a with
-    | .ok _ => a.IsValidUTF8 ∧ a.size < USize.size
-    | .error e => e.Spec a :=
-  Except.of_eq_wp rfl (fun (r : Except Error Unit) => match r with
-    | .ok _ => a.IsValidUTF8 ∧ a.size < USize.size
-    | .error e => e.Spec a)
-    (Triple.iff.mp (validate.spec a) (Lean.Order.top_prop_eq ▸ trivial))
+theorem validate_spec (bytes : ByteArray) :
+    match validate bytes with
+    | .ok _ => bytes.IsValidUTF8 ∧ bytes.size < USize.size
+    | .error e => e.Spec bytes :=
+  Except.of_eq_wp rfl fun
+    | .ok (_ : Unit) => bytes.IsValidUTF8 ∧ bytes.size < USize.size
+    | .error (e : Error) => e.Spec bytes
+    (Triple.iff.mp (validate.spec bytes) (Lean.Order.top_prop_eq.mpr trivial))
 
 /-- The bytes as a validated source, or why not. -/
-@[inline] def Source.check (a : ByteArray) : Except Error Source :=
-  match h : validate a with
+@[inline]
+def Source.check (bytes : ByteArray) : Except Error Source :=
+  match h : validate bytes with
   | .ok () =>
-    have := validate_spec a
-    .ok ⟨a, by rw [h] at this; exact this.1, by rw [h] at this; exact this.2⟩
+    have := validate_spec bytes
+    .ok {bytes, small := by rw [h] at this; exact this.2, valid := by rw [h] at this; exact this.1}
   | .error e => .error e
 
 /-! ## Reading a validated source -/
@@ -304,7 +304,8 @@ variable {s : Source}
 theorem ext {c d : Cursor s} (h : c.pos = d.pos) : c = d := by
   cases c; cases d; cases h; rfl
 
-@[inline] def start (s : Source) : Cursor s :=
+@[inline]
+def start (s : Source) : Cursor s :=
   ⟨0, by simp, by simpa [ByteArray.extract_zero_size] using s.valid⟩
 
 theorem isSome_decode (c : Cursor s) (h : c.pos.toNat < s.bytes.size) :
@@ -312,7 +313,8 @@ theorem isSome_decode (c : Cursor s) (h : c.pos.toNat < s.bytes.size) :
   match decode_of_valid c.rest h with | ⟨_, hd, _⟩ => by simp [hd]
 
 /-- The character at the cursor, and the cursor after it. -/
-@[inline] def step (c : Cursor s) (h : c.pos.toNat < s.bytes.size) : Char × Cursor s :=
+@[inline]
+def step (c : Cursor s) (h : c.pos.toNat < s.bytes.size) : Char × Cursor s :=
   let ch := s.bytes.utf8DecodeChar c.pos.toNat (c.isSome_decode h)
   have hd : s.bytes.utf8DecodeChar? c.pos.toNat = some ch := by simp [ch, ByteArray.utf8DecodeChar]
   have hle := ByteArray.le_size_of_utf8DecodeChar?_eq_some hd
@@ -321,15 +323,17 @@ theorem isSome_decode (c : Cursor s) (h : c.pos.toNat < s.bytes.size) :
     obtain ⟨d, hd', hv⟩ := decode_of_valid c.rest h
     rw [hd] at hd'; cases hd'; exact hv⟩)
 
-theorem lt_of_lt_usize (c : Cursor s) (h : c.pos < s.bytes.usize) : c.pos.toNat < s.bytes.size :=
-  toNat_usize s.small ▸ USize.lt_iff_toNat_lt.mp h
+theorem lt_of_lt_usize (c : Cursor s) (h : c.pos < s.usize) : c.pos.toNat < s.bytes.size :=
+  trans (USize.lt_iff_toNat_lt.mp h) s.toNat_usize
 
 /-- The model: decode with core's decoder. -/
-@[inline] def next? (c : Cursor s) : Option (Char × Cursor s) :=
-  if h : c.pos < s.bytes.usize then some (c.step (c.lt_of_lt_usize h)) else none
+@[inline]
+def next? (c : Cursor s) : Option (Char × Cursor s) :=
+  if h : c.pos < s.usize then some (c.step (c.lt_of_lt_usize h)) else none
 
 /-- The cursor past an ASCII byte. -/
-@[inline] def ascii (c : Cursor s) (h : c.pos.toNat < s.bytes.size) (hb : s.bytes[c.pos.toNat] < 0x80) :
+@[inline]
+def ascii (c : Cursor s) (h : c.pos.toNat < s.bytes.size) (hb : s.bytes[c.pos.toNat] < 0x80) :
     Cursor s :=
   ⟨c.pos + 1, by rw [toNat_succ_of_lt s.small h]; omega, by
     rw [toNat_succ_of_lt s.small h]
@@ -347,8 +351,9 @@ theorem step_of_lt (c : Cursor s) (h : c.pos.toNat < s.bytes.size) (hb : s.bytes
   rfl
 
 /-- **Refinement of `next?`.** ASCII is decoded inline. -/
-@[inline] def nextFast? (c : Cursor s) : Option (Char × Cursor s) :=
-  if h : c.pos < s.bytes.usize then
+@[inline]
+def nextFast? (c : Cursor s) : Option (Char × Cursor s) :=
+  if h : c.pos < s.usize then
     have hlt := c.lt_of_lt_usize h
     if hb : s.bytes.uget c.pos hlt < 0x80 then some (Char.ofUInt8 (s.bytes.uget c.pos hlt), c.ascii hlt hb)
     else some (c.step hlt)
@@ -359,9 +364,10 @@ theorem next?_ascii (c : Cursor s) (h : c.pos.toNat < s.bytes.size) (hb : s.byte
   unfold next?
   split
   · rw [step_of_lt c _ hb]
-  · exact absurd (USize.lt_iff_toNat_lt.mpr (toNat_usize s.small ▸ h)) ‹_›
+  · exact absurd (USize.lt_iff_toNat_lt.mpr (trans h s.toNat_usize)) ‹_›
 
-@[csimp] theorem next?_eq_nextFast? : @next? = @nextFast? := by
+@[csimp]
+theorem next?_eq_nextFast? : @next? = @nextFast? := by
   funext s c
   unfold nextFast?
   split
@@ -391,7 +397,7 @@ theorem next?_eq_none {c : Cursor s} (h : c.next? = none) : s.bytes.size ≤ c.p
   split at h
   · cases h
   · rename_i hlt
-    exact Nat.le_of_not_lt fun h' => hlt (USize.lt_iff_toNat_lt.mpr (toNat_usize s.small ▸ h'))
+    exact Nat.le_of_not_lt fun h' => hlt (USize.lt_iff_toNat_lt.mpr (trans h' s.toNat_usize))
 
 /-- The characters from the cursor on. -/
 def toList (c : Cursor s) : List Char :=

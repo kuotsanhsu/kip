@@ -268,4 +268,3 @@ theorem element?_of_ppToken_long (t : Lexeme (PreprocessingToken header) s) {c w
   simp [hl]
 
 end
-

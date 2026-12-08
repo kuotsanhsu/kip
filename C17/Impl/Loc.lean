@@ -16,6 +16,7 @@ counted, although phase 3 replaces the comment by one space. -/
 
 namespace FiniteStream
 
+universe u
 variable {ρ : Type u} [FiniteStream ρ Char] {origin : ρ}
 
 /-- A position in `origin`, with the number of new-line characters before it. -/

@@ -1,7 +1,3 @@
-/-! # Lists
-
-Induction from the back, and `List.All`, for reading left-recursive grammar rules. -/
-
 namespace List
 
 variable {α}

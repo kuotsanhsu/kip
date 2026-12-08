@@ -11,27 +11,49 @@ structure Trigraphs (ρ : Type) where
 
 namespace Trigraphs
 
-open FiniteStream
-
 variable {ρ : Type} [FiniteStream ρ Char]
 
 /-- The next character: a `?` looks two characters ahead. -/
-@[inline] def next? (s : Trigraphs ρ) : Option (Char × Trigraphs ρ) :=
+@[inline]
+def next? (s : Trigraphs ρ) : Option (Char × Trigraphs ρ) :=
   match FiniteStream.next? s.inner with
   | none => none
   | some (c, t) =>
     if c = '?' then
       match FiniteStream.next? t with
+      | none => some ('?', ⟨t⟩)
       | some (d, u) =>
         if d = '?' then
           match FiniteStream.next? u with
-          | some (e, v) => match trigraph? e with
+          | none => some ('?', ⟨t⟩)
+          | some (e, v) =>
+            match trigraph? e with
             | some f => some (f, ⟨v⟩)
             | none => some ('?', ⟨t⟩)
-          | none => some ('?', ⟨t⟩)
         else some ('?', ⟨t⟩)
-      | none => some ('?', ⟨t⟩)
     else some (c, ⟨t⟩)
+
+@[simp]
+theorem trigraphs_nil : trigraphs [] = [] := by rw [trigraphs]
+
+variable {c : Char} {w : List Char}
+
+theorem trigraphs_qq_of_none (h : trigraph? c = none) :
+    trigraphs ('?' :: '?' :: c :: w) = '?' :: trigraphs ('?' :: c :: w) := by
+  rw [trigraphs, h]
+
+theorem trigraphs_of_ne (h : c ≠ '?') : trigraphs (c :: w) = c :: trigraphs w :=
+  match c, w with
+  | '?', _ => absurd rfl h
+  | c, [] => by rw [trigraphs]; simp_all
+  | c, [_] => by rw [trigraphs]; simp_all
+  | c, _ :: _ :: _ => by rw [trigraphs]; simp_all
+
+theorem trigraphs_q_of_ne (h : c ≠ '?') :
+    trigraphs ('?' :: c :: w) = '?' :: trigraphs (c :: w) := by
+  match c, w with
+  | '?', _ => exact absurd rfl h
+  | d, w => rw [trigraphs]; simp_all
 
 instance : FiniteStream (Trigraphs ρ) Char where
   next?

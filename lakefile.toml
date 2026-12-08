@@ -1,0 +1,14 @@
+name = "c17"
+defaultTargets = ["C17", "c17scan"]
+
+[leanOptions]
+autoImplicit = false
+relaxedAutoImplicit = false
+
+[[lean_lib]]
+name = "C17"
+globs = ["C17.+"]
+
+[[lean_exe]]
+name = "c17scan"
+root = "Main"

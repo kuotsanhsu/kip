@@ -1,4 +1,5 @@
 import C17.Spec.Characters
+import C17.Spec.List
 
 /-! # Comments (6.4.9) and white space (5.1.1.2)
 
@@ -12,11 +13,11 @@ reads them, with the tokens, from logical source lines.
   is one run of white-space characters, new-lines included; comments are lexemes of their own. -/
 
 /-- A sequence of white-space characters (6.4p3), maybe empty. -/
-def WhiteSpaces (w : List Char) : Prop := ∀ c ∈ w, WhiteSpace c
+def WhiteSpaces (w : List Char) : Prop := w.All WhiteSpace
 
 /-- `/*`, then everything up to the first `*/` after it, which ends the comment (6.4.9p1). -/
 def BlockComment (w : List Char) : Prop :=
-  ∃ s, w = '/' :: '*' :: (s ++ ['*', '/']) ∧ ¬['*', '/'] <:+: s
+  ∃ s, w = '/' :: '*' :: s ++ ['*', '/'] ∧ ¬['*', '/'] <:+: s
 
 /-- `//`, then characters up to, but not including, a new-line (6.4.9p2).
 

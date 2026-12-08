@@ -10,6 +10,7 @@ open FiniteStream Lexer
 
 section Examples
 open PreprocessingToken
+open ByteArray (Cursor)
 
 -- 6.4p5, EXAMPLE 1: pp-numbers, whether or not they are valid constants
 example : PreprocessingToken false "1Ex".toList := by decide +kernel
@@ -25,10 +26,8 @@ example : ¬PreprocessingToken false "\"..\\listing.dir\"".toList := by decide +
 -- tokens as positions, on characters of a `String` or bytes of a `ByteArray`
 #guard (lexeme? false "x+++++y".chars).map (·.offset) == some 1
 #guard ((lexeme? false "++++y".chars).map Lexeme.text) == some "++".toList
-#guard (match "0x1fULL+1".toUTF8.cursor? with
-  | some c => (lexeme? false c).map Lexeme.text | none => none) == some "0x1fULL".toList
-#guard (match "<a.h>".toUTF8.cursor? with
-  | some c => ((lexeme? true c).map (·.offset), (lexeme? false c).map (·.offset)) | none => (none, none))
-  == (some 5, some 1)
+#guard (lexeme? false (Cursor.start "0x1fULL+1".toSmall)).map Lexeme.text == some "0x1fULL".toList
+#guard (let c := Cursor.start "<a.h>".toSmall
+  ((lexeme? true c).map (·.offset), (lexeme? false c).map (·.offset))) == (some 5, some 1)
 
 end Examples
