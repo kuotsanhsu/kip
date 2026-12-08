@@ -1,0 +1,10 @@
+import C17.Proof.Lines
+import C17.Proof.PreprocessingToken
+import C17.Proof.Scanner
+import C17.Proof.Utf8
+
+/-! # Correctness proofs
+
+Theorems about the implementation that the code itself does not need: that the UTF-8 cursor reads
+the file's characters, what phase 3 returns at the end, at white space and at comments, that its
+pieces concatenate back to the input, how lines are counted, and when a header name is undefined. -/
