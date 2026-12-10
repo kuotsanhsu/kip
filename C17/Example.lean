@@ -1,3 +1,4 @@
+import C17.Example.Characters
 import C17.Example.IntegerConstant
 import C17.Example.Phases
 import C17.Example.PreprocessingToken

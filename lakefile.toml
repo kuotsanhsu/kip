@@ -1,13 +1,25 @@
 name = "c17"
 defaultTargets = ["C17", "c17scan"]
+testDriver = "C17Examples"
 
 [leanOptions]
 autoImplicit = false
 relaxedAutoImplicit = false
 
+# The specification, the implementation and its proofs. Every file is a module, so an importer is
+# rebuilt only when what a file exports changes: not for its docstrings, line numbers or proofs.
 [[lean_lib]]
 name = "C17"
-globs = ["C17.+"]
+roots = ["C17.Spec", "C17.Decidable", "C17.Theory", "C17.Impl", "C17.Proof"]
+globs = ["C17.Spec", "C17.Spec.+", "C17.Decidable", "C17.Decidable.+", "C17.Theory", "C17.Theory.+",
+  "C17.Impl", "C17.Impl.+", "C17.Proof", "C17.Proof.+"]
+
+# The examples, checked by `lake test`. Nothing imports them, and `lake build` skips them. They are
+# not modules, so their `#guard`s can run the code they import.
+[[lean_lib]]
+name = "C17Examples"
+roots = ["C17.Example"]
+globs = ["C17.Example", "C17.Example.+"]
 
 [[lean_exe]]
 name = "c17scan"

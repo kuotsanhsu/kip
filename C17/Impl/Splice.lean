@@ -1,5 +1,9 @@
-import C17.Impl.FiniteStream
-import C17.Spec.Splice
+module
+
+public import C17.Impl.FiniteStream
+public import C17.Theory.Splice
+
+@[expose] public section
 
 /-! # The splice stream: see `C17.Spec.Splice` -/
 

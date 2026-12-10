@@ -1,6 +1,10 @@
-import C17.Spec.Behavior
-import C17.Impl.CommentLexer
-import C17.Impl.PreprocessingTokenLexer
+module
+
+public import C17.Spec.Behavior
+public import C17.Impl.CommentLexer
+public import C17.Impl.PreprocessingTokenLexer
+
+@[expose] public section
 
 /-! # Translation phase 3 (5.1.1.2)
 

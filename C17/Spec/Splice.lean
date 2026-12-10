@@ -1,3 +1,7 @@
+module
+
+@[expose] public section
+
 /-! # Line splicing (translation phase 2)
 
 **5.1.1.2p1, phase 2**: each instance of a backslash immediately followed by a new-line is
@@ -17,17 +21,3 @@ def splices : List Char → List Char
   | '\\' :: '\n' :: w => splices w
   | c :: w => c :: splices w
   | [] => []
-
-@[simp] theorem splices_nil : splices [] = [] := by rw [splices]
-
-theorem splices_of_ne {c : Char} {w : List Char} (h : c ≠ '\\') : splices (c :: w) = c :: splices w := by
-  match c, w with
-  | '\\', _ => exact absurd rfl h
-  | c, [] => rw [splices]; simp_all
-  | c, _ :: _ => rw [splices]; simp_all
-
-theorem splices_bs_of_ne {d : Char} {w : List Char} (h : d ≠ '\n') :
-    splices ('\\' :: d :: w) = '\\' :: splices (d :: w) := by
-  rw [splices]; simp_all
-
-theorem splices_bs_nil : splices ['\\'] = ['\\'] := by simp [splices]

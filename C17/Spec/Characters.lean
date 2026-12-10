@@ -1,7 +1,16 @@
+module
+
+@[expose] public section
+
 /-- §6.4p3  *white-space characters*:
 space, horizontal tab, new-line, vertical tab, and form-feed.
 -/
-def WhiteSpace (c : Char) : Prop := c = ' ' ∨ c = '\t' ∨ c = '\n' ∨ c = '\x0B' ∨ c = '\x0C'
+inductive WhiteSpace : Char → Prop
+  | space : WhiteSpace ' '
+  | horizontalTab : WhiteSpace '\t'
+  | newLine : WhiteSpace '\n'
+  | verticalTab : WhiteSpace '\x0B'
+  | formFeed : WhiteSpace '\x0C'
 recall Char.isWhitespace
 
 /-- §6.4.2.1p1  *digit*: one of
@@ -26,13 +35,8 @@ a b c d e f
 A B C D E F
 ```
 -/
-def HexadecimalDigit (c : Char) : Prop := Digit c ∨ ('a' ≤ c ∧ c ≤ 'f') ∨ ('A' ≤ c ∧ c ≤ 'F')
+inductive HexadecimalDigit (c : Char) : Prop
+  | digit : Digit c → HexadecimalDigit c
+  | lower : 'a' ≤ c ∧ c ≤ 'f' → HexadecimalDigit c
+  | upper : 'A' ≤ c ∧ c ≤ 'F' → HexadecimalDigit c
 recall Char.isHexDigit
-
-instance : DecidablePred WhiteSpace := fun _ => inferInstanceAs (Decidable (_ ∨ _))
-instance : DecidablePred Digit := fun _ => inferInstanceAs (Decidable (_ ∧ _))
-instance : DecidablePred OctalDigit := fun _ => inferInstanceAs (Decidable (_ ∧ _))
-instance : DecidablePred HexadecimalDigit := fun _ => inferInstanceAs (Decidable (_ ∨ _))
-example c : decide (Digit c) = c.isDigit := rfl
-example c : decide (OctalDigit c) = ('0' <= c && c <= '7') := rfl
-example c : decide (HexadecimalDigit c) = c.isHexDigit := (Bool.or_assoc ..).symm

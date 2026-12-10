@@ -1,6 +1,10 @@
-import C17.Spec.Comment
-import C17.Impl.CharactersLexer
-import C17.Impl.Lexer
+module
+
+public import C17.Spec.Comment
+public import C17.Impl.CharactersLexer
+public import C17.Impl.Lexer
+
+@[expose] public section
 
 /-! # Lexing comments (6.4.9) and white space -/
 

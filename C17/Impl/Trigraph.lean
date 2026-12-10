@@ -1,5 +1,9 @@
-import C17.Impl.FiniteStream
-import C17.Spec.Trigraph
+module
+
+public import C17.Impl.FiniteStream
+public import C17.Spec.Trigraph
+
+@[expose] public section
 
 /-! # The trigraph stream: see `C17.Spec.Trigraph` -/
 

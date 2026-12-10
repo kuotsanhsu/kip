@@ -1,3 +1,7 @@
+module
+
+@[expose] public section
+
 /-! # Character sets
 
 Finite unions of character ranges, to check that lexers compose without losing longest match. -/

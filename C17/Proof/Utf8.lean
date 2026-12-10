@@ -1,4 +1,8 @@
-import C17.Impl.Utf8
+module
+
+public import C17.Impl.Utf8
+
+@[expose] public section
 
 /-! # The UTF-8 cursor reads the file's characters -/
 

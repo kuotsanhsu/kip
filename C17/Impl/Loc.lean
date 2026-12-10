@@ -1,4 +1,8 @@
-import C17.Impl.FiniteStream
+module
+
+public import C17.Impl.FiniteStream
+
+@[expose] public section
 
 /-! # Locations: positions that count lines
 

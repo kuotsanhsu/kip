@@ -1,3 +1,7 @@
+module
+
+@[expose] public section
+
 /-! # Behaviors left open by the standard
 
 The standard leaves some behavior undefined (3.4.3), implementation-defined (3.4.1),

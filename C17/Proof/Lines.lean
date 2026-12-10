@@ -1,5 +1,9 @@
-import C17.Impl.Phases
-import C17.Proof.Utf8
+module
+
+public import C17.Impl.Phases
+public import C17.Proof.Utf8
+
+@[expose] public section
 
 /-! # Physical lines
 

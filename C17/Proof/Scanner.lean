@@ -1,5 +1,9 @@
-import C17.Impl.Scanner
-import C17.Proof.PreprocessingToken
+module
+
+public import C17.Impl.Scanner
+public import C17.Proof.PreprocessingToken
+
+@[expose] public section
 
 /-! # What phase 3 reads
 
@@ -57,7 +61,7 @@ theorem element?_whiteSpace {c w} (h : toList s = c :: w) (hc : WhiteSpace c) :
         (CharClass.mem c hc)).elim
   unfold element?
   split
-  next t' h' => rw [ht] at h'; cases h'; simp [WhiteSpace] at hc
+  next t' h' => rw [ht] at h'; cases h'; simp [WhiteSpace.iff] at hc
   next => exact ppToken?_eq_none hnone
 
 end

@@ -1,4 +1,8 @@
-import C17.Impl.Phases
+module
+
+public import C17.Impl.Phases
+
+@[expose] public section
 
 /-! # The fast path: phase 3 over plain bytes
 

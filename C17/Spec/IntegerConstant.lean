@@ -1,5 +1,9 @@
-import C17.Spec.Characters
-import C17.Spec.Grammar
+module
+
+public import C17.Spec.Characters
+public import C17.Spec.Grammar
+
+@[expose] public section
 
 /-! # Integer constants (6.4.4.1) -/
 

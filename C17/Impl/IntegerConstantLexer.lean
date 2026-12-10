@@ -1,7 +1,11 @@
-import C17.Spec.IntegerConstant
-import C17.Spec.List
-import C17.Impl.CharactersLexer
-import C17.Impl.Lexer
+module
+
+public import C17.Decidable.IntegerConstant
+public import C17.Theory.List
+public import C17.Impl.CharactersLexer
+public import C17.Impl.Lexer
+
+@[expose] public section
 
 /-! # Lexing integer constants (6.4.4.1) -/
 
@@ -33,10 +37,6 @@ theorem hexadecimal_iff {n} : HexadecimalConstant n ↔
 
 end IntegerConstant
 
-instance : DecidablePred NonzeroDigit := fun _ => inferInstanceAs (Decidable (_ ∧ _))
-instance : DecidablePred IsX := fun _ => inferInstanceAs (Decidable (_ ∨ _))
-instance : DecidablePred UnsignedSuffix := fun _ => inferInstanceAs (Decidable (_ ∨ _))
-instance : DecidablePred LongSuffix := fun _ => inferInstanceAs (Decidable (_ ∨ _))
 
 instance : CharClass NonzeroDigit where
   ranges := [('1', '9')]

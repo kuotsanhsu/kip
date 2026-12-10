@@ -1,7 +1,11 @@
-import C17.Proof.Lines
-import C17.Proof.PreprocessingToken
-import C17.Proof.Scanner
-import C17.Proof.Utf8
+module
+
+public import C17.Proof.Lines
+public import C17.Proof.PreprocessingToken
+public import C17.Proof.Scanner
+public import C17.Proof.Utf8
+
+@[expose] public section
 
 /-! # Correctness proofs
 

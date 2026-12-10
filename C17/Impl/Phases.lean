@@ -1,7 +1,11 @@
-import C17.Impl.Utf8
-import C17.Impl.Trigraph
-import C17.Impl.Splice
-import C17.Impl.Scanner
+module
+
+public import C17.Impl.Utf8
+public import C17.Impl.Trigraph
+public import C17.Impl.Splice
+public import C17.Impl.Scanner
+
+@[expose] public section
 
 /-! # Translation phases 1 to 3 over a file's bytes
 

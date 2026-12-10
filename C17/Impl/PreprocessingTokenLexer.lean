@@ -1,6 +1,10 @@
-import C17.Spec.PreprocessingToken
-import C17.Impl.CharactersLexer
-import C17.Impl.Lexer
+module
+
+public import C17.Theory.PreprocessingToken
+public import C17.Impl.CharactersLexer
+public import C17.Impl.Lexer
+
+@[expose] public section
 
 /-! # Lexing preprocessing tokens (6.4)
 
@@ -35,7 +39,6 @@ characters of the last kind of preprocessing token.
 def OtherChar (c : Char) : Prop :=
   ¬WhiteSpace c ∧ ¬Nondigit c ∧ ¬Digit c ∧ c ∉ singlePunctuators
 
-instance : DecidablePred Sign := fun _ => inferInstanceAs (Decidable (_ ∨ _))
 instance : DecidablePred ExponentChar := fun _ => inferInstanceAs (Decidable (_ ∨ _))
 instance : DecidablePred NonexponentNondigit := fun _ => inferInstanceAs (Decidable (_ ∧ _))
 instance : DecidablePred SimpleEscapeChar := fun _ => inferInstanceAs (Decidable (_ ∈ _))
@@ -43,8 +46,6 @@ instance : DecidablePred CPlain := fun _ => inferInstanceAs (Decidable (_ ∧ _)
 instance : DecidablePred SPlain := fun _ => inferInstanceAs (Decidable (_ ∧ _))
 instance : DecidablePred CharPrefix := fun _ => inferInstanceAs (Decidable (_ ∨ _))
 instance : DecidablePred UOrL := fun _ => inferInstanceAs (Decidable (_ ∨ _))
-instance : DecidablePred HChar := fun _ => inferInstanceAs (Decidable (_ ∧ _))
-instance : DecidablePred QChar := fun _ => inferInstanceAs (Decidable (_ ∧ _))
 /-- Membership in `singlePunctuators` by comparisons, not by a search of the list. -/
 def isSinglePunctuator : Char → Bool
   | '[' | ']' | '(' | ')' | '{' | '}' | '.' | '&' | '*' | '+' | '-' | '~' | '!' | '/' | '%' | '<'
@@ -100,16 +101,15 @@ instance : CharClass OtherChar where
   ranges := [('\x00', '\x08'), ('\x0D', '\x1F'), ('"', '"'), ('$', '$'), ('\'', '\''), ('@', '@'),
     ('\\', '\\'), ('`', '`'), ('\x7F', maxChar)]
   mem c h := by
-    simp only [OtherChar, WhiteSpace, Nondigit, Digit, singlePunctuators, List.mem_cons,
+    simp only [OtherChar, WhiteSpace.iff, Nondigit, Digit, singlePunctuators, List.mem_cons,
       List.not_mem_nil, or_false] at h
     char_ranges c
 end
 
 /-- Digits need no escape. -/
-theorem ne_of_hex {c} (h : HexadecimalDigit c) : c ≠ '\'' ∧ c ≠ '"' ∧ c ≠ '\\' ∧ c ≠ '\n' := by
-  simp only [HexadecimalDigit, Digit, Char.le_iff_toNat_le, ne_eq, ← Char.toNat_inj,
-    Char.reduceToNat] at *
-  omega
+theorem ne_of_hex {c} : HexadecimalDigit c → c ≠ '\'' ∧ c ≠ '"' ∧ c ≠ '\\' ∧ c ≠ '\n'
+  | .digit ⟨h₁, h₂⟩ | .lower ⟨h₁, h₂⟩ | .upper ⟨h₁, h₂⟩ => by
+    simp only [Char.le_iff_toNat_le, ne_eq, ← Char.toNat_inj, Char.reduceToNat] at *; omega
 
 theorem cPlain_of_hex {c} (h : HexadecimalDigit c) : CPlain c :=
   match ne_of_hex h with | ⟨h₁, _, h₃, h₄⟩ => ⟨h₁, h₃, h₄⟩
@@ -118,7 +118,7 @@ theorem sPlain_of_hex {c} (h : HexadecimalDigit c) : SPlain c :=
   match ne_of_hex h with | ⟨_, h₂, h₃, h₄⟩ => ⟨h₂, h₃, h₄⟩
 
 theorem hex_of_octal {c} (h : OctalDigit c) : HexadecimalDigit c :=
-  .inl ⟨h.1, Char.le_trans h.2 (by decide)⟩
+  .digit ⟨h.1, Char.le_trans h.2 (by decide)⟩
 
 theorem nondigit_of_exponent : ∀ {c}, ExponentChar c → Nondigit c
   | _, .inl rfl | _, .inr (.inl rfl) | _, .inr (.inr (.inl rfl)) | _, .inr (.inr (.inr rfl)) =>

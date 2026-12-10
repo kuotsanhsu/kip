@@ -1,13 +1,17 @@
-import C17.Spec.Behavior
-import C17.Spec.Characters
-import C17.Spec.Comment
-import C17.Spec.Grammar
-import C17.Spec.IntegerConstant
-import C17.Spec.List
-import C17.Spec.MaxMunch
-import C17.Spec.PreprocessingToken
-import C17.Spec.Splice
-import C17.Spec.Trigraph
+module
+
+public import C17.Spec.Behavior
+public import C17.Spec.Characters
+public import C17.Spec.Comment
+public import C17.Spec.Grammar
+public import C17.Spec.IntegerConstant
+public import C17.Spec.List
+public import C17.Spec.MaxMunch
+public import C17.Spec.PreprocessingToken
+public import C17.Spec.Splice
+public import C17.Spec.Trigraph
+
+@[expose] public section
 
 /-! # The specification
 
@@ -15,4 +19,5 @@ What C17 says, transcribed: the lexical grammar of 6.4 and A.1 as predicates on 
 (`PreprocessingToken`, `IntegerConstant`, comments), translation phases 1 and 2 as list functions
 (`trigraphs`, `splices`), longest match (`MaxMunch`), and the catalogue of undefined,
 implementation-defined and deduced behaviour (`Behavior`), each tagged with its paragraph. Nothing
-here is code that runs; nothing here imports the implementation. -/
+here is code that runs; nothing here imports the implementation. Nothing here is a proof either:
+facts about these definitions are in `C17.Theory`, and their decidability in `C17.Decidable`. -/

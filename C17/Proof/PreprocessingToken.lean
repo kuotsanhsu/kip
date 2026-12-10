@@ -1,4 +1,8 @@
-import C17.Impl.PreprocessingTokenLexer
+module
+
+public import C17.Impl.PreprocessingTokenLexer
+
+@[expose] public section
 
 /-! # Lexing preprocessing tokens never gets stuck -/
 

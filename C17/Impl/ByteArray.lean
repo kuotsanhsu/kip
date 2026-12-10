@@ -1,28 +1,11 @@
-import C17.Impl.FiniteStream
+module
+
+public import C17.Impl.FiniteStream
+public import C17.Impl.Small
+
+@[expose] public section
 
 namespace ByteArray
-
-recall String.toByteArray
-
-structure Small where
-  bytes : ByteArray
-  small : bytes.size < USize.size
-
-namespace Small
-
-def usize (a : Small) : USize := USize.ofNatLT a.bytes.size a.small
-
-theorem toNat_usize (a : Small) : a.usize.toNat = a.bytes.size := USize.toNat_ofNatLT
-
-@[inline]
-def usizeFast (a : Small) : USize := a.bytes.usize
-
-@[csimp]
-theorem usize_eq_usizeFast : @usize = @usizeFast := by
-  funext a
-  exact USize.toNat_inj.mp (a.toNat_usize.trans (USize.toNat_ofNat_of_lt' a.small).symm)
-
-end Small
 
 /-- A position in `a`. At runtime a cursor is just an unboxed `USize`: the proof is erased, and
 `a` reaches a specialized loop as an ordinary parameter rather than through the cursor. -/
@@ -66,20 +49,15 @@ instance : FiniteStream (Cursor a) Char where
   toList_eq c :=
     if h : c.pos < a.usize then
       have hl : c.pos.toNat < a.bytes.data.toList.length := by simpa using c.lt_size h
-      have e : next? c = some (Char.ofUInt8 (a.bytes.uget c.pos (c.lt_size h)), ⟨c.pos + 1, c.succ_le h⟩) := by
-        unfold next?; split
-        · rfl
-        · contradiction
+      have e : next? c = some (Char.ofUInt8 (a.bytes.uget c.pos (c.lt_size h)), ⟨c.pos + 1, c.succ_le h⟩) :=
+        dite_eq_left h
       by
       rw [e]
       show _ = _ :: ((a.bytes.data.toList.drop (c.pos + 1).toNat).map Char.ofUInt8)
       rw [c.toNat_succ h, List.drop_eq_getElem_cons hl, List.map_cons]
       rfl
     else
-      have e : next? c = none := by
-        unfold next?; split
-        · contradiction
-        · rfl
+      have e : next? c = none := dite_eq_right h
       by
       rw [e]
       have : a.bytes.data.toList.length ≤ c.pos.toNat := by
@@ -94,20 +72,3 @@ theorem toList_start : FiniteStream.toList (start a) = a.bytes.data.toList.map C
 end Cursor
 
 end ByteArray
-
-/-- If `decide+kernel` runs out of resources be it time or recursion depth, opt in `native_decide` at
-site of use as such:
-```lean
-local macro_rules | `(tactic| to_small_tactic) =>
-  `(tactic| exact Nat.lt_of_lt_of_le (by native_decide) USize.le_size)
-```
--/
-macro "to_small_tactic" : tactic => `(tactic| first
-  | assumption
-  | exact Nat.lt_of_lt_of_le (by decide +kernel) USize.le_size
-  | fail "to_small_tactic: cannot show that utf8ByteSize of a String is less than USize.size"
-)
-
-@[inline]
-def String.toSmall (s : String) (h : s.utf8ByteSize < USize.size := by to_small_tactic) : ByteArray.Small :=
-  ⟨s.toByteArray, trans String.size_toByteArray h⟩

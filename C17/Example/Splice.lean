@@ -1,4 +1,4 @@
-import C17.Spec.Splice
+import C17.Theory.Splice
 
 /-! # Examples: splices -/
 

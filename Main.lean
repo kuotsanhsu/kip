@@ -1,4 +1,8 @@
-import C17.Impl.FastPath
+module
+
+public import C17.Impl.FastPath
+
+@[expose] public section
 
 /-! # `c17scan`: translation phases 1 to 3 over source files
 

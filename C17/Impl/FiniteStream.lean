@@ -1,3 +1,7 @@
+module
+
+@[expose] public section
+
 /-! # Finite streams
 
 A `Std.Stream` whose contents are a finite list, and positions in it that count what was read. -/

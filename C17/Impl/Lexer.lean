@@ -1,7 +1,11 @@
-import C17.Spec.MaxMunch
-import C17.Impl.CharSet
-import C17.Impl.FiniteStream
-import C17.Impl.Trie
+module
+
+public import C17.Theory.MaxMunch
+public import C17.Impl.CharSet
+public import C17.Impl.FiniteStream
+public import C17.Impl.Trie
+
+@[expose] public section
 
 /-! # Verified lexers
 

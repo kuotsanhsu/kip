@@ -1,3 +1,7 @@
+module
+
+@[expose] public section
+
 /-! # Trigraph sequences (5.2.1.1)
 
 **5.2.1.1p1**: before any other processing takes place, each occurrence of one of nine trigraph

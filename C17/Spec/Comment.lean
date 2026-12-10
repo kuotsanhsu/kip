@@ -1,5 +1,9 @@
-import C17.Spec.Characters
-import C17.Spec.List
+module
+
+public import C17.Spec.Characters
+public import C17.Spec.List
+
+@[expose] public section
 
 /-! # Comments (6.4.9) and white space (5.1.1.2)
 

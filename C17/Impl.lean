@@ -1,20 +1,25 @@
-import C17.Impl.ByteArray
-import C17.Impl.CharSet
-import C17.Impl.CharactersLexer
-import C17.Impl.CommentLexer
-import C17.Impl.FastPath
-import C17.Impl.FiniteStream
-import C17.Impl.IntegerConstantLexer
-import C17.Impl.Iter
-import C17.Impl.Lexer
-import C17.Impl.Loc
-import C17.Impl.Phases
-import C17.Impl.PreprocessingTokenLexer
-import C17.Impl.Scanner
-import C17.Impl.Splice
-import C17.Impl.Trie
-import C17.Impl.Trigraph
-import C17.Impl.Utf8
+module
+
+public import C17.Impl.ByteArray
+public import C17.Impl.Small
+public import C17.Impl.CharSet
+public import C17.Impl.CharactersLexer
+public import C17.Impl.CommentLexer
+public import C17.Impl.FastPath
+public import C17.Impl.FiniteStream
+public import C17.Impl.IntegerConstantLexer
+public import C17.Impl.Iter
+public import C17.Impl.Lexer
+public import C17.Impl.Loc
+public import C17.Impl.Phases
+public import C17.Impl.PreprocessingTokenLexer
+public import C17.Impl.Scanner
+public import C17.Impl.Splice
+public import C17.Impl.Trie
+public import C17.Impl.Trigraph
+public import C17.Impl.Utf8
+
+@[expose] public section
 
 /-! # The implementation
 

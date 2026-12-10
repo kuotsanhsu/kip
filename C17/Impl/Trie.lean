@@ -1,3 +1,7 @@
+module
+
+@[expose] public section
+
 /-! # Tries
 
 Finite sets of words, as in the "one of" rules of the grammar, stored to read a longest match one

@@ -1,6 +1,10 @@
-import C17.Impl.FiniteStream
-import C17.Impl.ByteArray
-import Std.WP
+module
+
+public import C17.Impl.FiniteStream
+public import C17.Impl.Small
+public import Std.WP
+
+@[expose] public section
 
 /-! # UTF-8 source files
 
