@@ -18,15 +18,27 @@ stream's, so a position after replacement still says where it is in the file.
   UTF-8 the order makes no difference: trigraph sequences and their replacements are ASCII, and
   no byte of a multibyte character is. -/
 
-/-- The character for which the trigraph sequence `??c` stands (5.2.1.1p1). -/
+/-- §5.2.1.1p1  *trigraph sequences*:
+```text
+??=  #      ??)  ]      ??!  |
+??(  [      ??'  ^      ??>  }
+??/  \      ??<  {      ??-  ~
+```
+`trigraph? c` is the character for which `??c` stands.
+-/
 def trigraph? : Char → Option Char
   | '=' => '#'  | ')'  => ']' | '!' => '|'
   | '(' => '['  | '\'' => '^' | '>' => '}'
   | '/' => '\\' | '<'  => '{' | '-' => '~'
   | _ => none
 
-/-- **5.2.1.1p1**: every trigraph sequence replaced by its character. No trigraph sequence ends in
-`?`, so two never overlap, and replacing them from the left replaces them all. -/
+/-- §5.2.1.1p1  *trigraph replacement*:
+each occurrence of one of the trigraph sequences is replaced with the corresponding single
+character. Each `?` that does not begin one of the trigraphs is not changed.
+
+No trigraph sequence ends in `?`, so two never overlap, and replacing them from the left replaces
+them all.
+-/
 def trigraphs : List Char → List Char
   | '?' :: r@('?' :: c :: w) =>
     match trigraph? c with

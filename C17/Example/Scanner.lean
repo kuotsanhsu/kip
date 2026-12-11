@@ -43,7 +43,8 @@ where
       | some x =>
         let piece : Piece := ⟨x.kind.name, space.after.line, space.after.offset, x.length,
           .ofList x.text, x.undefined⟩
-        spaces ++ piece :: go origin fuel (if x.kind.isPPToken then line ++ [piece.text] else line) x.after
+        spaces ++ piece ::
+          go origin fuel (if x.kind.isPPToken then line ++ [piece.text] else line) x.after
 
 /-- The preprocessing tokens of `src`. -/
 def tokens (src : String) : List String :=
@@ -95,15 +96,15 @@ def pieces (src : String) : List (String × Nat × Nat × Nat) :=
 
 -- 6.10.3.3p4, EXAMPLE
 #guard tokens "#define hash_hash # ## #\nchar p[] = join(x, y);" ==
-  ["#", "define", "hash_hash", "#", "##", "#", "char", "p", "[", "]", "=", "join", "(", "x", ",", "y",
-   ")", ";"]
+  ["#", "define", "hash_hash", "#", "##", "#", "char", "p", "[", "]", "=", "join", "(", "x", ",",
+   "y", ")", ";"]
 
 -- 6.10.3.5p5, EXAMPLE 3
 #guard tokens "#define h g(~\np() i[q()] = { q(1), r(2,3), r(4,), r(,5), r(,) };" ==
   ["#", "define", "h", "g", "(", "~",
-   "p", "(", ")", "i", "[", "q", "(", ")", "]", "=", "{", "q", "(", "1", ")", ",", "r", "(", "2", ",",
-   "3", ")", ",", "r", "(", "4", ",", ")", ",", "r", "(", ",", "5", ")", ",", "r", "(", ",", ")", "}",
-   ";"]
+   "p", "(", ")", "i", "[", "q", "(", ")", "]", "=", "{", "q", "(", "1", ")", ",",
+   "r", "(", "2", ",", "3", ")", ",", "r", "(", "4", ",", ")", ",", "r", "(", ",", "5", ")", ",",
+   "r", "(", ",", ")", "}", ";"]
 
 -- 6.10.3.5p6, EXAMPLE 4: `@` and `\` are tokens of the last kind
 #guard tokens
@@ -129,7 +130,8 @@ def pieces (src : String) : List (String × Nat × Nat × Nat) :=
   ["LISTING", "(", ".", ".", "\\", "listing", ".", "dir", ")"]
 
 -- 6.4.2.2p3, EXAMPLE, and universal character names in identifiers
-#guard tokens "printf(\"%s\\n\", __func__);" == ["printf", "(", "\"%s\\n\"", ",", "__func__", ")", ";"]
+#guard tokens "printf(\"%s\\n\", __func__);" ==
+  ["printf", "(", "\"%s\\n\"", ",", "__func__", ")", ";"]
 #guard tokens "\\u00C0x \\U0001F600 \\u00C" == ["\\u00C0x", "\\U0001F600", "\\", "u00C"]
 
 -- white space and comments, with line, offset and length; lines count from 0

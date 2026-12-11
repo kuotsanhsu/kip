@@ -61,7 +61,8 @@ theorem contains_insert (t : Trie) (w v : List Char) :
       · subst hd; cases h : cs.lookup d <;> simp [ih, contains_empty]
       · simp [hd]
 
-theorem contains_ofList (ws : List (List Char)) (v : List Char) : (ofList ws).contains v ↔ v ∈ ws := by
+theorem contains_ofList (ws : List (List Char)) (v : List Char) :
+    (ofList ws).contains v ↔ v ∈ ws := by
   induction ws with
   | nil => simp [ofList, contains_empty]
   | cons w ws ih => simp_all [ofList, contains_insert]

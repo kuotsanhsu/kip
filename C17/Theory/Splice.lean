@@ -8,7 +8,8 @@ public import C17.Spec.Splice
 
 @[simp] theorem splices_nil : splices [] = [] := by rw [splices]
 
-theorem splices_of_ne {c : Char} {w : List Char} (h : c ≠ '\\') : splices (c :: w) = c :: splices w :=
+theorem splices_of_ne {c : Char} {w : List Char} (h : c ≠ '\\') :
+    splices (c :: w) = c :: splices w :=
   match c, w with
   | '\\', _ => absurd rfl h
   | _, [] => by rw [splices]; simp_all

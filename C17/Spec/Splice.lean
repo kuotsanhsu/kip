@@ -15,8 +15,10 @@ position after splicing still says where it is in the file, physical line includ
 * **UB 5.1.1.2p1, phase 2** `Behavior.sourceFileEnd`: a nonempty source file ends in a new-line
   not preceded by a backslash; here a splice at the very end simply deletes the last new-line. -/
 
-/-- **5.1.1.2p1, phase 2**: every backslash immediately followed by a new-line deleted, with the
-new-line. -/
+/-- §5.1.1.2p1, phase 2  *line splicing*:
+each instance of a backslash character (`\`) immediately followed by a new-line character is
+deleted, splicing physical source lines to form logical source lines.
+-/
 def splices : List Char → List Char
   | '\\' :: '\n' :: w => splices w
   | c :: w => c :: splices w

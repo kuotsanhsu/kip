@@ -50,7 +50,8 @@ structure LineCounter where
   line : Nat := 0
 
 /-- Move the counter forward to `offset`, counting the new-lines passed. -/
-@[inline] def LineCounter.advance (a : ByteArray) (c : LineCounter) (offset : USize) : LineCounter :=
+@[inline]
+def LineCounter.advance (a : ByteArray) (c : LineCounter) (offset : USize) : LineCounter :=
   ⟨offset, countNewLines a c.offset offset c.line⟩
 
 /-! ## The stream -/

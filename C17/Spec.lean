@@ -17,8 +17,10 @@ public import C17.Spec.Trigraph
 /-! # The specification
 
 What C17 says, transcribed: the lexical grammar of 6.4 and A.1 as predicates on words
-(`PreprocessingToken`, `IntegerConstant`, comments), translation phases 1 and 2 as list functions
-(`trigraphs`, `splices`), longest match (`MaxMunch`), and the catalogue of undefined,
-implementation-defined and deduced behaviour (`Behavior`), each tagged with its paragraph. Nothing
-here is code that runs; nothing here imports the implementation. Nothing here is a proof either:
-facts about these definitions are in `C17.Theory`, and their decidability in `C17.Decidable`. -/
+(`PreprocessingToken`, `Identifier`, `CharacterConstant`, `StringLiteral`, `IntegerConstant`,
+comments), translation phases 1 and 2 as list functions (`trigraphs`, `splices`), longest match
+(`MaxMunch`), and the catalogue of undefined, implementation-defined and deduced behaviour
+(`Behavior`), each tagged with its paragraph. Each definition opens with the paragraph it
+transcribes (§) and the standard's own syntax. Nothing here is code that runs; nothing here
+imports the implementation. Nothing here is a proof either: facts about these definitions are in
+`C17.Theory`, and their decidability in `C17.Decidable`. -/

@@ -5,7 +5,7 @@ module
 instance {α} : Coe (Prod α α) (List α) where
   coe | {fst, snd} => [fst, snd]
 
-/-- An optional part, as in `integer-suffixopt`. -/
+/-- §6.1p1  An optional symbol, indicated by the subscript "opt", as in *integer-suffixₒₚₜ*. -/
 def Opt.{u} {α : Type u} (p : α → Prop) : Type u := Option (Subtype p)
 instance (p : Char → Prop) : CoeOut (Opt p) (List Char) where
   coe | none => [] | some {val, ..} => [val]

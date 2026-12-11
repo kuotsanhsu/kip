@@ -28,13 +28,14 @@ after `#`, after `# include` (so header names are recognized), or elsewhere. -/
 inductive Directive where
   | start | hash | include | other
 
+/-- The next stand after a preprocessing token. -/
 def Directive.next : Directive → String → Directive
   | .start, "#"
   | .start, "%:" => .hash
   | .hash, "include" => .include
   | _, _ => .other
 
-/-- Unboxed `USize` check for a `\n` byte in `a[i..j)`. -/
+/-- Whether a byte of `a` from `i` up to `j` is a new-line. -/
 def hasNewLine (a : ByteArray) (hs : a.size < USize.size) (i j : USize) : Bool :=
   if h : i < j ∧ i < a.usize then
     have hlt : i.toNat < a.size := (ByteArray.lt_usize_iff hs).mp h.2
@@ -54,6 +55,7 @@ variable {ρ} [FiniteStream ρ Char] {h : Bool} {origin : ρ}
 @[inline]
 def Directive.after (d : Directive) (x : Element h origin) : Directive :=
   match x.kind, d with
+  -- only `#` and `%:`, then `include`, matter: other lengths are not read
   | .ppToken, .start => if x.length ≤ 2 then d.next (String.ofList x.read) else .other
   | .ppToken, .hash => if x.length == 7 then d.next (String.ofList x.read) else .other
   | .ppToken, _
@@ -65,12 +67,15 @@ def Stats.add (st : Stats) (x : Element h origin) (line offset : Nat) : Stats :=
   let st :=
     if x.kind.isPPToken then { st with tokens := st.tokens + 1 }
     else { st with comments := st.comments + 1 }
-  x.undefined.foldl (init := st) fun st b => { st with undefined := st.undefined.push (line, offset, b) }
+  x.undefined.foldl (init := st) fun st b =>
+    { st with undefined := st.undefined.push (line, offset, b) }
 
+/-- A lexeme of a language without the empty word is not empty. -/
 private theorem offset_pos_of_not_nil {L : List Char → Prop} {origin : ρ}
     (t : Lexeme L origin) (h : ¬L []) : 0 < t.offset :=
   Nat.pos_of_ne_zero fun he => h (by simpa [Lexeme.text, he] using t.take_offset)
 
+/-- Each step reads a lexeme, so it shortens the stream. -/
 private theorem step_shorter [Phase3 ρ] {p : ρ} {hdr : Bool}
     {x : Element hdr (Phase3.space p).after} :
     (toList x.after).length < (toList p).length := by
@@ -82,20 +87,23 @@ private theorem step_shorter [Phase3 ρ] {p : ρ} {hdr : Bool}
     | lineComment t => exact offset_pos_of_not_nil t fun ⟨_, h, _⟩ => nomatch h
     | partialComment t => exact offset_pos_of_not_nil t fun ⟨_, h, _⟩ => nomatch h
     | looseLiteral t => exact offset_pos_of_not_nil t (looseLiteral.not_nil rfl)
-    | ppToken t => exact offset_pos_of_not_nil t ((PreprocessingToken.lex hdr).not_nil (by cases hdr <;> rfl))
+    | ppToken t =>
+      exact offset_pos_of_not_nil t ((PreprocessingToken.lex hdr).not_nil (by cases hdr <;> rfl))
   have hle := x.toPos.offset_le
   have h2 : (toList x.after).length < (toList (Phase3.space p).after).length := by
     change (toList x.toPos.after).length < _
     rw [← x.toPos.drop_offset, List.length_drop]; omega
   omega
 
-/-- Pure, tail-recursive, structurally terminating Phase 3 scanner (zero `IO` overhead;
-`LineCounter` advances lazily only on UB or at EOF). -/
+/-- Phase 3, counted: white-space runs, preprocessing tokens and comments. The line counter moves
+only to where a lexeme shows undefined behavior, and to the end. -/
 @[specialize] def scanPure [ByteOffset ρ] [Phase3 ρ] (a : ByteArray) (hs : a.size < USize.size)
     (d : Directive) (lc : LineCounter) (p : ρ)
     (spaces tokens comments : Nat) (ubs : Array (Nat × Nat × Behavior)) : Stats :=
   let space := Phase3.space p
   let q := space.after
+  -- A logical new-line in the white space starts a line; spliced new-lines do not. Only white
+  -- space with a new-line byte is read again (`Lexeme.any_eq`).
   let d :=
     if d matches .start then d
     else if hasNewLine a hs (byteOffset p) (byteOffset q) && space.any (· == '\n') then .start
@@ -117,7 +125,7 @@ private theorem step_shorter [Phase3 ρ] {p : ρ} {hdr : Bool}
 termination_by (toList p).length
 decreasing_by all_goals exact step_shorter
 
-/-- Dumping Phase 3 scanner: prints every lexeme with physical line and byte offset. -/
+/-- Phase 3, printed: every lexeme with its physical line, byte offset, length and kind. -/
 def scanDump [ByteOffset ρ] [Phase3 ρ] (a : ByteArray) (hs : a.size < USize.size)
     (d : Directive) (lc : LineCounter) (p : ρ) (st : Stats) : IO Stats := do
   let space := Phase3.space p
@@ -160,14 +168,19 @@ def scanPhase2 (s : Utf8.Source) (dump model : Bool) (st : Stats) : IO Stats :=
     if model then @scanDump _ _ _ Phase2.model s.bytes s.small .start {} (Phase2.start s) st
     else scanDump s.bytes s.small .start {} (Phase2.start s) st
   else
-    if model then pure (@scanPure _ _ _ Phase2.model s.bytes s.small .start {} (Phase2.start s) st.spaces st.tokens st.comments st.undefined)
-    else pure (scanPure s.bytes s.small .start {} (Phase2.start s) st.spaces st.tokens st.comments st.undefined)
+    if model then
+      pure (@scanPure _ _ _ Phase2.model s.bytes s.small .start {} (Phase2.start s)
+        st.spaces st.tokens st.comments st.undefined)
+    else
+      pure (scanPure s.bytes s.small .start {} (Phase2.start s)
+        st.spaces st.tokens st.comments st.undefined)
 
 def main (args : List String) : IO UInt32 := try
   let unknown := args.filter fun s =>
     s.startsWith "--" && s != "--dump" && s != "--model" && s != "--validate-only"
   if let flag :: _ := unknown then
-    throw (IO.userError s!"c17scan: unknown option: {flag}\nusage: c17scan [--dump] [--model] [--validate-only] FILE...")
+    throw (IO.userError s!"c17scan: unknown option: {flag}\n\
+      usage: c17scan [--dump] [--model] [--validate-only] FILE...")
   if args.contains "--validate-only" then
     for path in args.filter fun s => !s.startsWith "--" do
       let a ← IO.FS.readBinFile path
@@ -179,7 +192,9 @@ def main (args : List String) : IO UInt32 := try
       let mbps (ns : Nat) : Nat := if ns == 0 then 0 else a.size * 1000 / ns
       let nsOurs := t₁ - t₀
       let nsCore := t₂ - t₁
-      println! "{path}: {a.size} bytes; ours {err?.isNone} ({nsOurs / 1000000}.{(nsOurs / 10000) % 100} ms, {mbps nsOurs} MB/s), core {coreOk} ({nsCore / 1000000}.{(nsCore / 10000) % 100} ms, {mbps nsCore} MB/s)"
+      println! "{path}: {a.size} bytes; ours {err?.isNone} \
+        ({nsOurs / 1000000}.{(nsOurs / 10000) % 100} ms, {mbps nsOurs} MB/s), core {coreOk} \
+        ({nsCore / 1000000}.{(nsCore / 10000) % 100} ms, {mbps nsCore} MB/s)"
   else
     for path in args.filter fun s => !s.startsWith "--" do
       let t₀ ← IO.monoMsNow

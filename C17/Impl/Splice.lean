@@ -44,7 +44,8 @@ decreasing_by
   | some (c, t) => if c = '\\' then backslash t else some (c, ⟨t⟩)
 
 theorem backslash_eq (t : ρ) :
-    (backslash t).rec [] (fun (c, w) => c :: splices (toList w.inner)) = splices ('\\' :: toList t) := by
+    (backslash t).rec [] (fun (c, w) => c :: splices (toList w.inner)) =
+      splices ('\\' :: toList t) := by
   fun_induction backslash with
   | case1 t u hu h =>
     simp [toList_of_next? h, next?_eq_none.mp hu, splices]

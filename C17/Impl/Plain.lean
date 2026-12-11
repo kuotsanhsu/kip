@@ -4,45 +4,67 @@ public import C17.Theory.PreprocessingToken
 
 @[expose] public section
 
-/-! # Plain ASCII bytes for the Phase 3 fast path
+/-! # Plain bytes, for the fast path
 
-Most bytes of a C source file are *plain*: ASCII, neither `?` (trigraph) nor `\` (line splice / UCN).
-Keeping all 256-byte `decide +kernel` classification proofs in a leaf module depending only on
-`C17.Theory.PreprocessingToken` allows Lake to build them in parallel with the lexer stack. -/
+Most bytes of a C source file are *plain*: ASCII, but neither `?`, which may start a trigraph
+sequence, nor `\`, which may start a line splice or a universal character name. Here are the
+classes of plain bytes that the fast path reads, with their facts, each checked for all 256 bytes
+by `decide +kernel`. This module needs only the theory of preprocessing tokens, so Lake builds these
+proofs alongside the lexers. -/
 
 namespace Plain
 
+/-- ASCII, not `?`, not `\`. -/
 @[inline] def isPlain (b : UInt8) : Bool := b < 0x80 && b != 0x3F && b != 0x5C
+/-- Space, horizontal tab, new-line, vertical tab, form feed. -/
 @[inline] def isSpace (b : UInt8) : Bool := b == 0x20 || b - 9 < 4
+/-- A letter or `_`. -/
 @[inline] def isNondigit (b : UInt8) : Bool := (b ||| 0x20) - 0x61 < 26 || b == 0x5F
+/-- A decimal digit. -/
 @[inline] def isDigit (b : UInt8) : Bool := b - 0x30 < 10
+/-- What continues an identifier of plain bytes. -/
 @[inline] def isIdent (b : UInt8) : Bool := isNondigit b || isDigit b
+/-- What continues a preprocessing number of plain bytes, but for a sign. -/
 @[inline] def isNumber (b : UInt8) : Bool := isIdent b || b == 0x2E
+/-- A quote. -/
 @[inline] def isQuote (b : UInt8) : Bool := b == 0x27 || b == 0x22
+/-- Where an identifier may stop: at a plain byte, but not a quote. -/
 @[inline] def identStop (b : UInt8) : Bool := isPlain b && !isQuote b
+/-- Where a preprocessing number may stop: at a plain byte, but not a sign. -/
 @[inline] def numberStop (b : UInt8) : Bool := isPlain b && b != 0x2B && b != 0x2D
 
+/-- A punctuator's first byte, from which only punctuators start: not `.` (which may start a
+number), not `<` (which may start a header name), not `/` (which may start a comment), not `?`. -/
 @[inline] def isPunct (b : UInt8) : Bool :=
   match b with
   | 0x5B | 0x5D | 0x28 | 0x29 | 0x7B | 0x7D | 0x2D | 0x2B | 0x26 | 0x2A | 0x7E | 0x21 | 0x25
   | 0x3E | 0x5E | 0x7C | 0x3A | 0x3B | 0x3D | 0x2C | 0x23 => true
   | _ => false
 
+/-- A punctuator that no punctuator continues: `[ ] ( ) { } ~ , ;`. -/
 @[inline] def isSolo (b : UInt8) : Bool :=
   match b with
   | 0x5B | 0x5D | 0x28 | 0x29 | 0x7B | 0x7D | 0x7E | 0x2C | 0x3B => true
   | _ => false
 
+/-- A character of a string literal that needs no escape, and is plain: not `"`, not new-line. -/
 @[inline] def isSChar (b : UInt8) : Bool := isPlain b && b != 0x22 && b != 0x0A
+/-- A character of a character constant that needs no escape, and is plain: not `'`, not
+new-line. -/
 @[inline] def isCChar (b : UInt8) : Bool := isPlain b && b != 0x27 && b != 0x0A
+/-- A character of a line comment, and plain: not new-line. -/
 @[inline] def isLineChar (b : UInt8) : Bool := isPlain b && b != 0x0A
 
+/-- What may continue a punctuator: each second character of one, and a few more. -/
 @[inline] def isPunctCont (b : UInt8) : Bool :=
   match b with
-  | 0x2D | 0x3E | 0x2B | 0x26 | 0x3D | 0x2A | 0x2F | 0x25 | 0x3C | 0x5E | 0x7C | 0x3A | 0x23 | 0x2E => true
+  | 0x2D | 0x3E | 0x2B | 0x26 | 0x3D | 0x2A | 0x2F | 0x25 | 0x3C | 0x5E | 0x7C | 0x3A | 0x23
+  | 0x2E => true
   | _ => false
 
-theorem all (P : UInt8 → Prop) [DecidablePred P] (h : ∀ n : Fin 256, P (UInt8.ofNat n)) (b : UInt8) : P b :=
+/-- Facts of each byte, checked for all 256. -/
+theorem all (P : UInt8 → Prop) [DecidablePred P] (h : ∀ n : Fin 256, P (UInt8.ofNat n))
+    (b : UInt8) : P b :=
   Eq.subst (motive := P) (UInt8.ofNat_toNat) (h ⟨b.toNat, b.toNat_lt⟩)
 
 theorem plain_of_space : ∀ b, isSpace b → isPlain b := all _ (by decide +kernel)
@@ -55,50 +77,74 @@ theorem identStop_plain : ∀ b, identStop b → isPlain b := all _ (by decide +
 theorem numberStop_plain : ∀ b, numberStop b → isPlain b := all _ (by decide +kernel)
 
 theorem lt_of_plain : ∀ b, isPlain b → b < 0x80 := all _ (by decide +kernel)
-theorem plain_ne : ∀ b, isPlain b → Char.ofUInt8 b ≠ '?' ∧ Char.ofUInt8 b ≠ '\\' := all _ (by decide +kernel)
-theorem space_iff : ∀ b, isPlain b → (isSpace b ↔ WhiteSpace (Char.ofUInt8 b)) := all _ (by decide +kernel)
-theorem ident : ∀ b, isIdent b → Nondigit (Char.ofUInt8 b) ∨ Digit (Char.ofUInt8 b) := all _ (by decide +kernel)
+theorem plain_ne : ∀ b, isPlain b → Char.ofUInt8 b ≠ '?' ∧ Char.ofUInt8 b ≠ '\\' :=
+  all _ (by decide +kernel)
+theorem space_iff : ∀ b, isPlain b → (isSpace b ↔ WhiteSpace (Char.ofUInt8 b)) :=
+  all _ (by decide +kernel)
+/-- Each byte that continues an identifier is a letter, `_` or digit. -/
+theorem ident : ∀ b, isIdent b → Nondigit (Char.ofUInt8 b) ∨ Digit (Char.ofUInt8 b) :=
+  all _ (by decide +kernel)
 
+/-- A plain byte that continues no identifier, and is no quote, is no character that could. -/
 theorem not_ident : ∀ b, isPlain b → !isIdent b → !isQuote b →
     ¬Nondigit (Char.ofUInt8 b) ∧ ¬HexadecimalDigit (Char.ofUInt8 b) ∧ Char.ofUInt8 b ≠ '\\' ∧
       Char.ofUInt8 b ≠ '\'' ∧ Char.ofUInt8 b ≠ '"' := all _ (by decide +kernel)
 
+/-- Each byte that continues a number is a letter, `_`, digit or `.`. -/
 theorem number : ∀ b, isNumber b → Nondigit (Char.ofUInt8 b) ∨ Digit (Char.ofUInt8 b) ∨
     Char.ofUInt8 b = '.' := all _ (by decide +kernel)
 
+/-- A plain byte that continues no number, and is no sign, is no character that could. -/
 theorem not_number : ∀ b, isPlain b → !isNumber b → b != 0x2B → b != 0x2D →
     ¬(Char.ofUInt8 b = '\\' ∨ Nondigit (Char.ofUInt8 b) ∨ HexadecimalDigit (Char.ofUInt8 b) ∨
-      Char.ofUInt8 b = '.' ∨ Char.ofUInt8 b = '+' ∨ Char.ofUInt8 b = '-') := all _ (by decide +kernel)
+      Char.ofUInt8 b = '.' ∨ Char.ofUInt8 b = '+' ∨ Char.ofUInt8 b = '-') :=
+  all _ (by decide +kernel)
 
+/-- What starts an identifier starts no other kind of preprocessing token (what
+`identifier_stop` needs), nor a comment or quote (what `element?_of_ppToken` needs). -/
 theorem nondigit : ∀ b, isNondigit b →
     (Nondigit (Char.ofUInt8 b) ∧ ¬Digit (Char.ofUInt8 b) ∧ Char.ofUInt8 b ∉ punctuatorHeads ∧
       Char.ofUInt8 b ≠ '<' ∧ Char.ofUInt8 b ≠ '"' ∧ Char.ofUInt8 b ≠ '.') ∧
-    (Char.ofUInt8 b ≠ '/' ∧ Char.ofUInt8 b ≠ '\'' ∧ Char.ofUInt8 b ≠ '"') := all _ (by decide +kernel)
+    (Char.ofUInt8 b ≠ '/' ∧ Char.ofUInt8 b ≠ '\'' ∧ Char.ofUInt8 b ≠ '"') :=
+  all _ (by decide +kernel)
 
+/-- What starts a number starts no other kind of preprocessing token (`number_stop`), nor a comment
+or quote. -/
 theorem digit : ∀ b, isDigit b →
     (Digit (Char.ofUInt8 b) ∧ ¬Nondigit (Char.ofUInt8 b) ∧ Char.ofUInt8 b ∉ punctuatorHeads ∧
       Char.ofUInt8 b ≠ '<' ∧ Char.ofUInt8 b ≠ '"' ∧ Char.ofUInt8 b ≠ '\'' ∧ Char.ofUInt8 b ≠ '\\' ∧
       Char.ofUInt8 b ≠ 'L' ∧ Char.ofUInt8 b ≠ 'u' ∧ Char.ofUInt8 b ≠ 'U') ∧
-    (Char.ofUInt8 b ≠ '/' ∧ Char.ofUInt8 b ≠ '\'' ∧ Char.ofUInt8 b ≠ '"') := all _ (by decide +kernel)
+    (Char.ofUInt8 b ≠ '/' ∧ Char.ofUInt8 b ≠ '\'' ∧ Char.ofUInt8 b ≠ '"') :=
+  all _ (by decide +kernel)
 
+/-- What starts a punctuator here starts no other kind of preprocessing token (`punctuator_of`),
+nor a comment or quote. -/
 theorem punct : ∀ b, isPunct b →
     (Char.ofUInt8 b ∈ punctuatorHeads ∧ ¬Nondigit (Char.ofUInt8 b) ∧
       ¬HexadecimalDigit (Char.ofUInt8 b) ∧ Char.ofUInt8 b ≠ '<' ∧ Char.ofUInt8 b ≠ '"' ∧
       Char.ofUInt8 b ≠ '\'' ∧ Char.ofUInt8 b ≠ '.' ∧ Char.ofUInt8 b ≠ '\\' ∧ Char.ofUInt8 b ≠ 'L' ∧
       Char.ofUInt8 b ≠ 'u' ∧ Char.ofUInt8 b ≠ 'U') ∧
-    (Char.ofUInt8 b ≠ '/' ∧ Char.ofUInt8 b ≠ '\'' ∧ Char.ofUInt8 b ≠ '"') := all _ (by decide +kernel)
+    (Char.ofUInt8 b ≠ '/' ∧ Char.ofUInt8 b ≠ '\'' ∧ Char.ofUInt8 b ≠ '"') :=
+  all _ (by decide +kernel)
 
-theorem solo : ∀ b, isSolo b → isPunct b ∧ Char.ofUInt8 b ∈ "[](){}~,;".toList := all _ (by decide +kernel)
+theorem solo : ∀ b, isSolo b → isPunct b ∧ Char.ofUInt8 b ∈ "[](){}~,;".toList :=
+  all _ (by decide +kernel)
 
 theorem schar : ∀ b, isSChar b → isPlain b ∧
-    (Char.ofUInt8 b ≠ '"' ∧ Char.ofUInt8 b ≠ '\\' ∧ Char.ofUInt8 b ≠ '\n') := all _ (by decide +kernel)
+    (Char.ofUInt8 b ≠ '"' ∧ Char.ofUInt8 b ≠ '\\' ∧ Char.ofUInt8 b ≠ '\n') :=
+  all _ (by decide +kernel)
 theorem cchar : ∀ b, isCChar b → isPlain b ∧
-    (Char.ofUInt8 b ≠ '\'' ∧ Char.ofUInt8 b ≠ '\\' ∧ Char.ofUInt8 b ≠ '\n') := all _ (by decide +kernel)
+    (Char.ofUInt8 b ≠ '\'' ∧ Char.ofUInt8 b ≠ '\\' ∧ Char.ofUInt8 b ≠ '\n') :=
+  all _ (by decide +kernel)
+/-- A plain byte that continues no punctuator is no punctuator's second character. -/
 theorem punct_not_cont : ∀ b, isPlain b → !isPunctCont b →
     ∀ p ∈ punctuators, p.toList[1]? ≠ some (Char.ofUInt8 b) := all _ (by decide +kernel)
-theorem lineChar : ∀ b, isLineChar b → isPlain b ∧ Char.ofUInt8 b ≠ '\n' := all _ (by decide +kernel)
+theorem lineChar : ∀ b, isLineChar b → isPlain b ∧ Char.ofUInt8 b ≠ '\n' :=
+  all _ (by decide +kernel)
 
+/-! ## Punctuators of two bytes -/
 
+/-- The punctuators `a b` of two characters that no punctuator continues. -/
 @[inline] def isPunct2Max (a b : UInt8) : Bool :=
   match a, b with
   | 0x2D, 0x3E | 0x2B, 0x2B | 0x2D, 0x2D | 0x3E, 0x3D | 0x3D, 0x3D | 0x21, 0x3D
@@ -108,22 +154,34 @@ theorem lineChar : ∀ b, isLineChar b → isPlain b ∧ Char.ofUInt8 b ≠ '\n'
 
 theorem punct2Max_spec {a b : UInt8} (h : isPunct2Max a b) :
     isPlain b ∧ Punctuator [Char.ofUInt8 a, Char.ofUInt8 b] ∧
-    ∀ p ∈ punctuators, p.toList[0]? = some (Char.ofUInt8 a) → p.toList[1]? = some (Char.ofUInt8 b) → p.toList.length = 2 := by
+    ∀ p ∈ punctuators, p.toList[0]? = some (Char.ofUInt8 a) →
+      p.toList[1]? = some (Char.ofUInt8 b) → p.toList.length = 2 := by
   unfold isPunct2Max at h; unfold Punctuator
   split at h
   all_goals first | decide +kernel | exact nomatch h
 
-theorem dot_not_digit : ∀ b, isPlain b → !isDigit b → b != 0x2E → ¬Digit (Char.ofUInt8 b) ∧ Char.ofUInt8 b ≠ '.' :=
+/-- After `.`, a plain byte that is no digit and no `.` ends the token. -/
+theorem dot_not_digit : ∀ b, isPlain b → !isDigit b → b != 0x2E →
+    ¬Digit (Char.ofUInt8 b) ∧ Char.ofUInt8 b ≠ '.' :=
   all _ (by decide +kernel)
 
+/-! ## Punctuators that start with `<`
+
+`<` may also start a header name, so the fast path reads it apart from `isPunct`. -/
+
+/-- After `<`, a plain byte other than `=`, `<`, `:` and `%` continues no punctuator. -/
 theorem lt1_stop (b : UInt8) (h : isPlain b && b != 0x3D && b != 0x3C && b != 0x3A && b != 0x25)
-    (p : String) (hp : p ∈ punctuators) (h0 : p.toList[0]? = some '<') : p.toList[1]? ≠ some (Char.ofUInt8 b) := by
+    (p : String) (hp : p ∈ punctuators) (h0 : p.toList[0]? = some '<') :
+    p.toList[1]? ≠ some (Char.ofUInt8 b) := by
   have hc : ∀ p ∈ punctuators, p.toList[0]? = some '<' →
-      p.toList[1]? = none ∨ p.toList[1]? = some '=' ∨ p.toList[1]? = some '<' ∨ p.toList[1]? = some ':' ∨ p.toList[1]? = some '%' := by
+      p.toList[1]? = none ∨ p.toList[1]? = some '=' ∨ p.toList[1]? = some '<' ∨
+        p.toList[1]? = some ':' ∨ p.toList[1]? = some '%' := by
     decide +kernel
-  have hne : Char.ofUInt8 b ≠ '=' ∧ Char.ofUInt8 b ≠ '<' ∧ Char.ofUInt8 b ≠ ':' ∧ Char.ofUInt8 b ≠ '%' :=
+  have hne :
+      Char.ofUInt8 b ≠ '=' ∧ Char.ofUInt8 b ≠ '<' ∧ Char.ofUInt8 b ≠ ':' ∧ Char.ofUInt8 b ≠ '%' :=
     all (fun b => (isPlain b && b != 0x3D && b != 0x3C && b != 0x3A && b != 0x25) →
-      Char.ofUInt8 b ≠ '=' ∧ Char.ofUInt8 b ≠ '<' ∧ Char.ofUInt8 b ≠ ':' ∧ Char.ofUInt8 b ≠ '%') (by decide +kernel) b h
+      Char.ofUInt8 b ≠ '=' ∧ Char.ofUInt8 b ≠ '<' ∧ Char.ofUInt8 b ≠ ':' ∧ Char.ofUInt8 b ≠ '%')
+      (by decide +kernel) b h
   rcases hc p hp h0 with e | e | e | e | e <;> rw [e]
   · nofun
   · exact fun he => hne.1 (Option.some.inj he).symm
@@ -131,16 +189,20 @@ theorem lt1_stop (b : UInt8) (h : isPlain b && b != 0x3D && b != 0x3C && b != 0x
   · exact fun he => hne.2.2.1 (Option.some.inj he).symm
   · exact fun he => hne.2.2.2 (Option.some.inj he).symm
 
+/-- `<=` is a punctuator that no punctuator continues. -/
 theorem lt_eq_max : Punctuator ['<', '='] ∧
     ∀ p ∈ punctuators, p.toList[0]? = some '<' → p.toList[1]? = some '=' → p.toList.length = 2 := by
   unfold Punctuator; decide +kernel
 
+/-- After `<<`, a plain byte other than `=` continues no punctuator. -/
 theorem lt_lt_stop (b : UInt8) (h : isPlain b && b != 0x3D)
-    (p : String) (hp : p ∈ punctuators) (h0 : p.toList[0]? = some '<') (h1 : p.toList[1]? = some '<') :
+    (p : String) (hp : p ∈ punctuators) (h0 : p.toList[0]? = some '<')
+    (h1 : p.toList[1]? = some '<') :
     p.toList[2]? ≠ some (Char.ofUInt8 b) := by
   have hc : ∀ p ∈ punctuators, p.toList[0]? = some '<' → p.toList[1]? = some '<' →
       p.toList[2]? = none ∨ p.toList[2]? = some '=' := by decide +kernel
-  have hne : Char.ofUInt8 b ≠ '=' := all (fun b => (isPlain b && b != 0x3D) → Char.ofUInt8 b ≠ '=') (by decide +kernel) b h
+  have hne : Char.ofUInt8 b ≠ '=' :=
+    all (fun b => (isPlain b && b != 0x3D) → Char.ofUInt8 b ≠ '=') (by decide +kernel) b h
   rcases hc p hp h0 h1 with e | e <;> rw [e]
   · nofun
   · exact fun he => hne (Option.some.inj he).symm

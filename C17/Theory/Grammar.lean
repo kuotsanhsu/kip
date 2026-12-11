@@ -34,31 +34,35 @@ theorem foldl {P : List γ → Prop} (step : ∀ s t, P s → L t → P (s ++ t)
 theorem uncons {w} : Star L w → w ≠ [] → ∃ u v, L u ∧ Star L v ∧ w = u ++ v
   | cons u v hu hv, _ => ⟨u, v, hu, hv, rfl⟩
 
-/-- If `L` has no empty word, a word of `Star L` starting with `c` starts with a word of `L` starting
-with `c`. -/
-theorem head (hn : ¬L []) {c w} (h : Star L (c :: w)) : ∃ x y, L (c :: x) ∧ Star L y ∧ w = x ++ y :=
+/-- If `L` has no empty word, a word of `Star L` starting with `c` starts with a word of `L`
+starting with `c`. -/
+theorem head (hn : ¬L []) {c w} (h : Star L (c :: w)) :
+    ∃ x y, L (c :: x) ∧ Star L y ∧ w = x ++ y :=
   match h.uncons (List.cons_ne_nil c w) with
   | ⟨[], _, hu, _, _⟩ => (hn hu).rec
   | ⟨_ :: x, y, hu, hv, e⟩ => match List.cons.inj e with | ⟨rfl, e⟩ => ⟨x, y, hu, hv, e⟩
 
 theorem single_iff {p : γ → Prop} {w} : Star (Single p) w ↔ ∀ c ∈ w, p c where
-  mp := rec nofun fun _ _ ⟨c, hc, e⟩ _ ih d hd => match Eq.subst (motive := fun u => d ∈ u ∨ _) e (List.mem_append.mp hd) with
+  mp := rec nofun fun _ _ ⟨c, hc, e⟩ _ ih d hd =>
+    match Eq.subst (motive := fun u => d ∈ u ∨ _) e (List.mem_append.mp hd) with
     | .inl (.head _) => hc
     | .inr hd => ih d hd
   mpr h := match w, h with
     | [], _ => nil
     | c :: w, h => cons [c] w ⟨c, h c (.head w), rfl⟩ (single_iff.mpr fun d hd => h d (.tail c hd))
 
-/-- With no empty word in `L`, the nonempty words of `Star L` are a word of `L` then words of `L`. -/
-theorem cons_iff (hn : ¬L []) {w} : (Star L w ∧ w ≠ []) ↔ ∃ u v, L u ∧ Star L v ∧ w = u ++ v where
+/-- With no empty word in `L`, the nonempty words of `Star L` are a word of `L` then words of
+`L`. -/
+theorem cons_iff (hn : ¬L []) {w} :
+    (Star L w ∧ w ≠ []) ↔ ∃ u v, L u ∧ Star L v ∧ w = u ++ v where
   mp | ⟨h, hw⟩ => uncons h hw
   mpr h := match w, h with
     | _, ⟨[], _, hu, _, _⟩ => (hn hu).rec
     | _, ⟨_ :: _, v, hu, hv, rfl⟩ => ⟨cons _ v hu hv, List.cons_ne_nil _ _⟩
 
-/-- **What follows a word.** If `L` has no empty word, and no character that continues a word of `L`
-starts one (`hd`), then a character that comes right after a word of `Star L` in a longer word of
-`Star L` either continues a word of `L` or starts one. -/
+/-- **What follows a word.** If `L` has no empty word, and no character that continues a word of
+`L` starts one (`hd`), then a character that comes right after a word of `Star L` in a longer word
+of `Star L` either continues a word of `L` or starts one. -/
 theorem follow (hn : ¬L []) (hd : ∀ w c x w', L w → L (w ++ c :: x) → Star L (c :: w') → False)
     {F G : γ → Prop} (hF : ∀ w c x, L w → L (w ++ c :: x) → F c) (hG : ∀ c w, L (c :: w) → G c)
     {c x} : ∀ {w}, Star L w → Star L (w ++ c :: x) → F c ∨ G c
@@ -70,9 +74,12 @@ theorem follow (hn : ¬L []) (hd : ∀ w c x w', L w → L (w ++ c :: x) → Sta
       | .inl ⟨[], _, e₂⟩ => follow hn hd hF hG hv ((e₂.trans (List.nil_append v')).symm.subst hv')
       | .inr ⟨[], _, e₂⟩ => follow hn hd hF hG hv (e₂.subst hv')
       | .inl ⟨d :: a, e₁, e₂⟩ => match v, hv, e₂ with
-        | [], _, e₂ => .inl (Eq.subst (motive := F) (List.cons.inj e₂).1.symm (hF u d a hu (Eq.subst (motive := L) e₁ hu')))
-        | _ :: v, hv, e₂ => (hd u d a v hu (Eq.subst (motive := L) e₁ hu') (Eq.subst (motive := fun x => Star L (x :: v)) (List.cons.inj e₂).1 hv)).elim
-      | .inr ⟨d :: b, e₁, e₂⟩ => (hd u' d b _ hu' (Eq.subst (motive := L) e₁ hu) (Eq.subst (motive := Star L) e₂ hv')).elim
+        | [], _, e₂ => .inl (Eq.subst (motive := F) (List.cons.inj e₂).1.symm
+            (hF u d a hu (Eq.subst (motive := L) e₁ hu')))
+        | _ :: v, hv, e₂ => (hd u d a v hu (Eq.subst (motive := L) e₁ hu')
+            (Eq.subst (motive := fun x => Star L (x :: v)) (List.cons.inj e₂).1 hv)).elim
+      | .inr ⟨d :: b, e₁, e₂⟩ => (hd u' d b _ hu' (Eq.subst (motive := L) e₁ hu)
+          (Eq.subst (motive := Star L) e₂ hv')).elim
 
 end Star
 

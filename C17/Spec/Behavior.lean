@@ -81,17 +81,18 @@ inductive Behavior where
   | lineCounter
   /-- **UB 5.2.1p3** (J.2): a character outside the basic source character set, outside an
   identifier, character constant, string literal, header name, comment, or preprocessing token
-  never converted to a token. Here: such a character outside those is a preprocessing token of the last kind;
-  the behavior is undefined once phase 7 converts it (where 6.4p2 also asks for a diagnostic). -/
+  never converted to a token. Here: such a character outside those is a preprocessing token of the
+  last kind; the behavior is undefined once phase 7 converts it (where 6.4p2 also asks for a
+  diagnostic). -/
   | nonBasicCharacter
   /-- **DD 6.4p1, 6.4p3**: "each non-white-space character that cannot be one of the above". Here:
   a character `c` such that the word `[c]` is of no other kind. With longest match, that is also
   a character that starts no other token. -/
   | otherCategory
-  /-- **UB 6.4p3** (J.2): a `'` or `"` that is a preprocessing token of the last kind, as when a character
-  constant or string literal is not closed on its line. Here: the scanner reads the quote with
-  what follows it as a loose literal (`LooseLiteral`), as Clang and GCC read literals: up to the
-  same quote, a backslash taking the character after it, or else to the end of the line. This
+  /-- **UB 6.4p3** (J.2): a `'` or `"` that is a preprocessing token of the last kind, as when a
+  character constant or string literal is not closed on its line. Here: the scanner reads the quote
+  with what follows it as a loose literal (`LooseLiteral`), as Clang and GCC read literals: up to
+  the same quote, a backslash taking the character after it, or else to the end of the line. This
   keeps the scanner linear on lines of unmatched quotes. -/
   | quoteOther
   /-- **ID 6.4p4, 6.4.7p3** (J.3.11): header names are recognized only within `#include`
@@ -124,8 +125,8 @@ inductive Behavior where
   longest escape sequence. Here: the lexer reads one digit per escape; the tokens are the same. -/
   | escapeDigits
   /-- **DD 6.4.4.4p8 (footnote 78), 6.4p3**: a backslash followed by any other character is no
-  escape sequence. Here: `'\q'` is no character constant, so its `'` is a preprocessing token of the last kind
-  (`quoteOther`), which the scanner reads as the loose literal `'\q'`. -/
+  escape sequence. Here: `'\q'` is no character constant, so its `'` is a preprocessing token of
+  the last kind (`quoteOther`), which the scanner reads as the loose literal `'\q'`. -/
   | invalidEscape
   /-- **DD 6.4.4.4p1**: C17 has no `u8` character constant. Here: `u8'x'` is the identifier `u8`
   and the character constant `'x'`. -/

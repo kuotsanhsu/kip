@@ -15,20 +15,35 @@ reads them, with the tokens, from logical source lines.
 * **DD 5.1.1.2p1, phase 3; 6.4p3** `Behavior.whiteSpaceRuns`: the white space between two lexemes
   is one run of white-space characters, new-lines included; comments are lexemes of their own. -/
 
-/-- A sequence of white-space characters (6.4p3), maybe empty. -/
+/-- §6.4p3  *white space*:
+comments, or white-space characters, or both.
+
+Here only the white-space characters, as many as follow one another, possibly none: comments are
+lexemes of their own (**DD 5.1.1.2p1, phase 3; 6.4p3** `Behavior.whiteSpaceRuns`).
+-/
 def WhiteSpaces (w : List Char) : Prop := ∀ c ∈ w, WhiteSpace c
 
-/-- `/*`, then everything up to the first `*/` after it, which ends the comment (6.4.9p1). -/
+/-- §6.4.9p1  *comment*:
+the characters `/*` introduce a comment, and the characters `*/` terminate it.
+
+So `/*`, then everything up to the first `*/` after it; comments do not nest (footnote 84).
+-/
 def BlockComment (w : List Char) : Prop :=
   ∃ s, w = '/' :: '*' :: s ++ ['*', '/'] ∧ ¬['*', '/'] <:+: s
 
-/-- `//`, then characters up to, but not including, a new-line (6.4.9p2).
+/-- §6.4.9p2  *comment*:
+the characters `//` introduce a comment that includes all multibyte characters up to, but not
+including, the next new-line character.
 
 **UB 5.1.1.2p1, phase 2** `Behavior.sourceFileEnd`: a source file ends in a new-line, so a line
-comment always has one after it; here it may also end at the end of the input. -/
+comment always has one after it; here it may also end at the end of the input.
+-/
 def LineComment (w : List Char) : Prop := ∃ s, w = '/' :: '/' :: s ∧ ∀ c ∈ s, c ≠ '\n'
 
-/-- `/*` with no `*/` after it: what a source file that ends in a partial comment ends in.
+/-- §5.1.1.2p1, phase 3  *partial comment*:
+a source file shall not end in a partial comment.
 
-**UB 5.1.1.2p1, phase 3; 4p2** `Behavior.partialComment`. -/
+So `/*` with no `*/` after it: what a source file that ends in a partial comment ends in
+(**UB 5.1.1.2p1, phase 3; 4p2** `Behavior.partialComment`).
+-/
 def PartialComment (w : List Char) : Prop := ∃ s, w = '/' :: '*' :: s ∧ ¬['*', '/'] <:+: s

@@ -23,8 +23,10 @@ theorem single {header c} (hc : ¬WhiteSpace c) : PreprocessingToken header [c] 
 /-- Lexing never gets stuck: at a character that is not white space there is a next token. -/
 theorem lexeme?_isSome (header) (origin : ρ) {c w} (h : toList origin = c :: w)
     (hc : ¬WhiteSpace c) : (lexeme? header origin).isSome :=
-  match (lex header).lexeme?_longest origin (k := 1) (Eq.subst (motive := fun l => 1 ≤ l.length) h.symm (Nat.succ_le_succ (Nat.zero_le _)))
+  match (lex header).lexeme?_longest origin (k := 1)
+    (Eq.subst (motive := fun l => 1 ≤ l.length) h.symm (Nat.succ_le_succ (Nat.zero_le _)))
     (Eq.subst (motive := fun l => PreprocessingToken header (l.take 1)) h.symm (single hc)) with
-  | ⟨_, ht, _⟩ => Option.isSome_iff_exists.mpr ⟨_, Eq.subst (motive := (· = some _)) (lexeme?_eq header origin).symm ht⟩
+  | ⟨_, ht, _⟩ => Option.isSome_iff_exists.mpr
+      ⟨_, Eq.subst (motive := (· = some _)) (lexeme?_eq header origin).symm ht⟩
 
 end PreprocessingToken

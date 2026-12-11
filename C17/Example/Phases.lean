@@ -21,7 +21,8 @@ def tokensPhases (src : String) : List String :=
   ["#", "define", "arraycheck", "(", "a", ",", "b", ")", "a", "[", "b", "]", "||", "b", "[", "a",
    "]"]
 -- 6.4.9p3, EXAMPLE: splices continue line comments, in two ways
-#guard (scanPhases "//\\\ni(); // part of a two-line comment\n/\\\n/ j(); // part of a two-line comment\nk").map
+#guard (scanPhases
+    "//\\\ni(); // part of a two-line comment\n/\\\n/ j(); // part of a two-line comment\nk").map
     (·.kind) == ["line", "space", "line", "space", "pp-token"]
 -- the trigraph `??/` splices too
 #guard tokensPhases "a??/\nb" == ["ab"]

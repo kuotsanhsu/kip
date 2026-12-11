@@ -6,7 +6,8 @@ public import C17.Spec.Characters
 
 variable {c}
 
-theorem WhiteSpace.iff : WhiteSpace c ↔ c = ' ' ∨ c = '\t' ∨ c = '\n' ∨ c = '\x0B' ∨ c = '\x0C' where
+theorem WhiteSpace.iff :
+    WhiteSpace c ↔ c = ' ' ∨ c = '\t' ∨ c = '\n' ∨ c = '\x0B' ∨ c = '\x0C' where
   mp | space | horizontalTab | newLine | verticalTab | formFeed => by simp
   mpr h := match c, h with
     | _, .inl rfl => space
@@ -15,7 +16,8 @@ theorem WhiteSpace.iff : WhiteSpace c ↔ c = ' ' ∨ c = '\t' ∨ c = '\n' ∨ 
     | _, .inr (.inr (.inr (.inl rfl))) => verticalTab
     | _, .inr (.inr (.inr (.inr rfl))) => formFeed
 
-theorem HexadecimalDigit.iff : HexadecimalDigit c ↔ Digit c ∨ ('a' ≤ c ∧ c ≤ 'f') ∨ ('A' ≤ c ∧ c ≤ 'F') where
+theorem HexadecimalDigit.iff :
+    HexadecimalDigit c ↔ Digit c ∨ ('a' ≤ c ∧ c ≤ 'f') ∨ ('A' ≤ c ∧ c ≤ 'F') where
   mp | digit h => .inl h | lower h => .inr (.inl h) | upper h => .inr (.inr h)
   mpr | .inl h => digit h | .inr (.inl h) => lower h | .inr (.inr h) => upper h
 
