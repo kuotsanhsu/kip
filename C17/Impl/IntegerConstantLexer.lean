@@ -1,6 +1,7 @@
 module
 
 public import C17.Decidable.IntegerConstant
+public import C17.Theory.IntegerConstant
 public import C17.Impl.CharactersLexer
 public import C17.Impl.Lexer
 
@@ -10,60 +11,20 @@ public import C17.Impl.Lexer
 
 The grammar of §6.4.4.1p1, read by combinators: a decimal, octal or hexadecimal constant, then an
 optional suffix. Each rule's left recursion (*decimal-constant digit*, …) is read as a first
-character and then a run, by the `_iff` theorems below. -/
-
-open FiniteStream
-
-namespace IntegerConstant
-
-theorem decimal_iff {n} : DecimalConstant n ↔
-    ∃ a bs, n = a :: bs ∧ NonzeroDigit a ∧ ∀ b ∈ bs, Digit b where
-  mp h := h.rec (⟨·, [], rfl, ·, nofun⟩) fun
-    | _, d, _, hd, ⟨a, bs, rfl, ha, hbs⟩ => ⟨a, bs ++ [d], rfl, ha,
-      List.forall_mem_append.mpr ⟨hbs, List.forall_mem_singleton.mpr hd⟩⟩
-  mpr h := match n, h with
-    | _, ⟨a, _, rfl, ha, hbs⟩ => (Star.single_iff.mpr hbs).foldl
-      (fun | _, _, hs, ⟨_, hd, rfl⟩ => .tail _ _ hs hd) (DecimalConstant.nonzero a ha)
-
-theorem octal_iff {n} : OctalConstant n ↔ ∃ bs, n = '0' :: bs ∧ ∀ b ∈ bs, OctalDigit b where
-  mp h := h.rec ⟨[], rfl, nofun⟩ fun
-    | _, d, _, hd, ⟨bs, rfl, hbs⟩ =>
-      ⟨bs ++ [d], rfl, List.forall_mem_append.mpr ⟨hbs, List.forall_mem_singleton.mpr hd⟩⟩
-  mpr h := match n, h with
-    | _, ⟨_, rfl, hbs⟩ => (Star.single_iff.mpr hbs).foldl
-      (fun | _, _, hs, ⟨_, hd, rfl⟩ => .tail _ _ hs hd) OctalConstant.zero
-
-theorem hexadecimal_iff {n} : HexadecimalConstant n ↔
-    ∃ x a bs, n = '0' :: x :: a :: bs ∧ IsX x ∧ HexadecimalDigit a ∧ ∀ b ∈ bs, HexadecimalDigit b
-    where
-  mp h := h.rec (⟨·, ·, [], rfl, ·, ·, nofun⟩) fun
-    | _, d, _, hd, ⟨x, a, bs, rfl, hx, ha, hbs⟩ => ⟨x, a, bs ++ [d], rfl, hx, ha,
-      List.forall_mem_append.mpr ⟨hbs, List.forall_mem_singleton.mpr hd⟩⟩
-  mpr h := match n, h with
-    | _, ⟨x, a, _, rfl, hx, ha, hbs⟩ => (Star.single_iff.mpr hbs).foldl
-      (fun | _, _, hs, ⟨_, hd, rfl⟩ => .tail _ _ hs hd) (HexadecimalConstant.head x a hx ha)
-
-end IntegerConstant
-
-/-- The character class of two characters. -/
-abbrev charClassTwo (a b : Char) : CharClass (fun c => c = a ∨ c = b) where
-  ranges := [(a, a), (b, b)]
-  mem
-    | _, .inl rfl => ⟨_, .head _, Char.le_refl _, Char.le_refl _⟩
-    | _, .inr rfl => ⟨_, .tail _ (.head []), Char.le_refl _, Char.le_refl _⟩
+character and then a run, by the `iff_run` theorems of `C17.Theory.IntegerConstant`. -/
 
 instance : CharClass NonzeroDigit := ⟨[('1', '9')], fun _ h => ⟨_, .head [], h⟩⟩
-instance : CharClass IsX := charClassTwo 'x' 'X'
-instance : CharClass UnsignedSuffix := charClassTwo 'u' 'U'
-instance : CharClass LongSuffix := charClassTwo 'l' 'L'
+instance : CharClass IsX := .two 'x' 'X'
+instance : CharClass UnsignedSuffix := .two 'u' 'U'
 
-namespace IntegerConstant
-open Lexer
+namespace FiniteStream.Lexer.integerConstant
 
-abbrev dec := (sat NonzeroDigit).seq (star Digit)
-abbrev oct_tail := star OctalDigit
-abbrev hex_tail := (sat IsX).seq (plus HexadecimalDigit)
-abbrev number := ((eq '0').seq (hex_tail.orElse oct_tail)).orElse dec
+abbrev decimal := (sat NonzeroDigit).seq (star Digit)
+abbrev octal := star OctalDigit
+abbrev hexadecimal := (sat IsX).seq (plus HexadecimalDigit)
+/-- A decimal, octal or hexadecimal constant: after `0`, the `x` of a hexadecimal one or the digits
+of an octal one. -/
+abbrev number := ((eq '0').seq (hexadecimal.orElse octal)).orElse decimal
 
 abbrev unsigned := sat UnsignedSuffix
 abbrev long := ((eq 'l').seq (eq 'l').opt).orElse ((eq 'L').seq (eq 'L').opt)
@@ -72,17 +33,19 @@ abbrev suffix := (unsigned.seq long.opt).orElse (long.seq unsigned.opt).opt
 theorem number_iff {n : List Char} : number.Lang n ↔
     DecimalConstant n ∨ OctalConstant n ∨ HexadecimalConstant n where
   mp h := match n, h with
-    | _, .inr ⟨_, t, ⟨c, hc, rfl⟩, ht, rfl⟩ => .inl (decimal_iff.mpr ⟨c, t, rfl, hc, ht⟩)
-    | _, .inl ⟨_, t, ⟨_, rfl, rfl⟩, .inr ht, rfl⟩ => .inr (.inl (octal_iff.mpr ⟨t, rfl, ht⟩))
+    | _, .inr ⟨_, t, ⟨c, hc, rfl⟩, ht, rfl⟩ =>
+      .inl (DecimalConstant.iff_run.mpr ⟨c, t, rfl, hc, ht⟩)
+    | _, .inl ⟨_, t, ⟨_, rfl, rfl⟩, .inr ht, rfl⟩ =>
+      .inr (.inl (OctalConstant.iff_run.mpr ⟨t, rfl, ht⟩))
     | _, .inl ⟨_, _, ⟨_, rfl, rfl⟩,
         .inl ⟨_, _, ⟨x, hx, rfl⟩, ⟨_, t, ⟨d, hd, rfl⟩, ht, rfl⟩, rfl⟩, rfl⟩ =>
-      .inr (.inr (hexadecimal_iff.mpr ⟨x, d, t, rfl, hx, hd, ht⟩))
+      .inr (.inr (HexadecimalConstant.iff_run.mpr ⟨x, d, t, rfl, hx, hd, ht⟩))
   mpr
-    | .inl h => match n, decimal_iff.mp h with
+    | .inl h => match n, DecimalConstant.iff_run.mp h with
       | _, ⟨c, t, rfl, hc, ht⟩ => .inr ⟨[c], t, ⟨c, hc, rfl⟩, ht, rfl⟩
-    | .inr (.inl h) => match n, octal_iff.mp h with
+    | .inr (.inl h) => match n, OctalConstant.iff_run.mp h with
       | _, ⟨t, rfl, ht⟩ => .inl ⟨['0'], t, ⟨_, rfl, rfl⟩, .inr ht, rfl⟩
-    | .inr (.inr h) => match n, hexadecimal_iff.mp h with
+    | .inr (.inr h) => match n, HexadecimalConstant.iff_run.mp h with
       | _, ⟨x, d, t, rfl, hx, hd, ht⟩ => .inl
         ⟨['0'], _, ⟨_, rfl, rfl⟩, .inl ⟨[x], _, ⟨x, hx, rfl⟩, ⟨[d], t, ⟨d, hd, rfl⟩, ht, rfl⟩, rfl⟩,
           rfl⟩
@@ -130,7 +93,7 @@ where
   hc {u w} (hu : UnsignedSuffix u) (h : long.opt.Lang w) : suffix.Lang (u :: w) :=
     .inl ⟨[u], w, ⟨u, hu, rfl⟩, h, rfl⟩
   hd {w} (o : Opt UnsignedSuffix) (h : long.Lang w) : suffix.Lang (w ++ o) :=
-    .inr <| .inl ⟨w, o, h, o.rec (.inr rfl) fun ⟨u, hu⟩ => .inl ⟨u, hu, rfl⟩, rfl⟩
+    .inr <| .inl ⟨w, o, h, o.single, rfl⟩
 
 theorem lang (w : List Char) : (number.seq suffix).Lang w ↔ IntegerConstant w where
   mp h := match w, h with
@@ -148,26 +111,27 @@ where
   hb {u} (o : Opt IntegerSuffix)
       (h : DecimalConstant u ∨ OctalConstant u ∨ HexadecimalConstant u) :
       (number.seq suffix).Lang (u ++ o) :=
-    ⟨u, o, number_iff.mpr h, suffix_iff.mpr (o.rec (.inl rfl) fun ⟨_, h⟩ => .inr h), rfl⟩
+    ⟨u, o, number_iff.mpr h, suffix_iff.mpr o.word.symm, rfl⟩
+
+end FiniteStream.Lexer.integerConstant
 
 /-- The verified lexer for integer constants. -/
-@[inline] def lex : Lexer IntegerConstant := (number.seq suffix).subst lang
-
-/-- The longest integer constant at `origin`, as a token. -/
-@[inline] def lexeme? {ρ} [FiniteStream ρ Char] (origin : ρ) :
-    Option (Lexeme IntegerConstant origin) := lex.lexeme? origin
-
-/-- Whether all of `s` is an integer constant. Instances call this rather than `lex.accepts`
-because the compiler does not specialize inside an instance body. -/
-@[specialize] def accepts {ρ} [FiniteStream ρ Char] (s : ρ) : Bool := lex.accepts s
-
-end IntegerConstant
+@[inline] def FiniteStream.Lexer.integerConstant : Lexer IntegerConstant :=
+  (integerConstant.number.seq integerConstant.suffix).subst integerConstant.lang
 
 /-! ## Decision procedures -/
 
-open IntegerConstant in
-instance {ρ} [FiniteStream ρ Char] (s : ρ) : Decidable (IntegerConstant (toList s)) :=
-  decidable_of_iff (accepts s) (lex.accepts_iff s)
-open IntegerConstant in
+section
+variable {ρ : Type} [FiniteStream ρ Char]
+
+/-- Whether all of `s` is an integer constant. Instances call this rather than
+`integerConstant.accepts` because the compiler does not specialize inside an instance body. -/
+@[specialize] def IntegerConstant.accepts (s : ρ) : Bool :=
+  FiniteStream.Lexer.integerConstant.accepts s
+
+instance (s : ρ) : Decidable (IntegerConstant (FiniteStream.toList s)) :=
+  decidable_of_iff (IntegerConstant.accepts s) (FiniteStream.Lexer.integerConstant.accepts_iff s)
 instance : DecidablePred IntegerConstant := fun l =>
-  decidable_of_iff (accepts l) (lex.accepts_iff l)
+  decidable_of_iff (IntegerConstant.accepts l) (FiniteStream.Lexer.integerConstant.accepts_iff l)
+
+end

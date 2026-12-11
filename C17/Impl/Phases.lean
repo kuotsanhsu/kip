@@ -21,7 +21,7 @@ Every layer's positions are the layer below's, down to the byte offset in the fi
 (`ByteOffset`), so a lexeme's position is also its place in the file and its physical line
 (`physicalLine`) — with no map from logical to physical positions to keep. -/
 
-open FiniteStream
+namespace FiniteStream
 
 /-- Streams that know their offset in the file's bytes. -/
 class ByteOffset (ρ : Type) where
@@ -33,6 +33,8 @@ instance {s : Utf8.Source} : ByteOffset (Utf8.Cursor s) := ⟨Utf8.Cursor.pos⟩
 instance {ρ} [ByteOffset ρ] : ByteOffset (Trigraphs ρ) := ⟨fun t => byteOffset t.inner⟩
 instance {ρ} [ByteOffset ρ] : ByteOffset (Splices ρ) := ⟨fun t => byteOffset t.inner⟩
 
+end FiniteStream
+
 /-! ## Physical lines -/
 
 /-- The new-lines among the bytes `i` to `j` of `a`, counted with `USize` indices. -/
@@ -42,7 +44,8 @@ def countNewLines (a : ByteArray) (i j : USize) (n : Nat) : Nat :=
   else n
 termination_by j.toNat - i.toNat
 decreasing_by
-  have := USize.toNat_succ_of_lt_usize h.1; have := USize.lt_iff_toNat_lt.mp h.1; omega
+  exact Nat.sub_lt_of_eq_add (USize.lt_iff_toNat_lt.mp h.1) Nat.one_pos
+    (USize.toNat_succ_of_lt_usize h.1)
 
 /-- A running count of physical lines: the line (from 0) of the byte at `offset`. -/
 structure LineCounter where
@@ -56,6 +59,8 @@ def LineCounter.advance (a : ByteArray) (c : LineCounter) (offset : USize) : Lin
 
 /-! ## The stream -/
 
+namespace FiniteStream
+
 /-- Phases 1 and 2 over a validated source, with or without trigraph replacement. -/
 abbrev Phase2 (s : Utf8.Source) := Splices (Trigraphs (Utf8.Cursor s))
 
@@ -63,3 +68,5 @@ abbrev Phase2 (s : Utf8.Source) := Splices (Trigraphs (Utf8.Cursor s))
 
 theorem Phase2.toList_start (s : Utf8.Source) :
     toList (Phase2.start s) = splices (trigraphs (toList (Utf8.Cursor.start s))) := rfl
+
+end FiniteStream

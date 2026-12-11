@@ -4,11 +4,9 @@ import C17.Impl.Iter
 
 /-! # Examples: phase 3, from the standard -/
 
-open FiniteStream Lexer Comment
-
 /-! ## Examples -/
 
-section Examples
+namespace FiniteStream
 
 /-- A piece of phase 3's output, for the examples. -/
 structure Piece where
@@ -34,7 +32,7 @@ where
   go {ρ : Type} [FiniteStream ρ Char] (origin : ρ) : Nat → List String → Loc origin → List Piece
     | 0, _, _ => []
     | fuel + 1, line, p =>
-      let space := Comment.whiteSpaces.lexemeOfEmpty nofun p
+      let space := Lexer.whiteSpaces.lexemeOfEmpty nofun p
       let line := if p.line < space.after.line then [] else line
       let spaces : List Piece := if space.offset = 0 then [] else
         [⟨"space", p.line, p.offset, space.offset, .ofList space.text, []⟩]
@@ -155,4 +153,4 @@ def pieces (src : String) : List (String × Nat × Nat × Nat) :=
 #guard (scan "#include \"a//b.h\"").map (·.undefined) == [[], [], [], [.headerNameCharacters]]
 #guard (scan "#include \"a.h\"").map (·.undefined) == [[], [], [], []]
 
-end Examples
+end FiniteStream

@@ -4,13 +4,9 @@ import C17.Impl.Iter
 
 /-! # Examples: preprocessing tokens, from the standard -/
 
-open FiniteStream Lexer
-
 /-! ## Examples -/
 
-section Examples
-open PreprocessingToken
-open ByteArray (Cursor)
+namespace FiniteStream.Lexer.preprocessingToken
 
 -- 6.4p5, EXAMPLE 1: pp-numbers, whether or not they are valid constants
 example : PreprocessingToken false "1Ex".toList := by decide +kernel
@@ -26,8 +22,9 @@ example : ¬PreprocessingToken false "\"..\\listing.dir\"".toList := by decide +
 -- tokens as positions, on characters of a `String` or bytes of a `ByteArray`
 #guard (lexeme? false "x+++++y".chars).map (·.offset) == some 1
 #guard ((lexeme? false "++++y".chars).map Lexeme.text) == some "++".toList
-#guard (lexeme? false (Cursor.start "0x1fULL+1".toSmall)).map Lexeme.text == some "0x1fULL".toList
-#guard (let c := Cursor.start "<a.h>".toSmall
+#guard (lexeme? false (ByteArray.Cursor.start "0x1fULL+1".toSmall)).map Lexeme.text ==
+  some "0x1fULL".toList
+#guard (let c := ByteArray.Cursor.start "<a.h>".toSmall
   ((lexeme? true c).map (·.offset), (lexeme? false c).map (·.offset))) == (some 5, some 1)
 
-end Examples
+end FiniteStream.Lexer.preprocessingToken

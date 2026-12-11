@@ -34,13 +34,18 @@ namespace Loc
 def startLoc (origin : ρ) : Loc origin := ⟨.startPos origin, 0, rfl⟩
 
 theorem line_step (p : Loc origin) {c q} (h : p.toPos.next? = some (c, q)) :
-    (if c = '\n' then p.line + 1 else p.line) = ((toList origin).take q.offset).count '\n' := by
-  obtain ⟨e₁, e₂⟩ := Pos.next?_eq p.toPos h
-  have : (toList origin)[p.offset]? = some c := by
-    rw [← List.head?_drop, p.drop_offset, toList_eq p.after, e₂]; rfl
-  rw [e₁, List.take_add_one, this, Option.toList_some, List.count_append, List.count_singleton,
-    ← p.line_eq]
-  split <;> simp_all
+    (if c = '\n' then p.line + 1 else p.line) = ((toList origin).take q.offset).count '\n' :=
+  match p.toPos.next?_eq h with
+  | ⟨e₁, e₂⟩ =>
+    have hc : (toList origin)[p.offset]? = some c :=
+      List.head?_drop.symm.trans (congrArg List.head? (p.drop_offset.trans (toList_of_next? e₂)))
+    have e : ((toList origin).take q.offset).count '\n' =
+        p.line + ([c].count '\n') :=
+      (congrArg (fun n => ((toList origin).take n).count '\n') e₁).trans <|
+        (congrArg (List.count '\n') List.take_add_one).trans <|
+          (List.count_append ..).trans (congr (congrArg (· + ·) p.line_eq.symm)
+            (congrArg (fun o => (o.toList).count '\n') hc))
+    e.symm.subst (motive := fun n => _ = n) (by grind [List.count_singleton])
 
 @[inline] def next? (p : Loc origin) : Option (Char × Loc origin) :=
   match h : p.toPos.next? with
@@ -54,10 +59,12 @@ theorem map_next? (p : Loc origin) : p.next?.map (Prod.map id toPos) = p.toPos.n
 instance : FiniteStream (Loc origin) Char where
   next?
   toList p := toList p.after
-  toList_eq p := by
-    show toList p.toPos = _
-    rw [toList_eq p.toPos, show Std.Stream.next? p.toPos = p.toPos.next? from rfl, ← p.map_next?]
-    cases p.next? <;> rfl
+  toList_eq p := (toList_eq p.toPos).trans <|
+    Eq.subst
+      (motive := fun o : Option (Char × Pos origin) =>
+        o.elim [] (fun q => q.1 :: toList q.2.after) =
+          p.next?.elim [] fun q => q.1 :: toList q.2.after)
+      p.map_next? (match p.next? with | none => rfl | some _ => rfl)
 
 end Loc
 

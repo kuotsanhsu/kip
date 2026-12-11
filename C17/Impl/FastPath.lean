@@ -22,9 +22,7 @@ them: `Phase2.space` and `Phase2.element?` are the specification, `Phase2.spaceF
 `Phase2.elementFast?` what runs. The common case is fast by proof, and the worst case is the
 verified lexers, by the same proof. -/
 
-open FiniteStream Lexer Comment
-
-namespace Phase2
+namespace FiniteStream.Phase2
 
 variable {s : Utf8.Source}
 
@@ -37,36 +35,34 @@ abbrev byte (c : Utf8.Cursor s) (h : c.pos.toNat < s.bytes.size) : UInt8 := s.by
 theorem next?_plain (c : Utf8.Cursor s) (h : c.pos.toNat < s.bytes.size)
     (hb : Plain.isPlain (byte c h)) :
     next? (ofCursor c) =
-      some (Char.ofUInt8 (byte c h), ofCursor (c.ascii h (Plain.lt_of_plain _ hb))) := by
-  have e := c.next?_ascii h (Plain.lt_of_plain _ hb)
-  have ⟨hq, hs⟩ := Plain.plain_ne _ hb
-  show Splices.next? _ = _
-  simp only [Splices.next?, Std.Stream.next?, Trigraphs.next?, e, hq, hs, ite_false]
+      some (Char.ofUInt8 (byte c h), ofCursor (c.ascii h (Plain.lt_of_plain _ hb))) :=
+  match Plain.plain_ne _ hb with
+  | ⟨hq, hs⟩ =>
+    Splices.next?_of_ne (Trigraphs.next?_of_ne (c.next?_ascii h (Plain.lt_of_plain _ hb)) hq) hs
 
 theorem toList_plain (c : Utf8.Cursor s) (h : c.pos.toNat < s.bytes.size)
     (hb : Plain.isPlain (byte c h)) :
     toList (ofCursor c) =
-      Char.ofUInt8 (byte c h) :: toList (ofCursor (c.ascii h (Plain.lt_of_plain _ hb))) := by
-  rw [toList_eq (ofCursor c), next?_plain c h hb]
+      Char.ofUInt8 (byte c h) :: toList (ofCursor (c.ascii h (Plain.lt_of_plain _ hb))) :=
+  toList_of_next? (next?_plain c h hb)
 
 theorem drop_plain (c : Utf8.Cursor s) (h : c.pos.toNat < s.bytes.size)
     (hb : Plain.isPlain (byte c h)) (n : Nat) :
-    drop (ofCursor c) (n + 1) = drop (ofCursor (c.ascii h (Plain.lt_of_plain _ hb))) n := by
-  rw [FiniteStream.drop, next?_plain c h hb]
+    drop (ofCursor c) (n + 1) = drop (ofCursor (c.ascii h (Plain.lt_of_plain _ hb))) n :=
+  drop_succ_of_next? (next?_plain c h hb) n
 
 /-- At the end of the bytes, the stream is empty. -/
-theorem toList_end (c : Utf8.Cursor s) (h : ¬c.pos < s.usize) : toList (ofCursor c) = [] := by
-  have e : Utf8.Cursor.next? c = none := by unfold Utf8.Cursor.next?; split; contradiction; rfl
-  exact next?_eq_none.mp (by
-    show Splices.next? _ = _; simp only [Splices.next?, Std.Stream.next?, Trigraphs.next?, e])
+theorem toList_end (c : Utf8.Cursor s) (h : ¬c.pos < s.usize) : toList (ofCursor c) = [] :=
+  next?_eq_none.mp (Splices.next?_of_none (Trigraphs.next?_of_none
+    (dite_eq_right h : Utf8.Cursor.next? c = none)))
 
 theorem pos_ascii (c : Utf8.Cursor s) (h : c.pos.toNat < s.bytes.size) (hb) :
     (c.ascii h hb).pos.toNat = c.pos.toNat + 1 := Utf8.toNat_succ_of_lt s.small h
 
 /-- The distance from `c` to a cursor `n` bytes on is `n`. -/
 theorem toNat_sub {c d : Utf8.Cursor s} {n : Nat} (h : d.pos.toNat = c.pos.toNat + n) :
-    (d.pos - c.pos).toNat = n := by
-  rw [USize.toNat_sub_of_le _ _ (USize.le_iff_toNat_le.mpr (by omega))]; omega
+    (d.pos - c.pos).toNat = n :=
+  (USize.toNat_sub_of_le _ _ (USize.le_iff_toNat_le.mpr (by omega))).trans (by omega)
 
 /-! ### Spans of plain bytes -/
 
@@ -87,9 +83,44 @@ theorem Span.step (c : Utf8.Cursor s) (h : c.pos.toNat < s.bytes.size)
 /-- Spans compose. -/
 theorem Span.trans {c d e : Utf8.Cursor s} {w₁ w₂ : List Char}
     (h₁ : Span c d w₁) (h₂ : Span d e w₂) : Span c e (w₁ ++ w₂) where
-  toList_eq := by rw [h₁.toList_eq, h₂.toList_eq, List.append_assoc]
-  drop_eq := by rw [List.length_append, drop_add, h₁.drop_eq, h₂.drop_eq]
-  pos_eq := by rw [h₂.pos_eq, h₁.pos_eq, List.length_append]; omega
+  toList_eq := h₁.toList_eq.trans ((congrArg (w₁ ++ ·) h₂.toList_eq).trans
+    (w₁.append_assoc w₂ _).symm)
+  drop_eq := (congrArg (drop (ofCursor c)) List.length_append).trans ((drop_add _ _ _).trans
+    ((congrArg (drop · w₂.length) h₁.drop_eq).trans h₂.drop_eq))
+  pos_eq := h₂.pos_eq.trans ((congrArg (· + w₂.length) h₁.pos_eq).trans
+    ((Nat.add_assoc ..).trans (congrArg (_ + ·) List.length_append.symm)))
+
+/-- Two plain bytes. -/
+theorem Span.step₂ (c : Utf8.Cursor s) (h : c.pos.toNat < s.bytes.size)
+    (hb : Plain.isPlain (byte c h))
+    (h1 : (c.ascii h (Plain.lt_of_plain _ hb)).pos.toNat < s.bytes.size)
+    (hb1 : Plain.isPlain (byte _ h1)) :
+    Span c ((c.ascii h (Plain.lt_of_plain _ hb)).ascii h1 (Plain.lt_of_plain _ hb1))
+      [Char.ofUInt8 (byte c h), Char.ofUInt8 (byte _ h1)] :=
+  (Span.step c h hb).trans (Span.step _ h1 hb1)
+
+/-- A span of other characters, equal. -/
+theorem Span.cast {c d : Utf8.Cursor s} {w w' : List Char} (h : Span c d w) (e : w = w') :
+    Span c d w' :=
+  Eq.subst (motive := Span c d) e h
+
+/-- One plain byte, by its value. -/
+theorem Span.ofEq (c : Utf8.Cursor s) (h : c.pos.toNat < s.bytes.size)
+    (hb : Plain.isPlain (byte c h)) {a : UInt8} {x : Char} (ha : byte c h = a)
+    (hx : Char.ofUInt8 a = x := by decide) : Span c (c.ascii h (Plain.lt_of_plain _ hb)) [x] :=
+  (Span.step c h hb).cast (congrArg ([·]) (Plain.char_of_eq ha hx))
+
+/-- Two plain bytes, by their values. -/
+theorem Span.ofEq₂ (c : Utf8.Cursor s) (h : c.pos.toNat < s.bytes.size)
+    (hb : Plain.isPlain (byte c h))
+    (h1 : (c.ascii h (Plain.lt_of_plain _ hb)).pos.toNat < s.bytes.size)
+    (hb1 : Plain.isPlain (byte _ h1)) {a b : UInt8} {x y : Char} (ha : byte c h = a)
+    (ha1 : byte _ h1 = b) (hx : Char.ofUInt8 a = x := by decide)
+    (hy : Char.ofUInt8 b = y := by decide) :
+    Span c ((c.ascii h (Plain.lt_of_plain _ hb)).ascii h1 (Plain.lt_of_plain _ hb1)) [x, y] :=
+  (Span.step₂ c h hb h1 hb1).cast
+    ((congrArg (fun x => [x, _]) (Plain.char_of_eq ha hx)).trans
+      (congrArg (fun y => [_, y]) (Plain.char_of_eq ha1 hy)))
 
 /-- A span's length, as the distance between its cursors. -/
 theorem Span.toOffset {c d : Utf8.Cursor s} {w : List Char} (h : Span c d w) :
@@ -101,8 +132,8 @@ theorem Span.toOffset {c d : Utf8.Cursor s} {w : List Char} (h : Span c d w) :
     (hm : MaxMunch L (toList p) (some (toList (ofCursor d)))) : Lexeme L p where
   after := ofCursor d
   offset := n
-  offset_le := match h with | ⟨w, hs, hn⟩ => by rw [hn, hs.toList_eq, List.length_append]; omega
-  drop_offset := match h with | ⟨w, hs, hn⟩ => by rw [hn, hs.toList_eq, List.drop_left]
+  offset_le := match h with | ⟨_, hs, hn⟩ => by simp [hn, hs.toList_eq]
+  drop_offset := match h with | ⟨_, hs, hn⟩ => by simp [hn, hs.toList_eq]
   after_eq := match h with
     | ⟨_, hs, hn⟩ => Eq.subst (motive := (ofCursor d = drop p ·)) hn.symm hs.drop_eq.symm
   longest := hm
@@ -113,11 +144,18 @@ theorem munch_of_stop {L : List Char → Prop} {c d : Utf8.Cursor s} {w : List C
     (hs : Span c d w) (hw : L w)
     (hstop : ¬d.pos < s.usize ∨ ∃ hd : d.pos.toNat < s.bytes.size,
       Plain.isPlain (byte d hd) ∧ ∀ x, ¬L (w ++ Char.ofUInt8 (byte d hd) :: x)) :
-    MaxMunch L (toList (ofCursor c)) (some (toList (ofCursor d))) := by
-  rw [hs.toList_eq]
-  rcases hstop with hend | ⟨hd, hbp, hno⟩
-  · rw [toList_end d hend, List.append_nil]; exact .whole hw
-  · rw [toList_plain d hd hbp]; exact MaxMunch.of_stop hw hno
+    MaxMunch L (toList (ofCursor c)) (some (toList (ofCursor d))) :=
+  Eq.subst (motive := fun x => MaxMunch L x _) hs.toList_eq.symm <| match hstop with
+  | .inl hend => Eq.subst (motive := fun r => MaxMunch L (w ++ r) (some r)) (toList_end d hend).symm
+      (Eq.subst (motive := fun x => MaxMunch L x (some [])) w.append_nil.symm (.whole hw))
+  | .inr ⟨hd, hbp, hno⟩ => Eq.subst (motive := fun r => MaxMunch L (w ++ r) (some r))
+      (toList_plain d hd hbp).symm (MaxMunch.of_stop hw hno)
+
+/-- A word of `L` read from `c` to `d` that no word of `L` goes on from is the longest. -/
+theorem munch_of_longest {L : List Char → Prop} {c d : Utf8.Cursor s} {w : List Char}
+    (hs : Span c d w) (hw : L w) (h : ∀ e x, ¬L (w ++ e :: x)) :
+    MaxMunch L (toList (ofCursor c)) (some (toList (ofCursor d))) :=
+  Eq.subst (motive := fun x => MaxMunch L x _) hs.toList_eq.symm (MaxMunch.of_longest hw h)
 
 /-- `ok` if `d` is the end or at a byte that satisfies `P`, else `fail`. -/
 @[inline] def withStop {α : Type} (d : Utf8.Cursor s) (P : UInt8 → Bool)
@@ -140,26 +178,26 @@ theorem munch_of_stop {L : List Char → Prop} {c d : Utf8.Cursor s} {w : List C
     else c
   else c
 termination_by s.bytes.size - c.pos.toNat
-decreasing_by rw [pos_ascii]; omega
+decreasing_by exact Nat.sub_lt_of_eq_add hlt Nat.one_pos (pos_ascii c hlt _)
 
 /-- What `skip` read: characters of bytes that satisfy `q`, one per byte. -/
 theorem skip_spec (q : UInt8 → Bool) (hq : ∀ b, q b → Plain.isPlain b) (c : Utf8.Cursor s) :
-    ∃ w : List Char, Span c (skip q hq c) w ∧ ∀ x ∈ w, ∃ b, q b ∧ x = Char.ofUInt8 b := by
-  fun_induction skip q hq c with
-  | case1 c h hlt hb ih =>
-    obtain ⟨w, hs, hw⟩ := ih
-    exact ⟨Char.ofUInt8 (byte c hlt) :: w, (Span.step c hlt (hq _ hb)).trans hs,
-      fun | _, .head _ => ⟨_, hb, rfl⟩ | x, .tail _ hx => hw x hx⟩
-  | case2 | case3 => exact ⟨[], .refl _, nofun⟩
+    ∃ w : List Char, Span c (skip q hq c) w ∧ ∀ x ∈ w, ∃ b, q b ∧ x = Char.ofUInt8 b :=
+  skip.induct_unfolding q hq
+    (fun c d => ∃ w : List Char, Span c d w ∧ ∀ x ∈ w, ∃ b, q b ∧ x = Char.ofUInt8 b)
+    (fun c _ hlt hb ⟨w, hs, hw⟩ =>
+      ⟨Char.ofUInt8 (byte c hlt) :: w, (Span.step c hlt (hq _ hb)).trans hs,
+        fun | _, .head _ => ⟨_, hb, rfl⟩ | x, .tail _ hx => hw x hx⟩)
+    (fun _ _ _ _ => ⟨[], .refl _, nofun⟩) (fun _ _ => ⟨[], .refl _, nofun⟩) c
 
 /-- Where `skip` stops: at the end, or at a byte that does not satisfy `q`. -/
 theorem skip_stop (q : UInt8 → Bool) (hq : ∀ b, q b → Plain.isPlain b) (c : Utf8.Cursor s)
-    (h : (skip q hq c).pos.toNat < s.bytes.size) : q (byte _ h) = false := by
-  fun_induction skip q hq c with
-  | case1 _ _ _ _ ih => exact ih h
-  | case2 _ _ _ hb => exact Bool.eq_false_iff.mpr hb
-  | case3 _ h' =>
-    exact absurd (USize.lt_iff_toNat_lt.mpr (Eq.subst (motive := (_ < ·)) s.toNat_usize.symm h)) h'
+    (h : (skip q hq c).pos.toNat < s.bytes.size) : q (byte _ h) = false :=
+  skip.induct_unfolding q hq (fun _ d => ∀ h : d.pos.toNat < s.bytes.size, q (byte d h) = false)
+    (fun _ _ _ _ ih => ih) (fun _ _ _ hb _ => Bool.eq_false_iff.mpr hb)
+    (fun _ h' h =>
+      absurd (USize.lt_iff_toNat_lt.mpr (Eq.subst (motive := (_ < ·)) s.toNat_usize.symm h)) h')
+    c h
 
 /-- What a run read: its first byte, then `skip q`. -/
 theorem span_step_skip (q : UInt8 → Bool) (hq : ∀ b, q b → Plain.isPlain b) (c : Utf8.Cursor s)
@@ -181,7 +219,7 @@ theorem span_quoted (q : UInt8 → Bool) (hq : ∀ b, q b → Plain.isPlain b) (
   match skip_spec q hq (c.ascii hlt (Plain.lt_of_plain _ ha)) with
   | ⟨w, hs, _⟩ =>
     let hs' := ((Span.step c hlt ha).trans hs).trans (Span.step _ hd he)
-    ⟨⟨_, hs', hs'.toOffset⟩, by rw [hs'.toOffset]; simp⟩
+    ⟨⟨_, hs', hs'.toOffset⟩, fun e => absurd (hs'.toOffset.symm.trans e) (by simp)⟩
 
 /-! ### White space -/
 
@@ -201,7 +239,7 @@ theorem space_munch (c : Utf8.Cursor s)
           ((Plain.space_iff _ hb).mpr (hx _ (List.mem_append_right _ (.head _)))))⟩)
 
 /-- **Specification**: the white space at `p`. -/
-def space (p : Phase2 s) : Lexeme WhiteSpaces p := whiteSpaces.lexemeOfEmpty nofun p
+def space (p : Phase2 s) : Lexeme WhiteSpaces p := Lexer.whiteSpaces.lexemeOfEmpty nofun p
 
 /-- White space of plain bytes, if the byte after it is plain or the end. -/
 @[inline] def spaceFast (p : Phase2 s) : Lexeme WhiteSpaces p :=
@@ -246,7 +284,7 @@ theorem ident_munch {header} (c : Utf8.Cursor s) (hlt : c.pos.toNat < s.bytes.si
         (c.ascii hlt (Plain.lt_of_plain _ (Plain.ident_of_nondigit _ ha).2)))))) :=
   have fa := Plain.nondigit _ ha
   run_munch _ _ Plain.identStop Plain.identStop_plain c hlt (Plain.ident_of_nondigit _ ha).2
-    (fun _ hw => .identifier _ (PreprocessingToken.Identifier.append
+    (fun _ hw => .identifier _ (Identifier.append
       (.nondigit _ (.inl ⟨_, fa.1.1, rfl⟩))
       fun y hy => match hw y hy with
         | ⟨b, hb, e⟩ =>
@@ -272,7 +310,7 @@ theorem number_munch {header} (c : Utf8.Cursor s) (hlt : c.pos.toNat < s.bytes.s
         (c.ascii hlt (Plain.lt_of_plain _ (Plain.number_of_digit _ ha))))))) :=
   have fa := Plain.digit _ ha
   run_munch _ _ Plain.numberStop Plain.numberStop_plain c hlt (Plain.number_of_digit _ ha)
-    (fun _ hw => .pp_number _ (PreprocessingToken.PPNumber.append (.digit _ fa.1.1)
+    (fun _ hw => .pp_number _ (PPNumber.append (.digit _ fa.1.1)
       fun y hy => match hw y hy with
         | ⟨b, hb, e⟩ =>
           Eq.subst (motive := fun x => Nondigit x ∨ Digit x ∨ x = '.') e.symm (Plain.number b hb)))
@@ -298,12 +336,11 @@ theorem solo_munch {header} (c : Utf8.Cursor s) (hlt : c.pos.toNat < s.bytes.siz
     (ha : Plain.isSolo (byte c hlt)) :
     MaxMunch (PreprocessingToken header) (toList (ofCursor c))
       (some (toList (ofCursor (c.ascii hlt (Plain.lt_of_plain _
-        (Plain.plain_of_punct _ (Plain.solo _ ha).1)))))) := by
-  have ⟨hpu, hc⟩ := Plain.solo _ ha
-  have fa := Plain.punct _ hpu
-  rw [toList_plain c hlt (Plain.plain_of_punct _ hpu)]
-  exact MaxMunch.single (.punctuator _ (Punctuator.single fa.1.1)) fun _ hv =>
-    PreprocessingToken.Punctuator.solo hc (PreprocessingToken.punctuator_of fa.1 hv)
+        (Plain.plain_of_punct _ (Plain.solo _ ha).1)))))) :=
+  match Plain.solo _ ha, Plain.punct _ (Plain.solo _ ha).1 with
+  | ⟨hpu, hc⟩, fa => munch_of_longest (Span.step c hlt (Plain.plain_of_punct _ hpu))
+      (.punctuator _ (Punctuator.single fa.1.1)) fun _ _ hv =>
+        nomatch Punctuator.solo hc (PreprocessingToken.punctuator_of fa.1 hv)
 
 /-- **A string literal or character constant of plain bytes**, between two quotes, is the longest
 preprocessing token, given by `hL` that its word is one and that no longer word is. -/
@@ -320,12 +357,15 @@ theorem quoted_munch {header} (q : UInt8 → Bool) (hq : ∀ b, q b → Plain.is
       ∀ d x, ¬PreprocessingToken header (quoteChar :: (w ++ [quoteChar]) ++ d :: x)) :
     MaxMunch (PreprocessingToken header) (toList (ofCursor c))
       (some (toList (ofCursor ((skip q hq (c.ascii hlt (Plain.lt_of_plain _ ha'))).ascii hd
-        (Plain.lt_of_plain _ he'))))) := by
-  obtain ⟨w, hs, hw⟩ := skip_spec q hq (c.ascii hlt (Plain.lt_of_plain _ ha'))
-  obtain ⟨hmem, hstop⟩ := hL w hw hs.pos_eq
-  rw [toList_plain c hlt ha', hs.toList_eq, toList_plain _ hd he', ha, he, hqc,
-    show ∀ r, quoteChar :: (w ++ quoteChar :: r) = quoteChar :: (w ++ [quoteChar]) ++ r by simp]
-  exact MaxMunch.of_longest hmem hstop
+        (Plain.lt_of_plain _ he'))))) :=
+  match skip_spec q hq (c.ascii hlt (Plain.lt_of_plain _ ha')) with
+  | ⟨w, hs, hw⟩ => match hL w hw hs.pos_eq with
+    | ⟨hmem, hstop⟩ => munch_of_longest
+        ((((Span.step c hlt ha').trans hs).trans (Span.step _ hd he')).cast
+          ((congrArg (fun x => x :: (w ++ [Char.ofUInt8 (byte _ hd)]))
+              (Plain.char_of_eq ha hqc)).trans
+            (congrArg (fun y => quoteChar :: (w ++ [y])) (Plain.char_of_eq he hqc))))
+        hmem hstop
 
 /-- A punctuator's first byte is the longest preprocessing token, if no punctuator goes on with the
 byte after it. -/
@@ -353,15 +393,13 @@ theorem punct2_munch {header} (c : Utf8.Cursor s) (hlt : c.pos.toNat < s.bytes.s
     (h2 : Plain.isPunct2Max (byte c hlt) (byte _ h1)) :
     let c₁ := c.ascii hlt (Plain.lt_of_plain _ (Plain.plain_of_punct _ ha))
     let c₂ := c₁.ascii h1 (Plain.lt_of_plain _ (Plain.punct2Max_spec h2).1)
-    MaxMunch (PreprocessingToken header) (toList (ofCursor c)) (some (toList (ofCursor c₂))) := by
-  have fa := Plain.punct _ ha
-  have ⟨hbp, hpu, hlen⟩ := Plain.punct2Max_spec h2
-  rw [toList_plain c hlt (Plain.plain_of_punct _ ha), toList_plain _ h1 hbp]
-  exact MaxMunch.of_longest (w := [Char.ofUInt8 (byte c hlt), Char.ofUInt8 (byte _ h1)])
-    (.punctuator _ hpu) fun d x hx => by
-    obtain ⟨p, hp_in, hp_eq⟩ := List.mem_map.mp (PreprocessingToken.punctuator_of fa.1 hx)
-    have := hlen p hp_in (by rw [hp_eq]; rfl) (by rw [hp_eq]; rfl)
-    rw [hp_eq] at this; simp at this
+    MaxMunch (PreprocessingToken header) (toList (ofCursor c)) (some (toList (ofCursor c₂))) :=
+  match Plain.punct2Max_spec h2 with
+  | ⟨hbp, hpu, hlen⟩ => munch_of_longest (Span.step₂ c hlt (Plain.plain_of_punct _ ha) h1 hbp)
+      (.punctuator _ hpu) fun _ _ hx =>
+        match List.mem_map.mp (PreprocessingToken.punctuator_of (Plain.punct _ ha).1 hx) with
+        | ⟨p, hp_in, hp_eq⟩ => absurd ((congrArg List.length hp_eq).symm.trans
+            (hlen p hp_in (congrArg (·[0]?) hp_eq) (congrArg (·[1]?) hp_eq))) (by simp)
 
 /-- **A line comment of plain bytes** is the longest line comment, if a new-line or the end comes
 after it. -/
@@ -375,26 +413,18 @@ theorem lineComment_munch (c : Utf8.Cursor s) (hlt : c.pos.toNat < s.bytes.size)
       ¬d.pos < s.usize ∨ ∃ hd : d.pos.toNat < s.bytes.size, (byte d hd == 0x0A) = true) :
     let d := skip Plain.isLineChar (fun b h => (Plain.lineChar b h).1)
       ((c.ascii hlt (Plain.lt_of_plain _ ha')).ascii h1 (Plain.lt_of_plain _ hb'))
-    MaxMunch LineComment (toList (ofCursor c)) (some (toList (ofCursor d))) := by
-  let c₁ := c.ascii hlt (Plain.lt_of_plain _ ha')
-  let c₂ := c₁.ascii h1 (Plain.lt_of_plain _ hb')
-  obtain ⟨w, hs, hw⟩ := skip_spec Plain.isLineChar (fun b h => (Plain.lineChar b h).1) c₂
-  have h0 : Char.ofUInt8 (byte c hlt) = '/' := by rw [ha]; decide
-  have h1c : Char.ofUInt8 (byte c₁ h1) = '/' := by rw [hb]; decide
-  have hsp :
-      Span c (skip Plain.isLineChar (fun b h => (Plain.lineChar b h).1) c₂) ('/' :: '/' :: w) :=
-    Eq.subst (motive := fun x => Span c _ (x :: '/' :: w)) h0 <|
-      Eq.subst (motive := fun y => Span c _ (_ :: y :: w)) h1c <|
-        ((Span.step c hlt ha').trans (Span.step c₁ h1 hb')).trans hs
-  exact munch_of_stop hsp
-    ⟨w, rfl, fun y hy => match hw y hy with
-      | ⟨b, hb, e⟩ => Eq.subst (motive := (· ≠ '\n')) e.symm (Plain.lineChar b hb).2⟩
-    (hstop.imp id fun ⟨hd, hnl⟩ =>
-      have hnl' : byte _ hd = 0x0A := beq_iff_eq.mp hnl
-      ⟨hd, by rw [hnl']; rfl, fun _ ⟨_, hv, hno⟩ =>
-        hno '\n' (Eq.subst (motive := ('\n' ∈ ·)) (List.cons.inj (List.cons.inj hv).2).2
-          (List.mem_append_right _ (Eq.subst (motive := fun x => '\n' ∈ x :: _)
-            (by rw [hnl']; decide : Char.ofUInt8 (byte _ hd) = '\n').symm (.head _)))) rfl⟩)
+    MaxMunch LineComment (toList (ofCursor c)) (some (toList (ofCursor d))) :=
+  match skip_spec Plain.isLineChar (fun b h => (Plain.lineChar b h).1)
+      ((c.ascii hlt (Plain.lt_of_plain _ ha')).ascii h1 (Plain.lt_of_plain _ hb')) with
+  | ⟨w, hs, hw⟩ =>
+    munch_of_stop ((Span.ofEq₂ c hlt ha' h1 hb' (x := '/') (y := '/') ha hb).trans hs)
+      ⟨w, rfl, fun y hy => match hw y hy with
+        | ⟨b, hb, e⟩ => Eq.subst (motive := (· ≠ '\n')) e.symm (Plain.lineChar b hb).2⟩
+      (hstop.imp id fun ⟨hd, hnl⟩ =>
+        ⟨hd, Plain.plain_of_eq (beq_iff_eq.mp hnl), fun _ ⟨_, hv, hno⟩ =>
+          hno '\n' (Eq.subst (motive := ('\n' ∈ ·)) (List.cons.inj (List.cons.inj hv).2).2
+            (List.mem_append_right _ (Eq.subst (motive := fun x => '\n' ∈ x :: _)
+              (Plain.char_of_eq (x := '\n') (beq_iff_eq.mp hnl)).symm (.head _)))) rfl⟩)
 
 /-- `.` is the longest preprocessing token, if the byte after it is plain, no digit and no `.`, or
 the end. -/
@@ -405,14 +435,12 @@ theorem dot_munch {header} (c : Utf8.Cursor s) (hlt : c.pos.toNat < s.bytes.size
         Plain.isPlain (byte _ h1) && !Plain.isDigit (byte _ h1) && byte _ h1 != 0x2E) :
     MaxMunch (PreprocessingToken header) (toList (ofCursor c))
       (some (toList (ofCursor (c.ascii hlt (Plain.lt_of_plain _ ha'))))) :=
-  have hdot : Char.ofUInt8 (byte c hlt) = '.' := by rw [ha]; decide
-  munch_of_stop (Eq.subst (motive := fun x => Span c _ [x]) hdot (Span.step c hlt ha'))
-    (.punctuator _ (Punctuator.single (by decide)))
-    (hstop.imp id fun ⟨h1, hcond⟩ => by
-      have ⟨hbp, hnd, hne⟩ :
-          Plain.isPlain (byte _ h1) ∧ !Plain.isDigit (byte _ h1) ∧ byte _ h1 != 0x2E := by simp_all
-      have ⟨hd, hne'⟩ := Plain.dot_not_digit _ hbp hnd hne
-      exact ⟨h1, hbp, fun _ hx => PreprocessingToken.dot_stop hd hne' hx⟩)
+  munch_of_stop (Span.ofEq c hlt ha' (x := '.') ha) (.punctuator _ (Punctuator.single (by decide)))
+    (hstop.imp id fun ⟨h1, hcond⟩ =>
+      match Bool.and_eq_true_iff.mp hcond with
+      | ⟨h12, hne⟩ => match Bool.and_eq_true_iff.mp h12 with
+        | ⟨hbp, hnd⟩ => match Plain.dot_not_digit _ hbp hnd hne with
+          | ⟨hd, hne'⟩ => ⟨h1, hbp, fun _ hx => PreprocessingToken.dot_stop hd hne' hx⟩)
 
 /-- Without header names, `<` is the longest preprocessing token if no punctuator goes on with the
 byte after it. -/
@@ -424,13 +452,11 @@ theorem lt1_munch (c : Utf8.Cursor s) (hlt : c.pos.toNat < s.bytes.size)
           byte _ h1 != 0x3A && byte _ h1 != 0x25) :
     MaxMunch (PreprocessingToken false) (toList (ofCursor c))
       (some (toList (ofCursor (c.ascii hlt (Plain.lt_of_plain _ ha'))))) :=
-  have hltc : Char.ofUInt8 (byte c hlt) = '<' := by rw [ha]; decide
-  munch_of_stop (Eq.subst (motive := fun x => Span c _ [x]) hltc (Span.step c hlt ha'))
-    (.punctuator _ (Punctuator.single (by decide)))
+  munch_of_stop (Span.ofEq c hlt ha' (x := '<') ha) (.punctuator _ (Punctuator.single (by decide)))
     (hstop.imp id fun ⟨h1, hcond⟩ =>
-      ⟨h1, by simp_all, fun _ hx => by
-        obtain ⟨p, hp_in, hp_eq⟩ := List.mem_map.mp (PreprocessingToken.lt_punctuator hx)
-        exact Plain.lt1_stop _ hcond p hp_in (by rw [hp_eq]; rfl) (by rw [hp_eq]; rfl)⟩)
+      ⟨h1, by simp_all, fun _ hx => match List.mem_map.mp (PreprocessingToken.lt_punctuator hx) with
+        | ⟨p, hp_in, hp_eq⟩ =>
+          Plain.lt1_stop _ hcond p hp_in (congrArg (·[0]?) hp_eq) (congrArg (·[1]?) hp_eq)⟩)
 
 /-- Without header names, `<=` is the longest preprocessing token. -/
 theorem ltEq_munch (c : Utf8.Cursor s) (hlt : c.pos.toNat < s.bytes.size)
@@ -439,14 +465,12 @@ theorem ltEq_munch (c : Utf8.Cursor s) (hlt : c.pos.toNat < s.bytes.size)
     (hb : byte _ h1 = 0x3D) (hb' : Plain.isPlain (byte _ h1)) :
     MaxMunch (PreprocessingToken false) (toList (ofCursor c))
       (some (toList (ofCursor ((c.ascii hlt (Plain.lt_of_plain _ ha')).ascii h1
-        (Plain.lt_of_plain _ hb'))))) := by
-  have hltc : Char.ofUInt8 (byte c hlt) = '<' := by rw [ha]; decide
-  have heqc : Char.ofUInt8 (byte _ h1) = '=' := by rw [hb]; decide
-  rw [toList_plain c hlt ha', toList_plain _ h1 hb', hltc, heqc]
-  exact MaxMunch.of_longest (w := ['<', '=']) (.punctuator _ Plain.lt_eq_max.1) fun d x hx => by
-    obtain ⟨p, hp_in, hp_eq⟩ := List.mem_map.mp (PreprocessingToken.lt_punctuator hx)
-    have := Plain.lt_eq_max.2 p hp_in (by rw [hp_eq]; rfl) (by rw [hp_eq]; rfl)
-    rw [hp_eq] at this; simp at this
+        (Plain.lt_of_plain _ hb'))))) :=
+  munch_of_longest (Span.ofEq₂ c hlt ha' h1 hb' (x := '<') (y := '=') ha hb)
+    (.punctuator _ Plain.lt_eq_max.1) fun _ _ hx =>
+      match List.mem_map.mp (PreprocessingToken.lt_punctuator hx) with
+      | ⟨p, hp_in, hp_eq⟩ => absurd ((congrArg List.length hp_eq).symm.trans
+          (Plain.lt_eq_max.2 p hp_in (congrArg (·[0]?) hp_eq) (congrArg (·[1]?) hp_eq))) (by simp)
 
 /-- Without header names, `<<` is the longest preprocessing token if the byte after it is plain and
 not `=`, or the end. -/
@@ -461,19 +485,12 @@ theorem ltLt_munch (c : Utf8.Cursor s) (hlt : c.pos.toNat < s.bytes.size)
     MaxMunch (PreprocessingToken false) (toList (ofCursor c))
       (some (toList (ofCursor ((c.ascii hlt (Plain.lt_of_plain _ ha')).ascii h1
         (Plain.lt_of_plain _ hb'))))) :=
-  have hltc : Char.ofUInt8 (byte c hlt) = '<' := by rw [ha]; decide
-  have hltc2 : Char.ofUInt8 (byte _ h1) = '<' := by rw [hb]; decide
-  have hsp : Span c ((c.ascii hlt (Plain.lt_of_plain _ ha')).ascii h1 (Plain.lt_of_plain _ hb'))
-      ['<', '<'] :=
-    Eq.subst (motive := fun x => Span c _ [x, '<']) hltc <|
-      Eq.subst (motive := fun y => Span c _ [_, y]) hltc2 <|
-        (Span.step c hlt ha').trans (Span.step _ h1 hb')
-  munch_of_stop hsp (.punctuator _ Plain.lt_lt_punct)
+  munch_of_stop (Span.ofEq₂ c hlt ha' h1 hb' (x := '<') (y := '<') ha hb)
+    (.punctuator _ Plain.lt_lt_punct)
     (hstop.imp id fun ⟨h2, hcond⟩ =>
-      ⟨h2, by simp_all, fun _ hx => by
-        obtain ⟨p, hp_in, hp_eq⟩ := List.mem_map.mp (PreprocessingToken.lt_punctuator hx)
-        exact Plain.lt_lt_stop _ hcond p hp_in (by rw [hp_eq]; rfl) (by rw [hp_eq]; rfl)
-          (by rw [hp_eq]; rfl)⟩)
+      ⟨h2, by simp_all, fun _ hx => match List.mem_map.mp (PreprocessingToken.lt_punctuator hx) with
+        | ⟨p, hp_in, hp_eq⟩ => Plain.lt_lt_stop _ hcond p hp_in (congrArg (·[0]?) hp_eq)
+            (congrArg (·[1]?) hp_eq) (congrArg (·[2]?) hp_eq)⟩)
 
 /-! ### Block comments -/
 
@@ -490,50 +507,48 @@ def skipBlock (star : Bool) (c : Utf8.Cursor s) : Option (Utf8.Cursor s) :=
     else none
   else none
 termination_by s.bytes.size - c.pos.toNat
-decreasing_by rw [pos_ascii]; omega
+decreasing_by exact Nat.sub_lt_of_eq_add hlt Nat.one_pos (pos_ascii c hlt _)
 
-/-- What `skipBlock` read is a span, and it stops where `afterClose` does. -/
+/-- What `skipBlock` read is a span, and it stops where `BlockComment.afterClose` does. -/
 theorem skipBlock_spec (star : Bool) (c : Utf8.Cursor s) {d : Utf8.Cursor s}
     (h : skipBlock star c = some d) :
     (∃ w : List Char, Span c d w) ∧
-    afterClose ((if star then ['*'] else []) ++ toList (ofCursor c)) =
-      some (toList (ofCursor d)) := by
-  fun_induction skipBlock star c with
-  | case1 star c hlt_u hlt b hp c' hclose =>
-    have hd_eq : c' = d := Option.some.inj h; subst hd_eq
-    obtain ⟨rfl, hb⟩ := Bool.and_eq_true_iff.mp hclose
-    have hbc : Char.ofUInt8 b = '/' := by rw [beq_iff_eq.mp hb]; decide
-    refine ⟨⟨[Char.ofUInt8 b], Span.step c hlt hp⟩, ?_⟩
-    rw [toList_plain c hlt hp]; change afterClose ('*' :: Char.ofUInt8 b :: _) = _; rw [hbc]; rfl
-  | case2 star c hlt_u hlt b hp c' hnot ih =>
-    obtain ⟨⟨w, hs⟩, hac⟩ := ih h
-    refine ⟨⟨Char.ofUInt8 b :: w, (Span.step c hlt hp).trans hs⟩, ?_⟩
-    have hstar : (Char.ofUInt8 b = '*') ↔ (b = 0x2A) :=
-      Plain.all (fun x => Char.ofUInt8 x = '*' ↔ x = 0x2A) (by decide +kernel) b
-    have hslash : (Char.ofUInt8 b = '/') ↔ (b = 0x2F) :=
-      Plain.all (fun x => Char.ofUInt8 x = '/' ↔ x = 0x2F) (by decide +kernel) b
-    have hstep :
-        afterClose (Char.ofUInt8 b :: toList (ofCursor c')) = some (toList (ofCursor d)) := by
-      by_cases hb : b = 0x2A
-      · simp only [hb, beq_self_eq_true, ↓reduceIte, List.cons_append, List.nil_append] at hac
-        rw [hstar.mpr hb]; exact hac
-      · simp only [beq_eq_false_iff_ne.mpr hb, Bool.false_eq_true, ↓reduceIte,
-          List.nil_append] at hac
-        rw [afterClose_cons (fun ⟨hc, _⟩ => hb (hstar.mp hc))]; exact hac
-    have ht : toList (ofCursor c) = Char.ofUInt8 b :: toList (ofCursor c') := toList_plain c hlt hp
-    rw [ht]
-    cases star
-    · simpa using hstep
-    · simp only [Bool.true_and, beq_iff_eq] at hnot
-      have hne : Char.ofUInt8 b ≠ '/' := fun e => hnot (hslash.mp e)
-      simp only [↓reduceIte, List.cons_append, List.nil_append]
-      rw [afterClose_cons (by simp [hne])]; exact hstep
-  | case3 | case4 => cases h
+    BlockComment.afterClose ((if star then ['*'] else []) ++ toList (ofCursor c)) =
+      some (toList (ofCursor d)) :=
+  skipBlock.induct_unfolding (motive := fun star c r => ∀ {d}, r = some d →
+      (∃ w : List Char, Span c d w) ∧
+      BlockComment.afterClose ((if star then ['*'] else []) ++ toList (ofCursor c)) =
+        some (toList (ofCursor d)))
+    (fun star c _ hlt hp hclose {_} hd => match star, hclose with
+      | true, hclose =>
+        Eq.subst
+          (motive := fun d => (∃ w : List Char, Span c d w) ∧ _ = some (toList (ofCursor d)))
+          (Option.some.inj hd)
+          ⟨⟨_, Span.step c hlt hp⟩,
+            Eq.subst
+              (motive := fun l => BlockComment.afterClose ('*' :: l) = some (toList (ofCursor _)))
+              (toList_plain c hlt hp).symm
+              (Eq.subst (motive := fun x => BlockComment.afterClose ('*' :: x :: _) = _)
+                (Plain.char_of_eq (x := '/') (beq_iff_eq.mp hclose)).symm rfl)⟩
+      | false, h => nomatch h)
+    (fun star c _ hlt hp hnot ih {_} hd =>
+      match ih hd, Plain.beq_star_slash (s.bytes.uget c.pos hlt) with
+      | ⟨⟨_, hs⟩, hac⟩, ⟨hstar, hslash⟩ => ⟨⟨_, (Span.step c hlt hp).trans hs⟩,
+          Eq.subst
+            (motive := fun l => BlockComment.afterClose ((if star then ['*'] else []) ++ l) = _)
+            (toList_plain c hlt hp).symm
+            ((BlockComment.afterClose_step
+                (Eq.subst (motive := fun x => ¬(star && x) = true) hslash.symm hnot)).trans
+              (Eq.subst
+                (motive := fun x => BlockComment.afterClose ((if x then ['*'] else []) ++ _) = _)
+                hstar.symm hac))⟩)
+    (fun _ _ _ _ _ {_} hd => nomatch hd) (fun _ _ _ {_} hd => nomatch hd) star c h
 
 /-! ### Comments and preprocessing tokens, by their first byte -/
 
 /-- **Specification**: the comment or preprocessing token at `p`. -/
-def element? (header : Bool) (p : Phase2 s) : Option (Element header p) := _root_.element? header p
+def element? (header : Bool) (p : Phase2 s) : Option (Element header p) :=
+  FiniteStream.element? header p
 
 /-- A preprocessing token found at a plain byte that starts no comment and no literal is
 `element?`. -/
@@ -571,13 +586,13 @@ def elementSub (header : Bool) (p : Phase2 s) : {x // x = element? header p} :=
         (fun _ => ⟨element? header p, rfl⟩)
     -- A string literal, to the next `"`.
     else if ha : a = 0x22 then
-      have hp : Plain.isPlain a := by rw [ha]; rfl
+      have hp : Plain.isPlain a := Plain.plain_of_eq ha
       let d :=
         skip Plain.isSChar (fun b h => (Plain.schar b h).1) (c.ascii hlt (Plain.lt_of_plain _ hp))
       if hd : d.pos < s.usize then
         have hdlt := d.lt_of_lt_usize hd
         if he : s.bytes.uget d.pos hdlt = 0x22 then
-          have he' : Plain.isPlain (s.bytes.uget d.pos hdlt) := by rw [he]; rfl
+          have he' : Plain.isPlain (s.bytes.uget d.pos hdlt) := Plain.plain_of_eq he
           have hq := span_quoted Plain.isSChar (fun b h => (Plain.schar b h).1) c hlt hp hdlt he'
           let d' := d.ascii hdlt (Plain.lt_of_plain _ he')
           let t := lexemeSpan p d' (d'.pos - c.pos).toNat hq.1 <|
@@ -586,21 +601,21 @@ def elementSub (header : Bool) (p : Phase2 s) : {x // x = element? header p} :=
                 match hw y hy with
                 | ⟨b, hb, e⟩ => Eq.subst (motive := fun x => x ≠ '"' ∧ x ≠ '\\' ∧ x ≠ '\n') e.symm
                     (Plain.schar b hb).2
-              ⟨.string_literal _ (PreprocessingToken.StringLiteral.of_chars hw'),
+              ⟨.string_literal _ (StringLiteral.of_chars hw'),
                 fun _ _ => PreprocessingToken.string_stop hw'⟩
           ⟨some (.ppToken t), (element?_of_ppToken_long t (toList_plain c hlt hp)
-            (by change Char.ofUInt8 a ≠ '/'; rw [ha]; decide) hq.2).symm⟩
+            (Eq.subst (motive := fun b => Char.ofUInt8 b ≠ '/') ha.symm (by decide)) hq.2).symm⟩
         else ⟨element? header p, rfl⟩
       else ⟨element? header p, rfl⟩
     -- A character constant, to the next `'`, not right after the first.
     else if ha : a = 0x27 then
-      have hp : Plain.isPlain a := by rw [ha]; rfl
+      have hp : Plain.isPlain a := Plain.plain_of_eq ha
       let c₁ := c.ascii hlt (Plain.lt_of_plain _ hp)
       let d := skip Plain.isCChar (fun b h => (Plain.cchar b h).1) c₁
       if hd : d.pos < s.usize then
         have hdlt := d.lt_of_lt_usize hd
         if he : s.bytes.uget d.pos hdlt = 0x27 ∧ d.pos ≠ c₁.pos then
-          have he' : Plain.isPlain (s.bytes.uget d.pos hdlt) := by rw [he.1]; rfl
+          have he' : Plain.isPlain (s.bytes.uget d.pos hdlt) := Plain.plain_of_eq he.1
           have hq := span_quoted Plain.isCChar (fun b h => (Plain.cchar b h).1) c hlt hp hdlt he'
           let d' := d.ascii hdlt (Plain.lt_of_plain _ he')
           let t := lexemeSpan p d' (d'.pos - c.pos).toNat hq.1 <|
@@ -610,11 +625,11 @@ def elementSub (header : Bool) (p : Phase2 s) : {x // x = element? header p} :=
                 | ⟨b, hb, e⟩ => Eq.subst (motive := fun x => x ≠ '\'' ∧ x ≠ '\\' ∧ x ≠ '\n') e.symm
                     (Plain.cchar b hb).2
               have hne : w ≠ [] := fun h =>
-                he.2 (USize.toNat_inj.mp (Eq.trans hpos (by rw [h]; rfl)))
-              ⟨.character_constant _ (PreprocessingToken.CharacterConstant.of_chars hw' hne),
+                he.2 (USize.toNat_inj.mp (hpos.trans (congrArg (fun l => _ + List.length l) h)))
+              ⟨.character_constant _ (CharacterConstant.of_chars hw' hne),
                 fun _ _ => PreprocessingToken.char_stop hw'⟩
           ⟨some (.ppToken t), (element?_of_ppToken_long t (toList_plain c hlt hp)
-            (by change Char.ofUInt8 a ≠ '/'; rw [ha]; decide) hq.2).symm⟩
+            (Eq.subst (motive := fun b => Char.ofUInt8 b ≠ '/') ha.symm (by decide)) hq.2).symm⟩
         else ⟨element? header p, rfl⟩
       else ⟨element? header p, rfl⟩
     -- A punctuator that no punctuator continues.
@@ -638,31 +653,27 @@ def elementSub (header : Bool) (p : Phase2 s) : {x // x = element? header p} :=
           mkPP p hlt hp fa.2 (lexemeSpan p c₂ 2
             ⟨_, (Span.step c hlt hp).trans (Span.step c₁ h1lt hbp), rfl⟩
             (punct2_munch c hlt ha h1lt h2))
-        else match PreprocessingToken.punct.lexeme? p with
+        else match Lexer.punctuator.lexeme? p with
           | some t => mkPP p hlt hp fa.2 ⟨t.toPos, punct_munch c hlt ha t⟩
           | none => ⟨element? header p, rfl⟩
       else mkPP p hlt hp fa.2 (lexemeSpan p c₁ 1 ⟨_, Span.step c hlt hp, rfl⟩
         (punct1_munch c hlt ha (.inl h1)))
     -- `/`: a line comment, a block comment, or else the verified lexers.
     else if ha : a = 0x2F then
-      have hp : Plain.isPlain a := by rw [ha]; rfl
+      have hp : Plain.isPlain a := Plain.plain_of_eq ha
       let c₁ := c.ascii hlt (Plain.lt_of_plain _ hp)
       if h1 : c₁.pos < s.usize then
         have h1lt := c₁.lt_of_lt_usize h1
         if hb : s.bytes.uget c₁.pos h1lt = 0x2F then
-          have hb' : Plain.isPlain (s.bytes.uget c₁.pos h1lt) := by rw [hb]; rfl
+          have hb' : Plain.isPlain (s.bytes.uget c₁.pos h1lt) := Plain.plain_of_eq hb
           let c₂ := c₁.ascii h1lt (Plain.lt_of_plain _ hb')
           let d := skip Plain.isLineChar (fun b h => (Plain.lineChar b h).1) c₂
-          have hll : toList p = '/' :: '/' :: toList (ofCursor c₂) := by
-            have ha0 : Char.ofUInt8 a = '/' := by rw [ha]; decide
-            have hb0 : Char.ofUInt8 (s.bytes.uget c₁.pos h1lt) = '/' := by rw [hb]; decide
-            rw [toList_plain c hlt hp, toList_plain c₁ h1lt hb']; exact Eq.subst
-              (motive := fun x => x :: _ = _) ha0.symm
-              (Eq.subst (motive := fun y => _ :: y :: _ = _) hb0.symm rfl)
+          have hll : toList p = '/' :: '/' :: toList (ofCursor c₂) :=
+            (Span.ofEq₂ c hlt hp h1lt hb' (x := '/') (y := '/') ha hb).toList_eq
           have hoff : ∃ w, Span c d w ∧ (d.pos - c.pos).toNat = w.length :=
             match skip_spec Plain.isLineChar (fun b h => (Plain.lineChar b h).1) c₂ with
-            | ⟨w, hs, _⟩ =>
-              let hs' := ((Span.step c hlt hp).trans (Span.step c₁ h1lt hb')).trans hs
+            | ⟨_, hs, _⟩ =>
+              let hs' := (Span.step₂ c hlt hp h1lt hb').trans hs
               ⟨_, hs', hs'.toOffset⟩
           withStop d (· == 0x0A)
             (fun hs =>
@@ -671,26 +682,22 @@ def elementSub (header : Bool) (p : Phase2 s) : {x // x = element? header p} :=
               ⟨some (.lineComment t), (element?_of_lineComment t hll).symm⟩)
             (fun _ => ⟨element? header p, rfl⟩)
         else if hb : s.bytes.uget c₁.pos h1lt = 0x2A then
-          have hb' : Plain.isPlain (s.bytes.uget c₁.pos h1lt) := by rw [hb]; rfl
+          have hb' : Plain.isPlain (s.bytes.uget c₁.pos h1lt) := Plain.plain_of_eq hb
           let c₂ := c₁.ascii h1lt (Plain.lt_of_plain _ hb')
           match hd : skipBlock false c₂ with
           | some d =>
-            have ha0 : Char.ofUInt8 (byte c hlt) = '/' := by
-              change Char.ofUInt8 a = '/'; rw [ha]; decide
-            have hb0 : Char.ofUInt8 (byte c₁ h1lt) = '*' := by
-              change Char.ofUInt8 (s.bytes.uget c₁.pos h1lt) = '*'; rw [hb]; decide
-            have hbc : toList p = '/' :: '*' :: toList (ofCursor c₂) := by
-              rw [toList_plain c hlt hp, toList_plain c₁ h1lt hb', ha0, hb0]
+            have hbc : toList p = '/' :: '*' :: toList (ofCursor c₂) :=
+              (Span.ofEq₂ c hlt hp h1lt hb' (x := '/') (y := '*') ha hb).toList_eq
             have hspec := skipBlock_spec false c₂ hd
             have hoff : ∃ w, Span c d w ∧ (d.pos - c.pos).toNat = w.length :=
               match hspec.1 with
-              | ⟨w, hsp⟩ =>
-                let hsp' := ((Span.step c hlt hp).trans (Span.step c₁ h1lt hb')).trans hsp
+              | ⟨_, hsp⟩ =>
+                let hsp' := (Span.step₂ c hlt hp h1lt hb').trans hsp
                 ⟨_, hsp', hsp'.toOffset⟩
-            have hm : MaxMunch BlockComment (toList p) (some (toList (ofCursor d))) := by
-              have hac := hspec.2; simp only [Bool.false_eq_true, ↓reduceIte,
-                List.nil_append] at hac
-              rw [hbc, ← hac]; exact munch_afterClose (toList (ofCursor c₂))
+            have hm : MaxMunch BlockComment (toList p) (some (toList (ofCursor d))) :=
+              Eq.subst (motive := fun l => MaxMunch BlockComment l _) hbc.symm
+                (Eq.subst (motive := MaxMunch BlockComment _) hspec.2
+                  (BlockComment.munch_afterClose (toList (ofCursor c₂))))
             let t := lexemeSpan p d (d.pos - c.pos).toNat hoff hm
             ⟨some (.blockComment t), (element?_of_blockComment t hbc).symm⟩
           | none => ⟨element? header p, rfl⟩
@@ -698,9 +705,10 @@ def elementSub (header : Bool) (p : Phase2 s) : {x // x = element? header p} :=
       else ⟨element? header p, rfl⟩
     -- `.` alone; `.` before a digit or `.` goes to the verified lexers.
     else if ha : a = 0x2E then
-      have hp : Plain.isPlain a := by rw [ha]; rfl
-      have hne : Char.ofUInt8 a ≠ '/' ∧ Char.ofUInt8 a ≠ '\'' ∧ Char.ofUInt8 a ≠ '"' := by
-        rw [ha]; decide
+      have hp : Plain.isPlain a := Plain.plain_of_eq ha
+      have hne : Char.ofUInt8 a ≠ '/' ∧ Char.ofUInt8 a ≠ '\'' ∧ Char.ofUInt8 a ≠ '"' :=
+        Eq.subst (motive := fun b => Char.ofUInt8 b ≠ '/' ∧ Char.ofUInt8 b ≠ '\'' ∧
+          Char.ofUInt8 b ≠ '"') ha.symm (by decide)
       let c₁ := c.ascii hlt (Plain.lt_of_plain _ hp)
       withStop c₁ (fun b => Plain.isPlain b && !Plain.isDigit b && b != 0x2E)
         (fun hs => mkPP p hlt hp hne
@@ -710,21 +718,22 @@ def elementSub (header : Bool) (p : Phase2 s) : {x // x = element? header p} :=
     else if ha : !header && a == 0x3C then
       match header, ha with
       | false, ha =>
-      have ha' : a = 0x3C := by simp_all
-      have hp : Plain.isPlain a := by rw [ha']; rfl
-      have hne : Char.ofUInt8 a ≠ '/' ∧ Char.ofUInt8 a ≠ '\'' ∧ Char.ofUInt8 a ≠ '"' := by
-        rw [ha']; decide
+      have ha' : a = 0x3C := eq_of_beq ha
+      have hp : Plain.isPlain a := Plain.plain_of_eq ha'
+      have hne : Char.ofUInt8 a ≠ '/' ∧ Char.ofUInt8 a ≠ '\'' ∧ Char.ofUInt8 a ≠ '"' :=
+        Eq.subst (motive := fun b => Char.ofUInt8 b ≠ '/' ∧ Char.ofUInt8 b ≠ '\'' ∧
+          Char.ofUInt8 b ≠ '"') ha'.symm (by decide)
       let c₁ := c.ascii hlt (Plain.lt_of_plain _ hp)
       if h1 : c₁.pos < s.usize then
         have h1lt := c₁.lt_of_lt_usize h1; let b := s.bytes.uget c₁.pos h1lt
         if hb : b = 0x3D then
-          have hb' : Plain.isPlain b := by rw [hb]; rfl
+          have hb' : Plain.isPlain b := Plain.plain_of_eq hb
           let c₂ := c₁.ascii h1lt (Plain.lt_of_plain _ hb')
           mkPP p hlt hp hne (lexemeSpan p c₂ 2
             ⟨_, (Span.step c hlt hp).trans (Span.step c₁ h1lt hb'), rfl⟩
             (ltEq_munch c hlt ha' hp h1lt hb hb'))
         else if hb : b = 0x3C then
-          have hb' : Plain.isPlain b := by rw [hb]; rfl
+          have hb' : Plain.isPlain b := Plain.plain_of_eq hb
           let c₂ := c₁.ascii h1lt (Plain.lt_of_plain _ hb')
           withStop c₂ (fun b2 => Plain.isPlain b2 && b2 != 0x3D)
             (fun hs => mkPP p hlt hp hne (lexemeSpan p c₂ 2
@@ -755,10 +764,10 @@ def elementSub (header : Bool) (p : Phase2 s) : {x // x = element? header p} :=
 @[csimp] theorem element?_eq_elementFast? : @element? = @elementFast? :=
   funext fun _ => funext fun header => funext fun p => (elementSub header p).property.symm
 
-end Phase2
-
 /-- Phase 3 over phases 1 and 2 is the specification, which runs as the fast path. -/
-instance {s : Utf8.Source} : Phase3 (Phase2 s) where
-  space := Phase2.space
-  element? := Phase2.element?
+instance : Phase3 (Phase2 s) where
+  space := space
+  element? := element?
   element?_eq _ _ := rfl
+
+end FiniteStream.Phase2

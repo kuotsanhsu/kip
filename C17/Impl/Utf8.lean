@@ -43,33 +43,31 @@ inductive Error where
 
 open ByteArray.utf8DecodeChar? in
 /-- An ASCII byte is a whole character. -/
-theorem parseFirstByte_of_lt {b : UInt8} (hb : b < 0x80) : parseFirstByte b = .done := by
+theorem parseFirstByte_of_lt {b : UInt8} (hb : b < 0x80) : parseFirstByte b = .done :=
   have h : b &&& 0x80 = 0 := Eq.subst (motive := (· &&& 0x80 = 0)) UInt8.ofNat_toNat
     ((by decide : ∀ n : Fin 128, (UInt8.ofNat n.val &&& 0x80) = 0)
       ⟨b.toNat, UInt8.lt_iff_toNat_lt.mp hb⟩)
-  simp [parseFirstByte, h]
+  by simp [parseFirstByte, h]
 
 /-- An ASCII byte decodes to itself. -/
 theorem utf8DecodeChar?_of_lt {a : ByteArray} {i : Nat} (h : i < a.size) (hb : a[i] < 0x80) :
     a.utf8DecodeChar? i = some (Char.ofUInt8 a[i]) := by
-  unfold ByteArray.utf8DecodeChar?; simp only [h, ↓reduceDIte]
-  split <;> (rename_i hp; rw [parseFirstByte_of_lt hb] at hp; try cases hp)
-  rfl
+  grind [ByteArray.utf8DecodeChar?, parseFirstByte_of_lt, ByteArray.utf8DecodeChar?.assemble₁,
+    Char.ofUInt8]
 
 /-- An ASCII character takes one byte. -/
 theorem utf8Size_ofUInt8 {b : UInt8} (hb : b < 0x80) : (Char.ofUInt8 b).utf8Size = 1 :=
-  Char.utf8Size_eq_one_iff.mpr <| UInt32.le_iff_toNat_le.mpr <| by
-    have := UInt8.lt_iff_toNat_lt.mp hb; simp only [Char.ofUInt8, UInt8.toNat_toUInt32,
-      UInt8.reduceToNat, UInt32.reduceToNat] at *; omega
+  Char.utf8Size_eq_one_iff.mpr <| UInt32.le_iff_toNat_le.mpr <|
+    Nat.le_of_lt_succ (UInt8.lt_iff_toNat_lt.mp hb)
 
 /-- A decoded character's bytes are its encoding. -/
 theorem extract_of_decode {a : ByteArray} {i : Nat} {c : Char}
-    (hd : a.utf8DecodeChar? i = some c) : a.extract i (i + c.utf8Size) = [c].utf8Encode := by
+    (hd : a.utf8DecodeChar? i = some c) : a.extract i (i + c.utf8Size) = [c].utf8Encode :=
   have hle := ByteArray.le_size_of_utf8DecodeChar?_eq_some hd
   have hs := String.toByteArray_utf8EncodeChar_of_utf8DecodeChar?_eq_some
     (ByteArray.utf8DecodeChar?_eq_utf8DecodeChar?_extract.symm.trans hd)
-  rw [ByteArray.extract_extract, Nat.add_zero, Nat.min_eq_left (by omega)] at hs
-  exact hs.symm.trans List.utf8Encode_singleton.symm
+  (hs.trans (by simp [ByteArray.extract_extract, Nat.min_eq_left hle])).symm.trans
+    List.utf8Encode_singleton.symm
 
 /-- After a decoded character, the bytes before it still decode. -/
 theorem valid_extract_step {a : ByteArray} {i : Nat} {c : Char} (hv : (a.extract 0 i).IsValidUTF8)
@@ -84,17 +82,21 @@ theorem decode_of_valid {a : ByteArray} {i : Nat} (hv : (a.extract i a.size).IsV
     (hi : i < a.size) : ∃ c, a.utf8DecodeChar? i = some c ∧
       (a.extract (i + c.utf8Size) a.size).IsValidUTF8 :=
   match hv with
-  | ⟨[], hm⟩ => absurd (congrArg ByteArray.size hm) (by simp [List.utf8Encode_nil]; omega)
+  | ⟨[], hm⟩ => absurd (congrArg ByteArray.size hm)
+    (by simp [ByteArray.size_extract, Nat.sub_eq_zero_iff_le, hi])
   | ⟨c :: l, hm⟩ =>
     have hd0 : (a.extract i a.size).utf8DecodeChar? 0 = some c :=
       (congrArg (·.utf8DecodeChar? 0) hm).trans (List.utf8DecodeChar?_utf8Encode_cons ..)
     have he := ByteArray.eq_of_utf8DecodeChar?_eq_some hd0
-    ⟨c, ByteArray.utf8DecodeChar?_eq_utf8DecodeChar?_extract.trans hd0, by
-      rw [ByteArray.extract_extract, ByteArray.size_extract,
-        show min (i + (min a.size a.size - i)) a.size = a.size by omega,
-        ← List.utf8Encode_singleton] at he
-      exact ByteArray.isValidUTF8_utf8Encode_singleton_append_iff.mp
-        (Eq.subst (motive := ByteArray.IsValidUTF8) he ⟨c :: l, hm⟩)⟩
+    have e : (a.extract i a.size).extract c.utf8Size (a.extract i a.size).size =
+        a.extract (i + c.utf8Size) a.size := by
+      simp [ByteArray.extract_extract, ByteArray.size_extract,
+        Nat.add_sub_cancel' (Nat.le_of_lt hi)]
+    ⟨c, ByteArray.utf8DecodeChar?_eq_utf8DecodeChar?_extract.trans hd0,
+      ByteArray.isValidUTF8_utf8Encode_singleton_append_iff.mp
+        (Eq.subst (motive := ByteArray.IsValidUTF8)
+          (he.trans (congr (congrArg HAppend.hAppend List.utf8Encode_singleton.symm) e))
+          ⟨c :: l, hm⟩)⟩
 
 /-! ## Finding the first error: the model -/
 
@@ -103,47 +105,76 @@ def firstError? (a : ByteArray) : Option Nat := go a 0 (Nat.zero_le _)
 where
   go (a : ByteArray) (i : Nat) (_hi : i ≤ a.size) : Option Nat :=
     if i < a.size then
-      match hd : a.utf8DecodeChar? i with
-      | none => some i
-      | some c => go a (i + c.utf8Size) (ByteArray.le_size_of_utf8DecodeChar?_eq_some hd)
+      (a.utf8DecodeChar? i).casesEq rfl (fun _ => some i) fun c hd =>
+        go a (i + c.utf8Size) (ByteArray.le_size_of_utf8DecodeChar?_eq_some hd)
     else none
   termination_by a.size - i
-  decreasing_by have := c.utf8Size_pos; omega
+  decreasing_by grind [Char.utf8Size_pos]
+
+section
+variable {a : ByteArray} {i : Nat} {hi : i ≤ a.size}
+
+theorem go_of_none (hlt : i < a.size) (hd : a.utf8DecodeChar? i = none) :
+    firstError?.go a i hi = some i :=
+  (firstError?.go.eq_1 a i hi).trans ((ite_eq_left hlt).trans (Option.casesEq_none hd))
+
+theorem go_of_some {c : Char} (hlt : i < a.size) (hd : a.utf8DecodeChar? i = some c) :
+    firstError?.go a i hi =
+      firstError?.go a (i + c.utf8Size) (ByteArray.le_size_of_utf8DecodeChar?_eq_some hd) :=
+  (firstError?.go.eq_1 a i hi).trans ((ite_eq_left hlt).trans (Option.casesEq_some hd))
+
+theorem go_of_ge (h : ¬i < a.size) : firstError?.go a i hi = none :=
+  (firstError?.go.eq_1 a i hi).trans (ite_eq_right h)
+
+/-- The bound is a proof: only the offset matters. -/
+theorem go_congr {j : Nat} {hj : j ≤ a.size} (e : i = j) :
+    firstError?.go a i hi = firstError?.go a j hj :=
+  match j, e with | _, rfl => rfl
+
+end
 
 /-- The model finds no error exactly on valid UTF-8 from `i` on. -/
 theorem go_eq_none_iff {a : ByteArray} {i : Nat} {hi : i ≤ a.size} :
-    firstError?.go a i hi = none ↔ (a.extract i a.size).IsValidUTF8 := by
-  fun_induction firstError?.go with
-  | case1 i hi h hd =>
-    exact ⟨nofun, fun hv => match decode_of_valid hv h with
-      | ⟨_, hc, _⟩ => nomatch hd.symm.trans hc⟩
-  | case2 i hi h c hd ih =>
-    exact ih.trans ⟨fun hv =>
-      Eq.subst (motive := ByteArray.IsValidUTF8)
-        (ByteArray.extract_eq_extract_append_extract (i + c.utf8Size) (Nat.le_add_right ..)
-          (ByteArray.le_size_of_utf8DecodeChar?_eq_some hd)).symm
-        ((Eq.subst (motive := ByteArray.IsValidUTF8) (extract_of_decode hd).symm
-          ByteArray.isValidUTF8_utf8Encode).append hv),
-      fun hv => match decode_of_valid hv h with
-        | ⟨_, hd', hv'⟩ =>
-          Eq.subst (motive := fun d : Char => (a.extract (i + d.utf8Size) a.size).IsValidUTF8)
-            (Option.some.inj (hd'.symm.trans hd)) hv'⟩
-  | case3 i hi h =>
-    exact ⟨fun _ => Eq.subst (motive := ByteArray.IsValidUTF8)
-      (show a.extract i a.size = ByteArray.empty by simp; omega).symm ByteArray.isValidUTF8_empty,
-      fun _ => rfl⟩
+    firstError?.go a i hi = none ↔ (a.extract i a.size).IsValidUTF8 :=
+  firstError?.go.induct a
+    (motive := fun i hi => firstError?.go a i hi = none ↔ (a.extract i a.size).IsValidUTF8)
+    (fun i _ h ih => match hd : a.utf8DecodeChar? i with
+      | none => Eq.subst (motive := fun o : Option Nat => o = none ↔ _) (go_of_none h hd).symm
+          ⟨nofun, fun hv => match decode_of_valid hv h with
+            | ⟨_, hc, _⟩ => nomatch hd.symm.trans hc⟩
+      | some c => (Eq.subst (motive := fun o : Option Nat => o = none ↔ _)
+          (go_of_some h hd).symm (ih c hd)).trans ⟨fun hv =>
+            Eq.subst (motive := ByteArray.IsValidUTF8)
+              (ByteArray.extract_eq_extract_append_extract (i + c.utf8Size) (Nat.le_add_right ..)
+                (ByteArray.le_size_of_utf8DecodeChar?_eq_some hd)).symm
+              ((Eq.subst (motive := ByteArray.IsValidUTF8) (extract_of_decode hd).symm
+                ByteArray.isValidUTF8_utf8Encode).append hv),
+            fun hv => match decode_of_valid hv h with
+              | ⟨_, hd', hv'⟩ =>
+                Eq.subst (motive := fun d : Char => (a.extract (i + d.utf8Size) a.size).IsValidUTF8)
+                  (Option.some.inj (hd'.symm.trans hd)) hv'⟩)
+    (fun _ _ h => Eq.subst (motive := fun o : Option Nat => o = none ↔ _) (go_of_ge h).symm
+      ⟨fun _ => Eq.subst (motive := ByteArray.IsValidUTF8)
+        (ByteArray.extract_eq_empty_iff.mpr
+          (Nat.le_trans (Nat.min_le_left _ _) (Nat.le_of_not_lt h))).symm
+        ByteArray.isValidUTF8_empty,
+        fun _ => rfl⟩)
+    i hi
 
 /-- Where the model finds an error, the bytes before it decode and no character starts there. -/
 theorem go_eq_some {a : ByteArray} {i : Nat} {hi : i ≤ a.size} {j : Nat}
     (hv : (a.extract 0 i).IsValidUTF8) (h : firstError?.go a i hi = some j) :
-    j < a.size ∧ (a.extract 0 j).IsValidUTF8 ∧ a.utf8DecodeChar? j = none := by
-  fun_induction firstError?.go with
-  | case1 i hi hlt hd =>
-    exact Eq.subst
-      (motive := fun k => k < a.size ∧ (a.extract 0 k).IsValidUTF8 ∧ a.utf8DecodeChar? k = none)
-      (Option.some.inj h) ⟨hlt, hv, hd⟩
-  | case2 i hi hlt c hd ih => exact ih (valid_extract_step hv hd) h
-  | case3 => cases h
+    j < a.size ∧ (a.extract 0 j).IsValidUTF8 ∧ a.utf8DecodeChar? j = none :=
+  firstError?.go.induct a (motive := fun i hi => (a.extract 0 i).IsValidUTF8 →
+      firstError?.go a i hi = some j →
+        j < a.size ∧ (a.extract 0 j).IsValidUTF8 ∧ a.utf8DecodeChar? j = none)
+    (fun i _ hlt ih hv h => match hd : a.utf8DecodeChar? i with
+      | none => Eq.subst
+          (motive := fun k => k < a.size ∧ (a.extract 0 k).IsValidUTF8 ∧ a.utf8DecodeChar? k = none)
+          (Option.some.inj ((go_of_none hlt hd).symm.trans h)) ⟨hlt, hv, hd⟩
+      | some c => ih c hd (valid_extract_step hv hd) ((go_of_some hlt hd).symm.trans h))
+    (fun _ _ hlt _ h => nomatch (go_of_ge hlt).symm.trans h)
+    i hi hv h
 
 /-- **The model's contract.** No error: the bytes are valid UTF-8. -/
 theorem firstError?_eq_none_iff {a : ByteArray} : firstError? a = none ↔ a.IsValidUTF8 :=
@@ -175,47 +206,70 @@ where
       Option Nat :=
     if h : i < a.usize then
       have hlt : i.toNat < a.size := (ByteArray.lt_usize_iff hs).mp h
-      if a.uget i hlt < 0x80 then loop a hs (i + 1) (by rw [toNat_succ_of_lt hs hlt]; omega)
-      else match hd : a.utf8DecodeChar? i.toNat with
-        | none => some i.toNat
-        | some c => loop a hs (i + c.utf8Size.toUSize)
-            (Eq.subst (motive := (· ≤ a.size))
-              (toNat_add_of_le hs (ByteArray.le_size_of_utf8DecodeChar?_eq_some hd)).symm
-              (ByteArray.le_size_of_utf8DecodeChar?_eq_some hd))
+      if a.uget i hlt < 0x80 then
+        loop a hs (i + 1) (Eq.subst (motive := (· ≤ a.size)) (toNat_succ_of_lt hs hlt).symm hlt)
+      else (a.utf8DecodeChar? i.toNat).casesEq rfl (fun _ => some i.toNat) fun c hd =>
+        loop a hs (i + c.utf8Size.toUSize)
+          (Eq.subst (motive := (· ≤ a.size))
+            (toNat_add_of_le hs (ByteArray.le_size_of_utf8DecodeChar?_eq_some hd)).symm
+            (ByteArray.le_size_of_utf8DecodeChar?_eq_some hd))
     else none
   termination_by a.size - i.toNat
   decreasing_by
-    · rw [toNat_succ_of_lt hs hlt]; omega
-    · have := c.utf8Size_pos; rw [toNat_add_of_le hs
-        (ByteArray.le_size_of_utf8DecodeChar?_eq_some hd)]; omega
+    · exact Nat.sub_lt_of_eq_add hlt Nat.one_pos (toNat_succ_of_lt hs hlt)
+    · exact Nat.sub_lt_of_eq_add hlt c.utf8Size_pos
+        (toNat_add_of_le hs (ByteArray.le_size_of_utf8DecodeChar?_eq_some hd))
+
+section
+variable {a : ByteArray} {hs : a.size < USize.size} {i : USize} {hi : i.toNat ≤ a.size}
+
+theorem loop_ascii (h : i < a.usize) (hb : a.uget i ((ByteArray.lt_usize_iff hs).mp h) < 0x80)
+    {hi' : (i + 1).toNat ≤ a.size} :
+    firstErrorFast.loop a hs i hi = firstErrorFast.loop a hs (i + 1) hi' :=
+  (firstErrorFast.loop.eq_1 ..).trans ((dite_eq_left h).trans (ite_eq_left hb))
+
+theorem loop_none (h : i < a.usize) (hb : ¬a.uget i ((ByteArray.lt_usize_iff hs).mp h) < 0x80)
+    (hd : a.utf8DecodeChar? i.toNat = none) : firstErrorFast.loop a hs i hi = some i.toNat :=
+  (firstErrorFast.loop.eq_1 ..).trans
+    ((dite_eq_left h).trans ((ite_eq_right hb).trans (Option.casesEq_none hd)))
+
+theorem loop_some {c : Char} (h : i < a.usize)
+    (hb : ¬a.uget i ((ByteArray.lt_usize_iff hs).mp h) < 0x80)
+    (hd : a.utf8DecodeChar? i.toNat = some c) {hi' : (i + c.utf8Size.toUSize).toNat ≤ a.size} :
+    firstErrorFast.loop a hs i hi = firstErrorFast.loop a hs (i + c.utf8Size.toUSize) hi' :=
+  (firstErrorFast.loop.eq_1 ..).trans
+    ((dite_eq_left h).trans ((ite_eq_right hb).trans (Option.casesEq_some hd)))
+
+theorem loop_ge (h : ¬i < a.usize) : firstErrorFast.loop a hs i hi = none :=
+  (firstErrorFast.loop.eq_1 ..).trans (dite_eq_right h)
+
+end
 
 /-- The refinement scans as the model does. -/
 theorem loop_eq {a : ByteArray} {hs : a.size < USize.size} {i : USize} {hi : i.toNat ≤ a.size} :
-    firstErrorFast.loop a hs i hi = firstError?.go a i.toNat hi := by
-  fun_induction firstErrorFast.loop with
-  | case1 i hi h hlt hb ih =>
-    rw [ih]; (conv => rhs; unfold firstError?.go); simp only [hlt, ↓reduceIte]; split
-    · next hd => exact absurd (utf8DecodeChar?_of_lt hlt hb) (by rw [hd]; nofun)
-    · next c hd =>
-      cases Option.some.inj ((utf8DecodeChar?_of_lt hlt hb).symm.trans hd)
-      have hb' : a[i.toNat] < 0x80 := hb; simp only [toNat_succ_of_lt hs hlt, utf8Size_ofUInt8 hb']
-  | case2 i hi h hlt hb hd =>
-    (conv => rhs; unfold firstError?.go); simp only [hlt, ↓reduceIte]; split <;> simp_all
-  | case3 i hi h hlt hb c hd ih =>
-    rw [ih]; (conv => rhs; unfold firstError?.go); simp only [hlt, ↓reduceIte]; split
-    · simp_all
-    · next d hd' =>
-      cases Option.some.inj (hd.symm.trans hd'); congr 1; exact toNat_add_of_le hs
-        (ByteArray.le_size_of_utf8DecodeChar?_eq_some hd)
-  | case4 i hi h =>
-    unfold firstError?.go
-    exact (ite_eq_right fun hlt => h ((ByteArray.lt_usize_iff hs).mpr hlt)).symm
+    firstErrorFast.loop a hs i hi = firstError?.go a i.toNat hi :=
+  firstErrorFast.loop.induct a hs
+    (motive := fun i hi => firstErrorFast.loop a hs i hi = firstError?.go a i.toNat hi)
+    (fun i _ h hlt hb ih => (loop_ascii h hb).trans <| ih.trans <|
+      (go_congr ((toNat_succ_of_lt hs hlt).trans
+        (congrArg (i.toNat + ·) (utf8Size_ofUInt8 hb).symm))).trans
+      (go_of_some hlt (utf8DecodeChar?_of_lt hlt hb)).symm)
+    (fun i _ h hlt hb ih => match hd : a.utf8DecodeChar? i.toNat with
+      | none => (loop_none h hb hd).trans (go_of_none hlt hd).symm
+      | some c => (loop_some h hb hd).trans <| (ih c hd).trans <|
+          (go_congr (toNat_add_of_le hs (ByteArray.le_size_of_utf8DecodeChar?_eq_some hd))).trans
+          (go_of_some hlt hd).symm)
+    (fun _ _ h => (loop_ge h).trans
+      (go_of_ge fun hlt => h ((ByteArray.lt_usize_iff hs).mpr hlt)).symm)
+    i hi
 
 @[csimp]
-theorem firstError?_eq_firstErrorFast : @firstError? = @firstErrorFast := funext fun a => by
-  unfold firstError? firstErrorFast; split
-  · exact (loop_eq (i := 0)).symm
-  · rfl
+theorem firstError?_eq_firstErrorFast : @firstError? = @firstErrorFast := funext fun a =>
+  show firstError?.go a 0 (Nat.zero_le _) = (if hs : a.size < USize.size then
+      firstErrorFast.loop a hs 0 (Nat.zero_le _) else firstError?.go a 0 (Nat.zero_le _)) from
+  if hs : a.size < USize.size then
+    (loop_eq (hs := hs) (i := 0)).symm.trans (Eq.symm (dite_eq_left hs))
+  else Eq.symm (dite_eq_right hs)
 
 /-! ## Validated sources -/
 
@@ -329,7 +383,7 @@ def next? (c : Cursor s) : Option (Char × Cursor s) :=
 @[inline]
 def ascii (c : Cursor s) (h : c.pos.toNat < s.bytes.size) (hb : s.bytes[c.pos.toNat] < 0x80) :
     Cursor s :=
-  ⟨c.pos + 1, by rw [toNat_succ_of_lt s.small h]; omega,
+  ⟨c.pos + 1, Eq.subst (motive := (· ≤ s.bytes.size)) (toNat_succ_of_lt s.small h).symm h,
     Eq.subst (motive := fun k => (s.bytes.extract k s.bytes.size).IsValidUTF8)
       (toNat_succ_of_lt s.small h).symm
       (match decode_of_valid c.rest h with
@@ -348,7 +402,7 @@ theorem step_of_lt (c : Cursor s) (h : c.pos.toNat < s.bytes.size)
   have e : s.bytes.utf8DecodeChar c.pos.toNat (c.isSome_decode h) =
       Char.ofUInt8 s.bytes[c.pos.toNat] := by
     simp [ByteArray.utf8DecodeChar, utf8DecodeChar?_of_lt h hb]
-  Prod.ext e (ext (by simp only [step, ascii, e, utf8Size_ofUInt8 hb]; rfl))
+  Prod.ext e (ext (by simp [step, ascii, e, utf8Size_ofUInt8 hb]))
 
 /-- **Refinement of `next?`.** ASCII is decoded inline. -/
 @[inline]
@@ -366,45 +420,50 @@ theorem next?_ascii (c : Cursor s) (h : c.pos.toNat < s.bytes.size)
   (dite_eq_left (s.lt_iff.mpr h)).trans (congrArg some (step_of_lt c h hb))
 
 @[csimp]
-theorem next?_eq_nextFast? : @next? = @nextFast? := funext fun _ => funext fun c => by
-  unfold nextFast?; split
-  · next h =>
-    dsimp only; split
-    · exact c.next?_ascii _ ‹_›
-    · exact dite_eq_left h
-  · next h => exact dite_eq_right h
+theorem next?_eq_nextFast? : @next? = @nextFast? := funext fun s => funext fun c =>
+  if h : c.pos < s.usize then
+    have hlt := c.lt_of_lt_usize h
+    if hb : s.bytes.uget c.pos hlt < 0x80 then
+      (c.next?_ascii hlt hb).trans (Eq.symm ((dite_eq_left h).trans (dite_eq_left hb)))
+    else (dite_eq_left h).trans (Eq.symm ((dite_eq_left h).trans (dite_eq_right hb)))
+  else (dite_eq_right h).trans (Eq.symm (dite_eq_right h))
 
 /-- What `next?` reads is the character decoded at the cursor, and it moves past its bytes. -/
 theorem next?_eq_some {c d : Cursor s} {ch : Char} (h : c.next? = some (ch, d)) :
-    s.bytes.utf8DecodeChar? c.pos.toNat = some ch ∧ d.pos.toNat = c.pos.toNat + ch.utf8Size := by
-  unfold next? at h; split at h
-  · next hlt =>
-    cases h
+    s.bytes.utf8DecodeChar? c.pos.toNat = some ch ∧ d.pos.toNat = c.pos.toNat + ch.utf8Size :=
+  if hlt : c.pos < s.usize then
+    have e := Option.some.inj ((dite_eq_left hlt).symm.trans h)
     have hd : s.bytes.utf8DecodeChar? c.pos.toNat = some (c.step (c.lt_of_lt_usize hlt)).1 := by
       simp [step, ByteArray.utf8DecodeChar]
-    exact ⟨hd, toNat_add_of_le s.small (ByteArray.le_size_of_utf8DecodeChar?_eq_some hd)⟩
-  · cases h
+    ⟨hd.trans (congrArg some (congrArg Prod.fst e)),
+      Eq.subst (motive := fun p : Char × Cursor s => p.2.pos.toNat = c.pos.toNat + p.1.utf8Size) e
+        (toNat_add_of_le s.small (ByteArray.le_size_of_utf8DecodeChar?_eq_some hd))⟩
+  else nomatch (dite_eq_right hlt).symm.trans h
 
 /-- `next?` stops only at the end. -/
-theorem next?_eq_none {c : Cursor s} (h : c.next? = none) : s.bytes.size ≤ c.pos.toNat := by
-  unfold next? at h; split at h
-  · cases h
-  · next hlt => exact Nat.le_of_not_lt (mt s.lt_iff.mpr hlt)
+theorem next?_eq_none {c : Cursor s} (h : c.next? = none) : s.bytes.size ≤ c.pos.toNat :=
+  if hlt : c.pos < s.usize then nomatch (dite_eq_left hlt).symm.trans h
+  else Nat.le_of_not_lt (mt s.lt_iff.mpr hlt)
+
+/-- `next?` moves on: the distance to the end shrinks. -/
+theorem sub_lt_of_next? {c d : Cursor s} {ch : Char} (h : c.next? = some (ch, d)) :
+    s.bytes.size - d.pos.toNat < s.bytes.size - c.pos.toNat :=
+  match next?_eq_some h with
+  | ⟨hd, e⟩ => Nat.sub_lt_of_eq_add
+      (Nat.lt_of_lt_of_le (Nat.lt_add_of_pos_right ch.utf8Size_pos)
+        (ByteArray.le_size_of_utf8DecodeChar?_eq_some hd))
+      ch.utf8Size_pos e
 
 /-- The characters from the cursor on. -/
 def toList (c : Cursor s) : List Char :=
-  match _h : c.next? with
-  | none => []
-  | some (ch, d) => ch :: toList d
+  c.next?.pelim [] fun p _h => p.1 :: toList p.2
 termination_by s.bytes.size - c.pos.toNat
-decreasing_by
-  have ⟨hd, e⟩ := next?_eq_some _h; have := ch.utf8Size_pos;
-    have := ByteArray.le_size_of_utf8DecodeChar?_eq_some hd; omega
+decreasing_by exact sub_lt_of_next? _h
 
 instance : FiniteStream (Cursor s) Char where
   next?
   toList
-  toList_eq c := by rw [toList]; split <;> rename_i h <;> rw [h]
+  toList_eq c := (toList.eq_1 c).trans (match c.next? with | none | some _ => rfl)
 
 end Cursor
 end Utf8

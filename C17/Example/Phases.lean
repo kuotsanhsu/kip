@@ -3,9 +3,7 @@ import C17.Example.Scanner
 
 /-! # Examples: phases 1 to 3 over bytes, from the standard -/
 
-open FiniteStream
-
-section Examples
+namespace FiniteStream
 
 /-- Phases 1 to 3 over `src`, as the scanner's example pieces. -/
 def scanPhases (src : String) : List Piece :=
@@ -29,4 +27,4 @@ def tokensPhases (src : String) : List String :=
 -- UTF-8: an extended character is a preprocessing token of the last kind (**LS 5.2.1p3**)
 #guard tokensPhases "x = \"é\" + é;" == ["x", "=", "\"é\"", "+", "é", ";"]
 
-end Examples
+end FiniteStream

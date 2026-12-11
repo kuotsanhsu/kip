@@ -67,6 +67,18 @@ theorem all (P : UInt8 → Prop) [DecidablePred P] (h : ∀ n : Fin 256, P (UInt
     (b : UInt8) : P b :=
   Eq.subst (motive := P) (UInt8.ofNat_toNat) (h ⟨b.toNat, b.toNat_lt⟩)
 
+/-- A byte known by its value is plain, if the value is. -/
+theorem plain_of_eq {b b' : UInt8} (h : b = b') (hb : isPlain b' := by decide) : isPlain b :=
+  (congrArg isPlain h).trans hb
+/-- The character of a byte known by its value. -/
+theorem char_of_eq {b b' : UInt8} {x : Char} (h : b = b') (hx : Char.ofUInt8 b' = x := by decide) :
+    Char.ofUInt8 b = x :=
+  (congrArg Char.ofUInt8 h).trans hx
+/-- A byte is `*` or `/` exactly when its character is. -/
+theorem beq_star_slash : ∀ b, (Char.ofUInt8 b == '*') = (b == 0x2A) ∧
+    (Char.ofUInt8 b == '/') = (b == 0x2F) :=
+  all _ (by decide +kernel)
+
 theorem plain_of_space : ∀ b, isSpace b → isPlain b := all _ (by decide +kernel)
 theorem plain_of_ident : ∀ b, isIdent b → isPlain b := all _ (by decide +kernel)
 theorem plain_of_number : ∀ b, isNumber b → isPlain b := all _ (by decide +kernel)
@@ -144,21 +156,38 @@ theorem lineChar : ∀ b, isLineChar b → isPlain b ∧ Char.ofUInt8 b ≠ '\n'
 
 /-! ## Punctuators of two bytes -/
 
+/-- `a b` is a punctuator that no punctuator continues, and `b` is plain. -/
+abbrev Punct2Max (a b : UInt8) : Prop :=
+  isPlain b ∧ Punctuator [Char.ofUInt8 a, Char.ofUInt8 b] ∧
+    ∀ p ∈ punctuators, p.toList[0]? = some (Char.ofUInt8 a) →
+      p.toList[1]? = some (Char.ofUInt8 b) → p.toList.length = 2
+
+/-- The bytes `a` of the punctuators `a=` that no punctuator continues. -/
+@[inline] def isEqMax (a : UInt8) : Bool :=
+  a == 0x3E || a == 0x3D || a == 0x21 || a == 0x2A || a == 0x25 || a == 0x2B || a == 0x2D ||
+    a == 0x26 || a == 0x5E || a == 0x7C
+/-- The bytes `a` of the punctuators `a>` that no punctuator continues. -/
+@[inline] def isGtMax (a : UInt8) : Bool := a == 0x2D || a == 0x3A || a == 0x25
+/-- The bytes `a` of the punctuators `aa` that no punctuator continues. -/
+@[inline] def isTwiceMax (a : UInt8) : Bool :=
+  a == 0x2B || a == 0x2D || a == 0x26 || a == 0x7C || a == 0x23
+
 /-- The punctuators `a b` of two characters that no punctuator continues. -/
 @[inline] def isPunct2Max (a b : UInt8) : Bool :=
-  match a, b with
-  | 0x2D, 0x3E | 0x2B, 0x2B | 0x2D, 0x2D | 0x3E, 0x3D | 0x3D, 0x3D | 0x21, 0x3D
-  | 0x26, 0x26 | 0x7C, 0x7C | 0x2A, 0x3D | 0x25, 0x3D | 0x2B, 0x3D | 0x2D, 0x3D
-  | 0x26, 0x3D | 0x5E, 0x3D | 0x7C, 0x3D | 0x23, 0x23 | 0x3A, 0x3E | 0x25, 0x3E => true
-  | _, _ => false
+  (b == 0x3D && isEqMax a) || (b == 0x3E && isGtMax a) || (a == b && isTwiceMax a)
 
-theorem punct2Max_spec {a b : UInt8} (h : isPunct2Max a b) :
-    isPlain b ∧ Punctuator [Char.ofUInt8 a, Char.ofUInt8 b] ∧
-    ∀ p ∈ punctuators, p.toList[0]? = some (Char.ofUInt8 a) →
-      p.toList[1]? = some (Char.ofUInt8 b) → p.toList.length = 2 := by
-  unfold isPunct2Max at h; unfold Punctuator
-  split at h
-  all_goals first | decide +kernel | exact nomatch h
+theorem punct2Max_spec {a b : UInt8} (h : isPunct2Max a b) : Punct2Max a b :=
+  match (Bool.or_eq_true ..).mp h with
+  | .inl h => match (Bool.or_eq_true ..).mp h with
+    | .inl h => match (Bool.and_eq_true ..).mp h with
+      | ⟨hb, ha⟩ => Eq.subst (motive := Punct2Max a) (eq_of_beq hb).symm
+          (all (fun a => isEqMax a → Punct2Max a 0x3D) (by decide +kernel) a ha)
+    | .inr h => match (Bool.and_eq_true ..).mp h with
+      | ⟨hb, ha⟩ => Eq.subst (motive := Punct2Max a) (eq_of_beq hb).symm
+          (all (fun a => isGtMax a → Punct2Max a 0x3E) (by decide +kernel) a ha)
+  | .inr h => match (Bool.and_eq_true ..).mp h with
+    | ⟨hab, ha⟩ => Eq.subst (motive := Punct2Max a) (eq_of_beq hab)
+        (all (fun a => isTwiceMax a → Punct2Max a a) (by decide +kernel) a ha)
 
 /-- After `.`, a plain byte that is no digit and no `.` ends the token. -/
 theorem dot_not_digit : ∀ b, isPlain b → !isDigit b → b != 0x2E →
@@ -172,41 +201,30 @@ theorem dot_not_digit : ∀ b, isPlain b → !isDigit b → b != 0x2E →
 /-- After `<`, a plain byte other than `=`, `<`, `:` and `%` continues no punctuator. -/
 theorem lt1_stop (b : UInt8) (h : isPlain b && b != 0x3D && b != 0x3C && b != 0x3A && b != 0x25)
     (p : String) (hp : p ∈ punctuators) (h0 : p.toList[0]? = some '<') :
-    p.toList[1]? ≠ some (Char.ofUInt8 b) := by
-  have hc : ∀ p ∈ punctuators, p.toList[0]? = some '<' →
-      p.toList[1]? = none ∨ p.toList[1]? = some '=' ∨ p.toList[1]? = some '<' ∨
-        p.toList[1]? = some ':' ∨ p.toList[1]? = some '%' := by
-    decide +kernel
-  have hne :
-      Char.ofUInt8 b ≠ '=' ∧ Char.ofUInt8 b ≠ '<' ∧ Char.ofUInt8 b ≠ ':' ∧ Char.ofUInt8 b ≠ '%' :=
-    all (fun b => (isPlain b && b != 0x3D && b != 0x3C && b != 0x3A && b != 0x25) →
-      Char.ofUInt8 b ≠ '=' ∧ Char.ofUInt8 b ≠ '<' ∧ Char.ofUInt8 b ≠ ':' ∧ Char.ofUInt8 b ≠ '%')
-      (by decide +kernel) b h
-  rcases hc p hp h0 with e | e | e | e | e <;> rw [e]
-  · nofun
-  · exact fun he => hne.1 (Option.some.inj he).symm
-  · exact fun he => hne.2.1 (Option.some.inj he).symm
-  · exact fun he => hne.2.2.1 (Option.some.inj he).symm
-  · exact fun he => hne.2.2.2 (Option.some.inj he).symm
+    p.toList[1]? ≠ some (Char.ofUInt8 b) := fun he =>
+  all (fun b => (isPlain b && b != 0x3D && b != 0x3C && b != 0x3A && b != 0x25) →
+      some (Char.ofUInt8 b) ∉ [none, some '=', some '<', some ':', some '%'])
+    (by decide +kernel) b h
+    (Eq.subst (motive := (· ∈ _)) he ((by decide +kernel : ∀ p ∈ punctuators,
+      p.toList[0]? = some '<' → p.toList[1]? ∈ [none, some '=', some '<', some ':', some '%'])
+      p hp h0))
 
 /-- `<=` is a punctuator that no punctuator continues. -/
 theorem lt_eq_max : Punctuator ['<', '='] ∧
     ∀ p ∈ punctuators, p.toList[0]? = some '<' → p.toList[1]? = some '=' → p.toList.length = 2 := by
-  unfold Punctuator; decide +kernel
+  decide +kernel
 
 /-- After `<<`, a plain byte other than `=` continues no punctuator. -/
 theorem lt_lt_stop (b : UInt8) (h : isPlain b && b != 0x3D)
     (p : String) (hp : p ∈ punctuators) (h0 : p.toList[0]? = some '<')
     (h1 : p.toList[1]? = some '<') :
-    p.toList[2]? ≠ some (Char.ofUInt8 b) := by
-  have hc : ∀ p ∈ punctuators, p.toList[0]? = some '<' → p.toList[1]? = some '<' →
-      p.toList[2]? = none ∨ p.toList[2]? = some '=' := by decide +kernel
-  have hne : Char.ofUInt8 b ≠ '=' :=
-    all (fun b => (isPlain b && b != 0x3D) → Char.ofUInt8 b ≠ '=') (by decide +kernel) b h
-  rcases hc p hp h0 h1 with e | e <;> rw [e]
-  · nofun
-  · exact fun he => hne (Option.some.inj he).symm
+    p.toList[2]? ≠ some (Char.ofUInt8 b) := fun he =>
+  all (fun b => (isPlain b && b != 0x3D) → some (Char.ofUInt8 b) ∉ [none, some '='])
+    (by decide +kernel) b h
+    (Eq.subst (motive := (· ∈ _)) he ((by decide +kernel : ∀ p ∈ punctuators,
+      p.toList[0]? = some '<' → p.toList[1]? = some '<' → p.toList[2]? ∈ [none, some '='])
+      p hp h0 h1))
 
-theorem lt_lt_punct : Punctuator ['<', '<'] := by unfold Punctuator; decide
+theorem lt_lt_punct : Punctuator ['<', '<'] := by decide
 
 end Plain

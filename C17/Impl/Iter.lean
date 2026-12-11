@@ -26,8 +26,8 @@ where
   termination_by it.finitelyManySteps
 
 theorem toList_eq_loop [Iterators.Finite α Id] :
-    ∀ it : @Iter α γ, it.toList = (next?.go it).rec [] fun (c, it) => c :: it.toList :=
-  next?.go.induct_unfolding (fun _ _ => _ = _)
+    ∀ it : @Iter α γ, it.toList = (next?.go it).elim [] fun p => p.1 :: p.2.toList :=
+  next?.go.induct_unfolding (fun it r => it.toList = r.elim [] fun p => p.1 :: p.2.toList)
     (fun it _ _ _ e => it.toList_eq_match_step.trans (e.symm.rec rfl))
     (fun it _ _ e ih => it.toList_eq_match_step.trans (e.symm.rec ih))
     (fun it _ e => it.toList_eq_match_step.trans (e.symm.rec rfl))
@@ -35,7 +35,8 @@ theorem toList_eq_loop [Iterators.Finite α Id] :
 instance [Iterators.Finite α Id] : FiniteStream (@Iter α γ) γ where
   next?
   toList
-  toList_eq it := next?.fun_cases_unfolding it (fun _ => _ = _)
+  toList_eq it := next?.fun_cases_unfolding it
+    (fun r => it.toList = r.elim [] fun p => p.1 :: p.2.toList)
     (fun _ _ _ e => it.toList_eq_match_step.trans (e.symm.rec rfl))
     (fun it' _ e => it.toList_eq_match_step.trans (e.symm.rec (toList_eq_loop it')))
     (fun _ e => it.toList_eq_match_step.trans (e.symm.rec rfl))

@@ -2,13 +2,20 @@ module
 
 @[expose] public section
 
+/-- An index moved `k > 0` on is nearer the bound `n`: the measure of a loop over indices. -/
+theorem Nat.sub_lt_of_eq_add {n i j k : Nat} (h : i < n) (hk : 0 < k) (e : j = i + k) :
+    n - j < n - i :=
+  Eq.subst (motive := fun m => n - m < n - i) e.symm
+    (Nat.sub_lt_sub_left h (Nat.lt_add_of_pos_right hk))
+
 namespace USize
 
 theorem toNat_add_of_lt {i : USize} {n : Nat} (h : i.toNat + n < USize.size) :
-    (i + n.toUSize).toNat = i.toNat + n := by
+    (i + n.toUSize).toNat = i.toNat + n :=
   have : USize.size = 2 ^ System.Platform.numBits := rfl
-  rw [USize.toNat_add, Nat.toUSize,
-    USize.toNat_ofNat_of_lt' (by omega)]; exact Nat.mod_eq_of_lt (by omega)
+  (USize.toNat_add i n.toUSize).trans <|
+    (congrArg (fun m => (i.toNat + m) % USize.size) (USize.toNat_ofNat_of_lt' (by omega))).trans
+      (Nat.mod_eq_of_lt h)
 
 theorem toNat_succ_of_lt {i : USize} (h : i.toNat + 1 < USize.size) :
     (i + 1).toNat = i.toNat + 1 := toNat_add_of_lt (n := 1) h
@@ -53,8 +60,8 @@ end Small
 
 end ByteArray
 
-/-- If `decide+kernel` runs out of resources be it time or recursion depth, opt in `native_decide` at
-site of use as such:
+/-- If `decide+kernel` runs out of resources be it time or recursion depth, opt in `native_decide`
+at site of use as such:
 ```lean
 local macro_rules | `(tactic| to_small_tactic) =>
   `(tactic| exact Nat.lt_of_lt_of_le (by native_decide) USize.le_size)
@@ -66,7 +73,11 @@ macro "to_small_tactic" : tactic => `(tactic| first
   | fail "to_small_tactic: cannot show that utf8ByteSize of a String is less than USize.size"
 )
 
+namespace String
+
 @[inline]
-def String.toSmall (s : String) (h : s.utf8ByteSize < USize.size := by to_small_tactic) :
+def toSmall (s : String) (h : s.utf8ByteSize < USize.size := by to_small_tactic) :
     ByteArray.Small :=
-  ⟨s.toByteArray, trans String.size_toByteArray h⟩
+  ⟨s.toByteArray, trans size_toByteArray h⟩
+
+end String

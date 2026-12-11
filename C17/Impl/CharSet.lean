@@ -6,13 +6,15 @@ module
 
 Finite unions of character ranges, to check that lexers compose without losing longest match. -/
 
-theorem Char.le_iff_toNat_le {a b : Char} : a ≤ b ↔ a.toNat ≤ b.toNat :=
-  Char.le_def.trans UInt32.le_iff_toNat_le
+namespace Char
 
-theorem Char.toNat_le_max (c : Char) : c.toNat ≤ 0x10FFFF := by
-  have h := c.valid
-  simp only [UInt32.isValidChar, Nat.isValidChar] at h
-  exact Nat.le_of_lt_succ (h.elim (Nat.lt_trans · (by decide)) (·.2))
+theorem le_iff_toNat_le {a b : Char} : a ≤ b ↔ a.toNat ≤ b.toNat :=
+  le_def.trans UInt32.le_iff_toNat_le
+
+theorem toNat_le_max (c : Char) : c.toNat ≤ 0x10FFFF :=
+  Nat.le_of_lt_succ (Or.elim c.valid (Nat.lt_trans · (by decide)) (·.2))
+
+end Char
 
 /-- A finite union of character ranges. -/
 abbrev CharSet := List (Char × Char)
@@ -61,6 +63,14 @@ theorem mem_univ (c : Char) : univ.Mem c :=
   ⟨_, .head [], Char.le_iff_toNat_le.mpr (Nat.zero_le _),
     Char.le_iff_toNat_le.mpr (Eq.subst (motive := (c.toNat ≤ ·)) toNat_maxChar.symm c.toNat_le_max)⟩
 
+/-- If each range of `s` is one character, and `p` holds of each, then it holds of all of `s`. -/
+theorem Mem.singletons (p : Char → Bool) (hc : s.Mem c)
+    (h : ∀ r ∈ s, r.1 = r.2 ∧ p r.1 = true := by decide) : p c = true :=
+  match hc with
+  | ⟨r, hr, h1, h2⟩ => match h r hr with
+    | ⟨heq, hp⟩ => Eq.subst (motive := fun x => p x = true)
+        (Char.le_antisymm (Eq.subst (motive := (c ≤ ·)) heq.symm h2) h1).symm hp
+
 theorem Disjoint.elim (h : Disjoint s t) : s.Mem c → t.Mem c → False
   | ⟨a, ha, h₁, h₂⟩, ⟨b, hb, h₃, h₄⟩ =>
     (Bool.or_eq_true_iff.mp (List.all_eq_true.mp (List.all_eq_true.mp h a ha) b hb)).elim
@@ -71,10 +81,16 @@ end CharSet
 
 /-- Proves `s.Mem c` for literal ranges `s`, from hypotheses on `c` that compare it with literal
 characters: arithmetic on code points. -/
-macro "char_ranges" c:term : tactic => `(tactic| (
+macro "char_ranges " c:ident : tactic => `(tactic| (
   have := Char.toNat_le_max $c
   simp only [CharSet.mem_cons, CharSet.mem_nil, or_false, Char.le_iff_toNat_le, ne_eq,
     ← Char.toNat_inj, Char.reduceToNat, CharSet.toNat_maxChar] at *
+  omega))
+/-- `char_ranges c`, unfolding the definitions `ls` in the hypotheses first. -/
+macro "char_ranges " c:ident " [" ls:Lean.Parser.Tactic.simpLemma,+ "]" : tactic => `(tactic| (
+  have := Char.toNat_le_max $c
+  simp only [CharSet.mem_cons, CharSet.mem_nil, or_false, Char.le_iff_toNat_le, ne_eq,
+    ← Char.toNat_inj, Char.reduceToNat, CharSet.toNat_maxChar, $ls,*] at *
   omega))
 
 /-- A character class with ranges covering it, for checking that lexers compose. -/
@@ -85,3 +101,21 @@ class CharClass (p : Char → Prop) where
 instance (d : Char) : CharClass (· = d) where
   ranges := [(d, d)]
   mem | _, rfl => ⟨_, .head [], d.le_refl, d.le_refl⟩
+
+/-- The character class of two characters. -/
+abbrev CharClass.two (a b : Char) : CharClass (fun c => c = a ∨ c = b) where
+  ranges := [(a, a), (b, b)]
+  mem
+    | _, .inl rfl => ⟨_, .head _, a.le_refl, a.le_refl⟩
+    | _, .inr rfl => ⟨_, .tail _ (.head []), b.le_refl, b.le_refl⟩
+
+/-- The character class of either of two. -/
+abbrev CharClass.or (p q : Char → Prop) [CharClass p] [CharClass q] :
+    CharClass fun c => p c ∨ q c where
+  ranges := ranges p ++ ranges q
+  mem _ h := CharSet.mem_append.mpr (h.imp (mem _) (mem _))
+
+/-- A member of a class is none of the characters its ranges leave out. -/
+theorem CharClass.ne {p : Char → Prop} [CharClass p] {c d : Char} (h : p c)
+    (hd : CharSet.Disjoint (ranges p) [(d, d)] := by decide) : c ≠ d :=
+  fun e => CharSet.Disjoint.elim hd (mem c h) (mem (p := (· = d)) c e)

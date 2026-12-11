@@ -14,8 +14,6 @@ lines spliced, then white space, comments and preprocessing tokens, with physica
 counted from byte offsets. Phase 3 runs the fast path of `C17.Impl.FastPath`, proved equal to the
 verified lexers; `--model` runs the verified lexers alone. `--dump` prints every lexeme. -/
 
-open FiniteStream
-
 structure Stats where
   lines : Nat := 0
   spaces : Nat := 0
@@ -44,16 +42,15 @@ def hasNewLine (a : ByteArray) (hs : a.size < USize.size) (i j : USize) : Bool :
   else false
 termination_by j.toNat - i.toNat
 decreasing_by
-  have h1 := USize.lt_iff_toNat_lt.mp h.1
-  have hlt : i.toNat < a.size := (ByteArray.lt_usize_iff hs).mp h.2
-  rw [Utf8.toNat_succ_of_lt hs hlt]; omega
+  exact Nat.sub_lt_of_eq_add (USize.lt_iff_toNat_lt.mp h.1) Nat.one_pos
+    (USize.toNat_succ_of_lt_usize h.1)
 
 section
 
 variable {ρ} [FiniteStream ρ Char] {h : Bool} {origin : ρ}
 
 @[inline]
-def Directive.after (d : Directive) (x : Element h origin) : Directive :=
+def Directive.after (d : Directive) (x : FiniteStream.Element h origin) : Directive :=
   match x.kind, d with
   -- only `#` and `%:`, then `include`, matter: other lengths are not read
   | .ppToken, .start => if x.length ≤ 2 then d.next (String.ofList x.read) else .other
@@ -63,12 +60,18 @@ def Directive.after (d : Directive) (x : Element h origin) : Directive :=
   | _, d => d
 
 @[inline]
-def Stats.add (st : Stats) (x : Element h origin) (line offset : Nat) : Stats :=
+def Stats.add (st : Stats) (x : FiniteStream.Element h origin) (line offset : Nat) : Stats :=
   let st :=
     if x.kind.isPPToken then { st with tokens := st.tokens + 1 }
     else { st with comments := st.comments + 1 }
   x.undefined.foldl (init := st) fun st b =>
     { st with undefined := st.undefined.push (line, offset, b) }
+
+end
+
+namespace FiniteStream
+
+variable {ρ} [FiniteStream ρ Char]
 
 /-- A lexeme of a language without the empty word is not empty. -/
 private theorem offset_pos_of_not_nil {L : List Char → Prop} {origin : ρ}
@@ -78,22 +81,21 @@ private theorem offset_pos_of_not_nil {L : List Char → Prop} {origin : ρ}
 /-- Each step reads a lexeme, so it shortens the stream. -/
 private theorem step_shorter [Phase3 ρ] {p : ρ} {hdr : Bool}
     {x : Element hdr (Phase3.space p).after} :
-    (toList x.after).length < (toList p).length := by
-  have h1 : (toList (Phase3.space p).after).length ≤ (toList p).length := by
-    rw [← (Phase3.space p).drop_offset, List.length_drop]; omega
-  have hpos : 0 < x.toPos.offset := by
-    cases x with
-    | blockComment t => exact offset_pos_of_not_nil t fun ⟨_, h, _⟩ => nomatch h
-    | lineComment t => exact offset_pos_of_not_nil t fun ⟨_, h, _⟩ => nomatch h
-    | partialComment t => exact offset_pos_of_not_nil t fun ⟨_, h, _⟩ => nomatch h
-    | looseLiteral t => exact offset_pos_of_not_nil t (looseLiteral.not_nil rfl)
-    | ppToken t =>
-      exact offset_pos_of_not_nil t ((PreprocessingToken.lex hdr).not_nil (by cases hdr <;> rfl))
-  have hle := x.toPos.offset_le
-  have h2 : (toList x.after).length < (toList (Phase3.space p).after).length := by
-    change (toList x.toPos.after).length < _
-    rw [← x.toPos.drop_offset, List.length_drop]; omega
-  omega
+    (toList x.after).length < (toList p).length :=
+  have h1 : (toList (Phase3.space p).after).length ≤ (toList p).length :=
+    Eq.subst (motive := fun l => l.length ≤ (toList p).length) (Phase3.space p).drop_offset
+      (Nat.le_trans (Nat.le_of_eq List.length_drop) (Nat.sub_le ..))
+  have hpos : 0 < x.toPos.offset := match x with
+    | .blockComment t => offset_pos_of_not_nil t fun ⟨_, h, _⟩ => nomatch h
+    | .lineComment t => offset_pos_of_not_nil t fun ⟨_, h, _⟩ => nomatch h
+    | .partialComment t => offset_pos_of_not_nil t fun ⟨_, h, _⟩ => nomatch h
+    | .looseLiteral t => offset_pos_of_not_nil t (Lexer.looseLiteral.not_nil rfl)
+    | .ppToken t => offset_pos_of_not_nil t PreprocessingToken.not_nil
+  have h2 : (toList x.after).length < (toList (Phase3.space p).after).length :=
+    Eq.subst (motive := fun l => l.length < _) x.toPos.drop_offset
+      (Nat.lt_of_le_of_lt (Nat.le_of_eq List.length_drop)
+        (Nat.sub_lt (Nat.lt_of_lt_of_le hpos x.toPos.offset_le) hpos))
+  Nat.lt_of_lt_of_le h2 h1
 
 /-- Phase 3, counted: white-space runs, preprocessing tokens and comments. The line counter moves
 only to where a lexeme shows undefined behavior, and to the end. -/
@@ -144,7 +146,7 @@ def scanDump [ByteOffset ρ] [Phase3 ρ] (a : ByteArray) (hs : a.size < USize.si
 termination_by (toList p).length
 decreasing_by all_goals exact step_shorter
 
-end
+end FiniteStream
 
 def report (path : String) (bytes : Nat) (ms : Nat) (st : Stats) : IO Unit := do
   println! "{path}: {bytes} bytes, {st.lines} lines, {st.tokens} preprocessing tokens, \
@@ -163,7 +165,7 @@ def endsBadly (a : ByteArray) : Bool :=
   )
 
 /-- Phase 3 over phases 1 and 2: the fast path, or with `model` the verified lexers alone. -/
-def scanPhase2 (s : Utf8.Source) (dump model : Bool) (st : Stats) : IO Stats :=
+def FiniteStream.scanPhase2 (s : Utf8.Source) (dump model : Bool) (st : Stats) : IO Stats :=
   if dump then
     if model then @scanDump _ _ _ Phase2.model s.bytes s.small .start {} (Phase2.start s) st
     else scanDump s.bytes s.small .start {} (Phase2.start s) st
@@ -210,7 +212,7 @@ def main (args : List String) : IO UInt32 := try
             let t := ((LineCounter.advance a {} a.usize).line, a.size, .sourceFileEnd)
             { undefined := #[t] }
           else {}
-        let st ← scanPhase2 s (args.contains "--dump") (args.contains "--model") st
+        let st ← FiniteStream.scanPhase2 s (args.contains "--dump") (args.contains "--model") st
         let t₁ ← IO.monoMsNow
         report path a.size (t₁ - t₀) st
   return 0
