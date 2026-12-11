@@ -27,6 +27,16 @@ theorem toNat_maxChar : maxChar.toNat = 0x10FFFF := by decide
 /-- `c` lies in one of the ranges. -/
 def Mem (s : CharSet) (c : Char) : Prop := ∃ r ∈ s, r.1 ≤ c ∧ c ≤ r.2
 
+/-- Decidable membership in `s`. -/
+@[inline] def contains (s : CharSet) (c : Char) : Bool :=
+  s.any fun r => decide (r.1 ≤ c ∧ c ≤ r.2)
+
+theorem contains_iff {s : CharSet} {c : Char} : s.contains c = true ↔ s.Mem c := by
+  simp [contains, Mem]
+
+instance (s : CharSet) (c : Char) : Decidable (s.Mem c) :=
+  decidable_of_iff (s.contains c = true) contains_iff
+
 /-- No range of `s` overlaps a range of `t`. -/
 def Disjoint (s t : CharSet) : Bool := s.all fun a => t.all fun b => a.2 < b.1 || b.2 < a.1
 
@@ -49,7 +59,7 @@ variable {s t : CharSet} {c : Char}
 
 theorem mem_univ (c : Char) : univ.Mem c :=
   ⟨_, .head [], Char.le_iff_toNat_le.mpr (Nat.zero_le _),
-    Char.le_iff_toNat_le.mpr (toNat_maxChar ▸ c.toNat_le_max)⟩
+    Char.le_iff_toNat_le.mpr (Eq.subst (motive := (c.toNat ≤ ·)) toNat_maxChar.symm c.toNat_le_max)⟩
 
 theorem Disjoint.elim (h : Disjoint s t) : s.Mem c → t.Mem c → False
   | ⟨a, ha, h₁, h₂⟩, ⟨b, hb, h₃, h₄⟩ =>

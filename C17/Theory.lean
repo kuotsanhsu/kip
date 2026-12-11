@@ -1,7 +1,6 @@
 module
 
 public import C17.Theory.Grammar
-public import C17.Theory.List
 public import C17.Theory.MaxMunch
 public import C17.Theory.PreprocessingToken
 public import C17.Theory.Splice

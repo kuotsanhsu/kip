@@ -14,6 +14,8 @@ lines spliced, then white space, comments and preprocessing tokens, with physica
 counted from byte offsets. Phase 3 runs the fast path of `C17.Impl.FastPath`, proved equal to the
 verified lexers; `--model` runs the verified lexers alone. `--dump` prints every lexeme. -/
 
+open FiniteStream
+
 structure Stats where
   lines : Nat := 0
   spaces : Nat := 0
@@ -32,6 +34,19 @@ def Directive.next : Directive → String → Directive
   | .hash, "include" => .include
   | _, _ => .other
 
+/-- Unboxed `USize` check for a `\n` byte in `a[i..j)`. -/
+def hasNewLine (a : ByteArray) (hs : a.size < USize.size) (i j : USize) : Bool :=
+  if h : i < j ∧ i < a.usize then
+    have hlt : i.toNat < a.size := (ByteArray.lt_usize_iff hs).mp h.2
+    if a.uget i hlt == 10 then true
+    else hasNewLine a hs (i + 1) j
+  else false
+termination_by j.toNat - i.toNat
+decreasing_by
+  have h1 := USize.lt_iff_toNat_lt.mp h.1
+  have hlt : i.toNat < a.size := (ByteArray.lt_usize_iff hs).mp h.2
+  rw [Utf8.toNat_succ_of_lt hs hlt]; omega
+
 section
 
 variable {ρ} [FiniteStream ρ Char] {h : Bool} {origin : ρ}
@@ -39,7 +54,6 @@ variable {ρ} [FiniteStream ρ Char] {h : Bool} {origin : ρ}
 @[inline]
 def Directive.after (d : Directive) (x : Element h origin) : Directive :=
   match x.kind, d with
-  -- only `#` and `%:`, then `include`, matter: other lengths are not read
   | .ppToken, .start => if x.length ≤ 2 then d.next (String.ofList x.read) else .other
   | .ppToken, .hash => if x.length == 7 then d.next (String.ofList x.read) else .other
   | .ppToken, _
@@ -53,27 +67,74 @@ def Stats.add (st : Stats) (x : Element h origin) (line offset : Nat) : Stats :=
     else { st with comments := st.comments + 1 }
   x.undefined.foldl (init := st) fun st b => { st with undefined := st.undefined.push (line, offset, b) }
 
-/-- Phase 3 with physical lines counted from byte offsets, once per lexeme. -/
-def scanBytes [ByteOffset ρ] [Phase3 ρ] (a : ByteArray) (dump : Bool) :
-    Nat → Directive → LineCounter → ρ → Stats → IO Stats
-  | 0, _, _, _, st => pure st
-  | fuel + 1, d, lc, p, st => do
-    let space := Phase3.space p
-    let q := space.after
-    let lp := lc.advance a (byteOffset p)
-    let lc' := lp.advance a (byteOffset q)
-    -- A logical new-line in the white space starts a line; spliced new-lines do not. Only white
-    -- space with a new-line byte is read again (`Lexeme.any_eq`).
-    let d := if lc'.line != lp.line && space.any (· == '\n') then .start else d
-    let st := if space.offset = 0 then st else { st with spaces := st.spaces + 1 }
-    match Phase3.element? (d matches .include) q with
-    | none => pure { st with lines := (lc'.advance a a.usize).line }
-    | some x =>
-      let off := (byteOffset q).toNat
-      if dump then
-        println! s!"{lc'.line}:{off} {(byteOffset x.after).toNat - off} {x.kind.name} \
-          {repr (String.ofList x.read)}"
-      scanBytes a dump fuel (d.after x) lc' x.after (st.add x lc'.line off)
+private theorem offset_pos_of_not_nil {L : List Char → Prop} {origin : ρ}
+    (t : Lexeme L origin) (h : ¬L []) : 0 < t.offset :=
+  Nat.pos_of_ne_zero fun he => h (by simpa [Lexeme.text, he] using t.take_offset)
+
+private theorem step_shorter [Phase3 ρ] {p : ρ} {hdr : Bool}
+    {x : Element hdr (Phase3.space p).after} :
+    (toList x.after).length < (toList p).length := by
+  have h1 : (toList (Phase3.space p).after).length ≤ (toList p).length := by
+    rw [← (Phase3.space p).drop_offset, List.length_drop]; omega
+  have hpos : 0 < x.toPos.offset := by
+    cases x with
+    | blockComment t => exact offset_pos_of_not_nil t fun ⟨_, h, _⟩ => nomatch h
+    | lineComment t => exact offset_pos_of_not_nil t fun ⟨_, h, _⟩ => nomatch h
+    | partialComment t => exact offset_pos_of_not_nil t fun ⟨_, h, _⟩ => nomatch h
+    | looseLiteral t => exact offset_pos_of_not_nil t (looseLiteral.not_nil rfl)
+    | ppToken t => exact offset_pos_of_not_nil t ((PreprocessingToken.lex hdr).not_nil (by cases hdr <;> rfl))
+  have hle := x.toPos.offset_le
+  have h2 : (toList x.after).length < (toList (Phase3.space p).after).length := by
+    change (toList x.toPos.after).length < _
+    rw [← x.toPos.drop_offset, List.length_drop]; omega
+  omega
+
+/-- Pure, tail-recursive, structurally terminating Phase 3 scanner (zero `IO` overhead;
+`LineCounter` advances lazily only on UB or at EOF). -/
+@[specialize] def scanPure [ByteOffset ρ] [Phase3 ρ] (a : ByteArray) (hs : a.size < USize.size)
+    (d : Directive) (lc : LineCounter) (p : ρ)
+    (spaces tokens comments : Nat) (ubs : Array (Nat × Nat × Behavior)) : Stats :=
+  let space := Phase3.space p
+  let q := space.after
+  let d :=
+    if d matches .start then d
+    else if hasNewLine a hs (byteOffset p) (byteOffset q) && space.any (· == '\n') then .start
+    else d
+  let spaces := if space.offset == 0 then spaces else spaces + 1
+  match Phase3.element? (d matches .include) q with
+  | none => { lines := (lc.advance a a.usize).line, spaces, tokens, comments, undefined := ubs }
+  | some x =>
+    let tokens := if x.kind.isPPToken then tokens + 1 else tokens
+    let comments := if x.kind.isPPToken then comments else comments + 1
+    let xubs := x.undefined
+    if xubs.isEmpty then
+      scanPure a hs (d.after x) lc x.after spaces tokens comments ubs
+    else
+      let off := byteOffset q
+      let lc' := lc.advance a off
+      let ubs := xubs.foldl (init := ubs) fun acc b => acc.push (lc'.line, off.toNat, b)
+      scanPure a hs (d.after x) lc' x.after spaces tokens comments ubs
+termination_by (toList p).length
+decreasing_by all_goals exact step_shorter
+
+/-- Dumping Phase 3 scanner: prints every lexeme with physical line and byte offset. -/
+def scanDump [ByteOffset ρ] [Phase3 ρ] (a : ByteArray) (hs : a.size < USize.size)
+    (d : Directive) (lc : LineCounter) (p : ρ) (st : Stats) : IO Stats := do
+  let space := Phase3.space p
+  let q := space.after
+  let lp := lc.advance a (byteOffset p)
+  let lc' := lp.advance a (byteOffset q)
+  let d := if lc'.line != lp.line && space.any (· == '\n') then .start else d
+  let st := if space.offset == 0 then st else { st with spaces := st.spaces + 1 }
+  match Phase3.element? (d matches .include) q with
+  | none => pure { st with lines := (lc'.advance a a.usize).line }
+  | some x =>
+    let off := (byteOffset q).toNat
+    println! s!"{lc'.line}:{off} {(byteOffset x.after).toNat - off} {x.kind.name} \
+      {repr (String.ofList x.read)}"
+    scanDump a hs (d.after x) lc' x.after (st.add x lc'.line off)
+termination_by (toList p).length
+decreasing_by all_goals exact step_shorter
 
 end
 
@@ -93,25 +154,32 @@ def endsBadly (a : ByteArray) : Bool :=
     (n ≥ 4 && a[n - 4]! == 63 && a[n - 3]! == 63 && a[n - 2]! == 47)
   )
 
-set_option maxHeartbeats 1000000 in
 /-- Phase 3 over phases 1 and 2: the fast path, or with `model` the verified lexers alone. -/
-def scanPhase2 (a : ByteArray) (s : Utf8.Source) (dump model : Bool) (st : Stats) : IO Stats :=
-  if model then @scanBytes _ _ _ Phase2.model a dump (a.size + 1) .start {} (Phase2.start s) st
-  else scanBytes a dump (a.size + 1) .start {} (Phase2.start s) st
+def scanPhase2 (s : Utf8.Source) (dump model : Bool) (st : Stats) : IO Stats :=
+  if dump then
+    if model then @scanDump _ _ _ Phase2.model s.bytes s.small .start {} (Phase2.start s) st
+    else scanDump s.bytes s.small .start {} (Phase2.start s) st
+  else
+    if model then pure (@scanPure _ _ _ Phase2.model s.bytes s.small .start {} (Phase2.start s) st.spaces st.tokens st.comments st.undefined)
+    else pure (scanPure s.bytes s.small .start {} (Phase2.start s) st.spaces st.tokens st.comments st.undefined)
 
 def main (args : List String) : IO UInt32 := try
+  let unknown := args.filter fun s =>
+    s.startsWith "--" && s != "--dump" && s != "--model" && s != "--validate-only"
+  if let flag :: _ := unknown then
+    throw (IO.userError s!"c17scan: unknown option: {flag}\nusage: c17scan [--dump] [--model] [--validate-only] FILE...")
   if args.contains "--validate-only" then
     for path in args.filter fun s => !s.startsWith "--" do
-      let repetitions := 20
       let a ← IO.FS.readBinFile path
-      let ok := 0
       let t₀ ← IO.monoNanosNow
-      let ok := repetitions.repeat (cond (Utf8.firstError? a).isNone Nat.succ id) ok
+      let err? := Utf8.firstError? a
       let t₁ ← IO.monoNanosNow
-      let ok := repetitions.repeat (cond a.validateUTF8 Nat.succ id) ok
+      let coreOk := a.validateUTF8
       let t₂ ← IO.monoNanosNow
-      let mbps (ns : Nat) : Nat := a.size * 1000 * repetitions / ns
-      println! "{path}: valid {ok}/40; ours {mbps (t₁ - t₀)} MB/s, core {mbps (t₂ - t₁)} MB/s"
+      let mbps (ns : Nat) : Nat := if ns == 0 then 0 else a.size * 1000 / ns
+      let nsOurs := t₁ - t₀
+      let nsCore := t₂ - t₁
+      println! "{path}: {a.size} bytes; ours {err?.isNone} ({nsOurs / 1000000}.{(nsOurs / 10000) % 100} ms, {mbps nsOurs} MB/s), core {coreOk} ({nsCore / 1000000}.{(nsCore / 10000) % 100} ms, {mbps nsCore} MB/s)"
   else
     for path in args.filter fun s => !s.startsWith "--" do
       let t₀ ← IO.monoMsNow
@@ -127,7 +195,7 @@ def main (args : List String) : IO UInt32 := try
             let t := ((LineCounter.advance a {} a.usize).line, a.size, .sourceFileEnd)
             { undefined := #[t] }
           else {}
-        let st ← scanPhase2 a s (args.contains "--dump") (args.contains "--model") st
+        let st ← scanPhase2 s (args.contains "--dump") (args.contains "--model") st
         let t₁ ← IO.monoMsNow
         report path a.size (t₁ - t₀) st
   return 0

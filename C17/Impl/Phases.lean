@@ -42,12 +42,7 @@ def countNewLines (a : ByteArray) (i j : USize) (n : Nat) : Nat :=
   else n
 termination_by j.toNat - i.toNat
 decreasing_by
-  have : (i + 1).toNat = i.toNat + 1 := by
-    have hj : j.toNat < 2 ^ System.Platform.numBits := j.toBitVec.isLt
-    rw [USize.toNat_add, USize.toNat_one]
-    exact Nat.mod_eq_of_lt (by have := USize.lt_iff_toNat_lt.mp h.1; omega)
-  have := USize.lt_iff_toNat_lt.mp h.1
-  omega
+  have := USize.toNat_succ_of_lt_usize h.1; have := USize.lt_iff_toNat_lt.mp h.1; omega
 
 /-- A running count of physical lines: the line (from 0) of the byte at `offset`. -/
 structure LineCounter where

@@ -5,8 +5,9 @@ public import C17.Spec.Characters
 public import C17.Spec.Comment
 public import C17.Spec.Grammar
 public import C17.Spec.IntegerConstant
-public import C17.Spec.List
 public import C17.Spec.MaxMunch
+public import C17.Spec.Identifier
+public import C17.Spec.Literal
 public import C17.Spec.PreprocessingToken
 public import C17.Spec.Splice
 public import C17.Spec.Trigraph

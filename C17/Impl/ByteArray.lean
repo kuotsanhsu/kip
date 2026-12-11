@@ -7,68 +7,41 @@ public import C17.Impl.Small
 
 namespace ByteArray
 
-/-- A position in `a`. At runtime a cursor is just an unboxed `USize`: the proof is erased, and
-`a` reaches a specialized loop as an ordinary parameter rather than through the cursor. -/
+/-- A position in `a` (unboxed `USize` at runtime). -/
 structure Cursor (a : Small) where
   pos : USize
   pos_le : pos ≤ a.usize
 
 namespace Cursor
 
-@[inline]
-def start (a : Small) : Cursor a := ⟨0, USize.zero_le⟩
+@[inline] def start (a : Small) : Cursor a := ⟨0, USize.zero_le⟩
 
 variable {a : Small} {c : Cursor a}
 
-theorem lt_size (h : c.pos < a.usize) : c.pos.toNat < a.bytes.size :=
-  calc c.pos.toNat
-   _ < a.usize.toNat := USize.lt_iff_toNat_lt.mp h
-   _ = a.bytes.size := a.toNat_usize
-
-theorem toNat_succ (h : c.pos < a.usize) : (c.pos + 1).toNat = c.pos.toNat + 1 :=
-  calc (c.pos + 1).toNat
-   _ = (c.pos.toNat + USize.toNat 1) % USize.size := c.pos.toNat_add 1
-   _ = (c.pos.toNat + 1) % USize.size := USize.toNat_one.symm.rec rfl
-   _ = c.pos.toNat + 1 := Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (c.lt_size h) a.small)
-
 theorem succ_le (h : c.pos < a.usize) : c.pos + 1 ≤ a.usize :=
-  suffices _ from USize.le_iff_toNat_le.mpr this
-  calc (c.pos + 1).toNat
-   _ = c.pos.toNat + 1 := c.toNat_succ h
-   _ ≤ a.usize.toNat := USize.lt_iff_toNat_lt.mp h
+  USize.le_iff_toNat_le.mpr (Eq.subst (motive := (· ≤ a.usize.toNat)) (USize.toNat_succ_of_lt_usize h).symm (USize.lt_iff_toNat_lt.mp h))
 
-@[inline]
-def next? (c : Cursor a) : Option (Char × Cursor a) :=
+@[inline] def next? (c : Cursor a) : Option (Char × Cursor a) :=
   if h : c.pos < a.usize then
-    some ⟨Char.ofUInt8 (a.bytes.uget c.pos (c.lt_size h)), c.pos + 1, c.succ_le h⟩
+    some ⟨Char.ofUInt8 (a.bytes.uget c.pos (a.lt_iff.mp h)), c.pos + 1, c.succ_le h⟩
   else none
 
 instance : FiniteStream (Cursor a) Char where
   next?
   toList c := (a.bytes.data.toList.drop c.pos.toNat).map Char.ofUInt8
-  toList_eq c :=
+  toList_eq c := by
     if h : c.pos < a.usize then
-      have hl : c.pos.toNat < a.bytes.data.toList.length := by simpa using c.lt_size h
-      have e : next? c = some (Char.ofUInt8 (a.bytes.uget c.pos (c.lt_size h)), ⟨c.pos + 1, c.succ_le h⟩) :=
-        dite_eq_left h
-      by
-      rw [e]
+      have hl : c.pos.toNat < a.bytes.data.toList.length := by simpa using a.lt_iff.mp h
+      rw [show next? c = some _ from dite_eq_left h]
       show _ = _ :: ((a.bytes.data.toList.drop (c.pos + 1).toNat).map Char.ofUInt8)
-      rw [c.toNat_succ h, List.drop_eq_getElem_cons hl, List.map_cons]
-      rfl
+      rw [USize.toNat_succ_of_lt_usize h, List.drop_eq_getElem_cons hl, List.map_cons]; rfl
     else
-      have e : next? c = none := dite_eq_right h
-      by
-      rw [e]
-      have : a.bytes.data.toList.length ≤ c.pos.toNat := by
-        simp only [Array.length_toList] at *
-        exact Nat.le_of_not_lt fun hlt => h (USize.lt_iff_toNat_lt.mpr (a.toNat_usize ▸ hlt))
+      rw [show next? c = none from dite_eq_right h]
       show (a.bytes.data.toList.drop c.pos.toNat).map Char.ofUInt8 = []
-      simp [List.drop_eq_nil_of_le this]
+      simp [List.drop_eq_nil_of_le (show a.bytes.data.toList.length ≤ c.pos.toNat by simpa using Nat.le_of_not_lt (mt a.lt_iff.mpr h))]
 
 theorem toList_start : FiniteStream.toList (start a) = a.bytes.data.toList.map Char.ofUInt8 := by
   simp [FiniteStream.toList, start]
 
 end Cursor
-
 end ByteArray
