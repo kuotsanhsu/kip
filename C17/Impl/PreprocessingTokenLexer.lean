@@ -143,6 +143,11 @@ private theorem not_mem_ppNumber_first {c : Char} (hd : ¬Digit c) (hdot : c ≠
     Eq.subst (motive := (CharSet.Mem · c)) (by decide : ppNumber.first = _) hm
   by char_ranges c [Digit]
 
+/-- Of four characters that `c` may be, the fourth, when it is none of the first three. -/
+theorem beq_fourth {c a b d q : Char} (h : (c == a || c == b || c == d || c == q) = true)
+    (h3 : (c == a || c == b || c == d) = false) : (c == q) = true :=
+  Eq.subst (motive := fun x => (x || c == q) = true) h3 h
+
 /-- **First-character dispatch lexes as the longest match**: `nonOtherRunN` runs as
 `nonOtherSpec`. In each case of `step`, the lexers it skips cannot start with `c`. -/
 theorem nonOtherRunN_eq (s : ρ) (n : Nat) : nonOtherRunN s n = nonOtherSpec.runN s n :=
@@ -171,13 +176,13 @@ theorem nonOtherRunN_eq (s : ρ) (n : Nat) : nonOtherRunN s n = nonOtherSpec.run
         no punctuator rfl (disj punctuator hnd), pickLonger_none_right]
     else if h2 : Nondigit c then
       have hcc : ¬characterConstant.first.Mem c := fun hm =>
-        have := hm.singletons fun c => c == 'L' || c == 'u' || c == 'U' || c == '\''
         have hq : c ≠ '\'' := fun e => absurd (Eq.subst (motive := Nondigit) e h2) (by decide)
-        by simp_all
+        hq (eq_of_beq (beq_fourth (hm.singletons fun c => c == 'u' || c == 'U' || c == 'L' ||
+          c == '\'') (Bool.eq_false_of_ne_true h1)))
       have hsl : ¬stringLiteral.first.Mem c := fun hm =>
-        have := hm.singletons fun c => c == 'u' || c == 'U' || c == 'L' || c == '"'
         have hq : c ≠ '"' := fun e => absurd (Eq.subst (motive := Nondigit) e h2) (by decide)
-        by simp_all
+        hq (eq_of_beq (beq_fourth (hm.singletons fun c => c == 'u' || c == 'U' || c == 'L' ||
+          c == '"') (Bool.eq_false_of_ne_true h1)))
       by simp only [step, longest, h1, h2, ↓reduceIte, identifier_runN hnext h2,
         no characterConstant rfl hcc, no stringLiteral rfl hsl, no ppNumber rfl (disj ppNumber h2),
         no punctuator rfl (disj punctuator h2), Bool.false_eq_true, pickLonger_none_right]
@@ -214,11 +219,11 @@ theorem nonOtherRunN_eq (s : ρ) (n : Nat) : nonOtherRunN s n = nonOtherSpec.run
         Bool.false_eq_true, pickLonger_none_left, pickLonger_none_right]
     else
       have hcc : ¬characterConstant.first.Mem c := fun hm =>
-        have := hm.singletons fun c => c == 'L' || c == 'u' || c == 'U' || c == '\''
-        by simp_all
+        h7 (beq_fourth (hm.singletons fun c => c == 'u' || c == 'U' || c == 'L' || c == '\'')
+          (Bool.eq_false_of_ne_true h1))
       have hsl : ¬stringLiteral.first.Mem c := fun hm =>
-        have := hm.singletons fun c => c == 'u' || c == 'U' || c == 'L' || c == '"'
-        by simp_all
+        h6 (beq_fourth (hm.singletons fun c => c == 'u' || c == 'U' || c == 'L' || c == '"')
+          (Bool.eq_false_of_ne_true h1))
       have hpunct : (punctuator.trie.next c).bind (fun t' => Trie.runN t' t (n + 1)) =
           punctuator.runN s n := (Trie.runN_of_next? (by decide) hnext).symm
       by simp only [step, longest, h1, h2, h3, h4, h5, h6, h7, ↓reduceIte, hpunct,
