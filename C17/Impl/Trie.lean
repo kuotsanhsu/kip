@@ -44,12 +44,23 @@ theorem lookup_upsert {c d : Char} {f} : ∀ cs : List (Char × Trie),
 theorem contains_empty : ∀ w, empty.contains w = false
   | [] | _ :: _ => rfl
 
+theorem getD_contains : ∀ (o : Option Trie) (v : List Char),
+    (o.getD empty).contains v = (match o with | some t => t.contains v | none => false)
+  | some _, _ => rfl
+  | none, v => contains_empty v
+
+/-- After its first character, a word is in the child trie, or in the empty one. -/
+theorem contains_cons (a : Bool) (cs : List (Char × Trie)) (d : Char) (v : List Char) :
+    (node a cs).contains (d :: v) = ((cs.lookup d).getD empty).contains v :=
+  (getD_contains (cs.lookup d) v).symm
+
 theorem contains_insert : ∀ (t : Trie) (w v : List Char),
     (t.insert w).contains v = (v == w || t.contains v)
   | .node _ _, [], [] | .node _ _, [], _ :: _ | .node _ _, _ :: _, [] => rfl
   | .node a cs, c :: w, d :: v =>
-    have ih := fun t v => contains_insert t w v
-    by grind [insert, contains, next, lookup_upsert, contains_empty]
+    have ih := contains_insert ((cs.lookup c).getD empty) w v
+    if h : d = c then by simp [insert, contains_cons, lookup_upsert, ih, h]
+    else by simp [insert, contains_cons, lookup_upsert, h]
 
 theorem contains_ofList : ∀ (ws : List (List Char)) (v : List Char),
     (ofList ws).contains v ↔ v ∈ ws

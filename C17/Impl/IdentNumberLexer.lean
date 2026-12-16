@@ -100,9 +100,11 @@ where `ppNumber.isExtra` says. -/
 /-! ## Punctuators (6.4.6) and header names (6.4.7) -/
 
 /-- The trie of the punctuators, built once. -/
-@[inline] def punctuator.trie : _root_.Trie := .ofList (punctuators.map String.toList)
-/-- Punctuators, by the trie. -/
-@[inline] def punctuator : Lexer Punctuator := oneOf (punctuators.map String.toList) punctuator.trie
+@[inline] def punctuator.trie : _root_.Trie := .ofList punctuatorWords
+/-- Punctuators, by the trie. Its words are spelled in characters, so that `decide` reads its first
+characters without decoding strings. -/
+@[inline] def punctuator : Lexer Punctuator :=
+  (oneOf punctuatorWords punctuator.trie).subst fun _ => Punctuator.iff_mem.symm
 
 /-- Header names, in either form. -/
 @[inline] def headerName : Lexer HeaderName :=

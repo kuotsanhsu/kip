@@ -17,6 +17,7 @@ public import C17.Impl.PPTokenBase
 public import C17.Impl.IdentNumberLexer
 public import C17.Impl.LiteralLexer
 public import C17.Impl.PreprocessingTokenLexer
+public import C17.Impl.Scan
 public import C17.Impl.Scanner
 public import C17.Impl.Splice
 public import C17.Impl.Trie

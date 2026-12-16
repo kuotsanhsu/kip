@@ -24,9 +24,10 @@ together. -/
 def ExponentChar (c : Char) : Prop := c = 'e' ∨ c = 'E' ∨ c = 'p' ∨ c = 'P'
 /-- A *nondigit* that cannot start `e` *sign* and its kin. -/
 def NonexponentNondigit (c : Char) : Prop := Nondigit c ∧ ¬ExponentChar c
-/-- The character after the backslash of a *simple-escape-sequence* (§6.4.4.4p1). -/
-def SimpleEscapeChar (c : Char) : Prop :=
-  c ∈ ['\'', '"', '?', '\\', 'a', 'b', 'f', 'n', 'r', 't', 'v']
+/-- The characters after the backslash of a *simple-escape-sequence* (§6.4.4.4p1). -/
+def simpleEscapeChars : List Char := ['\'', '"', '?', '\\', 'a', 'b', 'f', 'n', 'r', 't', 'v']
+/-- The character after the backslash of a *simple-escape-sequence*. -/
+def SimpleEscapeChar (c : Char) : Prop := c ∈ simpleEscapeChars
 /-- The character of a *c-char* that is not an *escape-sequence*. -/
 def CPlain (c : Char) : Prop := c ≠ '\'' ∧ c ≠ '\\' ∧ c ≠ '\n'
 /-- The character of an *s-char* that is not an *escape-sequence*. -/
@@ -69,7 +70,7 @@ instance : CharClass NonexponentNondigit where
 instance : CharClass SimpleEscapeChar where
   ranges := [('\'', '\''), ('"', '"'), ('?', '?'), ('\\', '\\'), ('a', 'b'), ('f', 'f'), ('n', 'n'),
     ('r', 'r'), ('t', 't'), ('v', 'v')]
-  mem c h := by char_ranges c [SimpleEscapeChar, List.mem_cons, List.not_mem_nil]
+  mem c h := (by decide +kernel : ∀ d ∈ simpleEscapeChars, CharSet.Mem _ d) c h
 instance : CharClass CPlain where
   ranges := [('\x00', '\t'), ('\x0B', '&'), ('(', '['), (']', CharSet.maxChar)]
   mem c h := by char_ranges c [CPlain]
@@ -93,10 +94,17 @@ def OtherChar.ranges : CharSet :=
   [('\x7F', CharSet.maxChar), ('\x00', '\x08'), ('\x0D', '\x1F'), ('"', '"'), ('$', '$'),
     ('\'', '\''), ('@', '@'), ('\\', '\\'), ('`', '`')]
 
-/-- `OtherChar` is exactly its ranges: it is decided by them. -/
-theorem OtherChar.iff_mem {c} : OtherChar c ↔ OtherChar.ranges.Mem c := by
-  char_ranges c [OtherChar, OtherChar.ranges, WhiteSpace.iff, Nondigit, Digit, singlePunctuators,
-    List.mem_cons, List.not_mem_nil]
+/-- `OtherChar` is exactly its ranges, so it is decided by them: below 128 character by character,
+above by arithmetic on code points. -/
+theorem OtherChar.iff_mem {c} : OtherChar c ↔ OtherChar.ranges.Mem c :=
+  if h : c.toNat < 128 then
+    Eq.subst (motive := fun d => OtherChar d ↔ OtherChar.ranges.Mem d) (Char.ofNat_toNat c)
+      ((by decide +kernel : ∀ n : Fin 128, (¬WhiteSpace (Char.ofNat n) ∧ ¬Nondigit (Char.ofNat n) ∧
+        ¬Digit (Char.ofNat n) ∧ Char.ofNat n ∉ singlePunctuators) ↔
+          OtherChar.ranges.Mem (Char.ofNat n)) ⟨c.toNat, h⟩)
+  else by
+    char_ranges c [OtherChar, OtherChar.ranges, WhiteSpace.iff, Nondigit, Digit, singlePunctuators,
+      List.mem_cons, List.not_mem_nil]
 
 instance : DecidablePred OtherChar := fun _ => decidable_of_iff' _ OtherChar.iff_mem
 instance : CharClass OtherChar := ⟨OtherChar.ranges, fun _ => OtherChar.iff_mem.mp⟩

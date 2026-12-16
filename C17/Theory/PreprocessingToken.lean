@@ -139,21 +139,50 @@ theorem append {u} :
 
 end PPNumber
 
+/-! The lists below are spelled in characters, not strings: `decide` reads them as they are, where
+from a string the kernel would decode UTF-8 again in every proof. -/
+
+/-- The punctuators of `punctuators`, as words. -/
+def punctuatorWords : List (List Char) :=
+  [['['], [']'], ['('], [')'], ['{'], ['}'], ['.'], ['-', '>'],
+   ['+', '+'], ['-', '-'], ['&'], ['*'], ['+'], ['-'], ['~'], ['!'],
+   ['/'], ['%'], ['<', '<'], ['>', '>'], ['<'], ['>'], ['<', '='], ['>', '='], ['=', '='],
+   ['!', '='], ['^'], ['|'], ['&', '&'], ['|', '|'],
+   ['?'], [':'], [';'], ['.', '.', '.'],
+   ['='], ['*', '='], ['/', '='], ['%', '='], ['+', '='], ['-', '='], ['<', '<', '='],
+   ['>', '>', '='], ['&', '='], ['^', '='], ['|', '='],
+   [','], ['#'], ['#', '#'],
+   ['<', ':'], [':', '>'], ['<', '%'], ['%', '>'], ['%', ':'], ['%', ':', '%', ':']]
+
+theorem punctuators_toList : punctuators.map String.toList = punctuatorWords := by decide +kernel
+
 /-- The characters punctuators start with: each is a punctuator by itself. -/
-def punctuatorHeads : List Char := "[](){}.-+&*~!/%<>^|?:;=,#".toList
+def punctuatorHeads : List Char :=
+  ['[', ']', '(', ')', '{', '}', '.', '-', '+', '&', '*', '~', '!', '/', '%', '<', '>', '^', '|',
+   '?', ':', ';', '=', ',', '#']
+
+/-- The punctuators that no punctuator continues. -/
+def soloPunctuators : List Char := ['[', ']', '(', ')', '{', '}', '~', ',', ';']
 
 namespace Punctuator
 
+theorem iff_mem {w} : Punctuator w ↔ w ∈ punctuatorWords :=
+  iff_of_eq (congrArg (w ∈ ·) punctuators_toList)
+
+/-- A punctuator of `punctuators`, as a word. -/
+theorem toList_mem {p} (h : p ∈ punctuators) : p.toList ∈ punctuatorWords :=
+  iff_mem.mp (List.mem_map_of_mem h)
+
 theorem head {w} (h : Punctuator w) : ∀ c ∈ w.head?, c ∈ punctuatorHeads :=
-  (by decide : ∀ p ∈ punctuators.map String.toList, ∀ c ∈ p.head?, c ∈ punctuatorHeads) _ h
+  (by decide +kernel : ∀ p ∈ punctuatorWords, ∀ c ∈ p.head?, c ∈ punctuatorHeads) _ (iff_mem.mp h)
 
 theorem single {c} (h : c ∈ punctuatorHeads) : Punctuator [c] :=
-  (by decide : ∀ c ∈ punctuatorHeads, [c] ∈ punctuators.map String.toList) c h
+  iff_mem.mpr ((by decide +kernel : ∀ c ∈ punctuatorHeads, [c] ∈ punctuatorWords) c h)
 
 /-- A punctuator that no punctuator continues: `[ ] ( ) { } ~ , ;`. -/
-theorem solo {c w} (hc : c ∈ "[](){}~,;".toList) (h : Punctuator (c :: w)) : w = [] :=
-  List.length_eq_zero_iff.mp (Nat.succ.inj ((by decide : ∀ p ∈ punctuators.map String.toList,
-    ∀ c ∈ p.head?, c ∈ "[](){}~,;".toList → p.length = 1) _ h c rfl hc))
+theorem solo {c w} (hc : c ∈ soloPunctuators) (h : Punctuator (c :: w)) : w = [] :=
+  List.length_eq_zero_iff.mp (Nat.succ.inj ((by decide +kernel : ∀ p ∈ punctuatorWords,
+    ∀ c ∈ p.head?, c ∈ soloPunctuators → p.length = 1) _ (iff_mem.mp h) c rfl hc))
 
 end Punctuator
 
@@ -395,8 +424,8 @@ theorem dot_stop {d x} (hd : ¬Digit d) (hne : d ≠ '.') :
       | ⟨_, rfl, .inl h⟩ => absurd h (by decide)
       | ⟨_, rfl, .inr ⟨_, _, rfl, h⟩⟩ => hd h)
     (fun h _ => absurd h (by decide)) (fun h _ => absurd h (by decide))
-    (fun _ hp => hne ((by decide : ∀ p ∈ punctuators.map String.toList,
-      p[0]? = some '.' → ∀ c, p[1]? = some c → c = '.') _ hp rfl d rfl))
+    (fun _ hp => hne ((by decide +kernel : ∀ p ∈ punctuatorWords,
+      p[0]? = some '.' → ∀ c, p[1]? = some c → c = '.') _ (Punctuator.iff_mem.mp hp) rfl d rfl))
     (fun h _ => nomatch h)
 
 /-- Where header names are not recognized, a token that starts with `<` is a punctuator. -/
