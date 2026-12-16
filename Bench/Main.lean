@@ -5,7 +5,7 @@ import Bench.Run
 /-! # `c17bench`: benchmarks for `c17scan`
 
 ```text
-lake exe c17bench gen     [--size BYTES] [--dir DIR]   write the cases
+lake exe c17bench gen     [--size BYTES] [--dir DIR]   write the cases (`list` names them)
 lake exe c17bench profile [--check] [--dir DIR]        which branch reads each lexeme, per case
 lake exe c17bench instr   BIN... [--dir DIR]           instructions, fast path and --model
 lake exe c17bench wall    BIN... [--runs N] [--dir DIR]   wall time, interleaved runs
@@ -159,13 +159,20 @@ def dumpCmd (o : Options) : IO UInt32 := do
   IO.println (if differ == 0 then "dumps: identical" else s!"dumps: {differ} differ")
   return if differ == 0 then 0 else 1
 
+/-- Run `lake` with `args`, failing with its output if it fails. -/
+def lake (args : Array String) : IO String := do
+  let out ← IO.Process.output { cmd := "lake", args }
+  unless out.exitCode == 0 do
+    throw (IO.userError s!"lake {" ".intercalate args.toList} failed ({out.exitCode}):\n\
+      {out.stdout}{out.stderr}")
+  return out.stdout
+
 def build (o : Options) : IO Unit := do
-  if o.clean then
-    let _ ← IO.Process.output { cmd := "lake", args := #["clean"] }
+  if o.clean then discard <| lake #["clean"]
   let t₀ ← IO.monoNanosNow
-  let out ← IO.Process.output { cmd := "lake", args := #["build"] }
+  let stdout ← lake #["build"]
   let wallMs := ((← IO.monoNanosNow) - t₀) / 1000000
-  let jobs := (out.stdout.splitOn "\n").toArray.filterMap parseBuilt
+  let jobs := (stdout.splitOn "\n").toArray.filterMap parseBuilt
   let lean := jobs.foldl (fun n (j, t) => if j.contains ':' then n else n + t) 0
   let c := jobs.foldl (fun n (j, t) => if j.endsWith ":c.o" then n + t else n) 0
   let (path, chain) ← criticalPath jobs
@@ -174,12 +181,11 @@ def build (o : Options) : IO Unit := do
   IO.println s!"  {" → ".intercalate chain}"
   let top := (jobs.qsort fun a b => a.2 > b.2).toList.take 10
   IO.println s!"  slowest: {", ".intercalate (top.map fun (j, t) => s!"{j} {milli t}")}"
-  -- `lake clean` removed this program too.
-  if o.clean then
-    let _ ← IO.Process.output { cmd := "lake", args := #["build", "c17bench"] }
+  -- `lake clean` removed this program too; a tree without it (an older commit) just stays clean.
+  if o.clean then discard <| IO.Process.output { cmd := "lake", args := #["build", "c17bench"] }
 
-def main (args : List String) : IO UInt32 := do
-  let usage := "usage: c17bench (gen | profile | instr | wall | dump | build) [options]"
+def main (args : List String) : IO UInt32 := try
+  let usage := "usage: c17bench (gen | list | profile | instr | wall | dump | build) [options]"
   match args with
   | cmd :: rest =>
     match parseArgs rest {} with
@@ -196,3 +202,6 @@ def main (args : List String) : IO UInt32 := do
       | "build" => build o; return 0
       | _ => IO.eprintln usage; return 2
   | [] => IO.eprintln usage; return 2
+catch e =>
+  IO.eprintln s!"c17bench: {e}"
+  return 1
