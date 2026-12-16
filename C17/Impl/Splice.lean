@@ -30,11 +30,33 @@ variable {ρ : Type} [FiniteStream ρ Char]
 termination_by (toList t).length
 decreasing_by exact Nat.lt_trans (length_lt _h') (length_lt _h)
 
-/-- The next character: one comparison, unless it is a backslash. -/
+/-- Whether the stream `t`, just past a backslash, goes on with a new-line: whether the backslash
+starts a splice. Not inlined, and it returns a `Bool`, so nothing is allocated: most backslashes
+start escape sequences, and `backslash`'s pair would be allocated at each. -/
+@[specialize] def startsSplice (t : ρ) : Bool :=
+  match FiniteStream.next? t with
+  | some (d, _) => d == '\n'
+  | none => false
+
+/-- Where no splice starts, a backslash is read as itself. -/
+theorem backslash_of_not_splice {t : ρ} (h : startsSplice t = false) :
+    backslash t = some ('\\', ⟨t⟩) := by
+  rw [backslash]; split <;> simp_all [startsSplice]
+
+/-- The next character: one comparison, unless it is a backslash; then one call, and `backslash`
+only where a splice starts. -/
 @[inline] def next? (s : Splices ρ) : Option (Char × Splices ρ) :=
   match FiniteStream.next? s.inner with
   | none => none
-  | some (c, t) => if c = '\\' then backslash t else some (c, ⟨t⟩)
+  | some (c, t) =>
+    if c = '\\' then (if startsSplice t then backslash t else some ('\\', ⟨t⟩))
+    else some (c, ⟨t⟩)
+
+theorem next?_backslash (t : ρ) :
+    (if startsSplice t then backslash t else some ('\\', ⟨t⟩)) = backslash t := by
+  cases h : startsSplice t with
+  | true => rfl
+  | false => exact (backslash_of_not_splice h).symm
 
 theorem next?_of_none {s : Splices ρ} (h : FiniteStream.next? s.inner = none) :
     s.next? = none := by
@@ -70,7 +92,8 @@ instance : FiniteStream (Splices ρ) Char where
   toList_eq s := match h₁ : FiniteStream.next? s.inner with
     | none => by simp [next?, h₁, next?_eq_none.mp h₁]
     | some (c, t) =>
-      if hc : c = '\\' then by simp [next?, h₁, hc, toList_of_next? h₁, backslash_eq t]
+      if hc : c = '\\' then by
+        simp [next?, h₁, hc, toList_of_next? h₁, next?_backslash, backslash_eq t]
       else by simp [next?, h₁, hc, toList_of_next? h₁, splices_of_ne hc]
 
 end Splices
