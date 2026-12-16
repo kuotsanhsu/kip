@@ -3,6 +3,7 @@ import Bench.Gen
 import Bench.Profile
 import Bench.Run
 import Bench.Shrink
+import Bench.Ir
 
 /-! # `c17bench`, specified
 
@@ -336,6 +337,86 @@ def shrink (a : ShrinkArgs) : IO UInt32 := do
     if result.size < 1000 then
       IO.println (String.fromUTF8? result |>.getD "(not UTF-8)")
     return 0
+
+/-! ## `ir` -/
+
+structure IrArgs where
+  dirs : Array String := #[]
+  top : Nat := 12
+  check : Bool := false
+  only : String := ""
+
+def irCmd : Cli.Command IrArgs where
+  name := "c17bench ir"
+  summary := "the C that Lean emits, by declaration: size, allocations, closure and generic calls"
+  model := "\
+DIR is a Lake ir directory, as .lake/build/ir. Every C function there that is the project's (its
+name starts lp_c17_) is read, and named by its Lean declaration. For each, the report counts:
+  lines;
+  allocations: lean_alloc_ctor, lean_alloc_closure, and boxed USize, UInt64 and Float;
+  closure calls: lean_apply_N, a call through a function pointer;
+  generic calls: calls of a function that the compiler lifted out of a lexer (_elam_) and did not
+  specialize (no _at_ in its name), which take the stream's instance as a record of functions.
+These are counts of sites in the code, not of executions.
+
+Printed: a line per module, then the --top N functions (12 by default) by lines. With a second
+DIR, both builds side by side, and the functions whose size changed most. --only TEXT keeps the
+modules whose path contains TEXT. With --check, the specialized functions (_at_ or spec_ in their
+names) that make generic calls are listed, from the last DIR, and the exit status is 1 if there is
+one, else 0: a specialized copy that calls generic code is the regression to catch, while a
+module's own generic definitions are not run by the executable."
+  init := {}
+  opts := [
+    .nat "top" "N" "how many functions to list (12)" fun a n => { a with top := n },
+    .text "only" "TEXT" "only modules whose path contains TEXT" fun a t => { a with only := t },
+    .flag "check" "fail if a specialized function makes a generic call"
+      fun a => { a with check := true }]
+  args := { value := "DIR", min := 1, max := some 2,
+            help := "a Lake ir directory; a second one to compare with the first",
+            add := fun a d => .ok { a with dirs := a.dirs.push d } }
+
+/-- The totals of `fs` for one module. -/
+def irTotals (fs : Array CFun) : Nat × Nat × Nat × Nat × Nat :=
+  fs.foldl (init := (0, 0, 0, 0, 0)) fun (n, l, a, c, g) f =>
+    (n + 1, l + f.lines, a + f.allocs, c + f.closureCalls, g + f.generic)
+
+def irModules (fs : Array CFun) : Array String :=
+  (fs.foldl (init := #[]) fun ms f => if ms.contains f.module then ms else ms.push f.module)
+
+def ir (a : IrArgs) : IO UInt32 := do
+  let keep (fs : Array CFun) := fs.filter fun f => (f.module.splitOn a.only).length > 1
+  let builds ← a.dirs.mapM fun d => return keep (← irFunctions ⟨d⟩)
+  let mods := irModules (builds.foldl (· ++ ·) #[])
+  let rows := mods.map fun m => (m, builds.map fun fs => irTotals (fs.filter (·.module == m)))
+  let rows := rows.qsort fun x y => (x.2.back!.2.1) > (y.2.back!.2.1)
+  IO.println s!"{"module".pushn ' ' 36} fns   lines  allocs closures generic"
+  for (m, ts) in rows do
+    for (t, k) in ts.zipIdx do
+      let (n, l, al, c, g) := t
+      let tag := if ts.size > 1 then s!" [{k + 1}]" else ""
+      IO.println s!"{(m ++ tag).pushn ' ' (40 - (m ++ tag).length)}{n}\t{l}\t{al}\t{c}\t{g}"
+  let fs := builds.back!
+  if builds.size == 1 then
+    IO.println s!"\nlargest {a.top} functions: lines, allocations, closure calls, generic calls"
+    for f in (fs.qsort (·.lines > ·.lines)).extract 0 a.top do
+      IO.println s!"  {f.lines}\t{f.allocs}\t{f.closureCalls}\t{f.generic}\t{f.name}  ({f.module})"
+  else
+    let old := builds[0]!
+    let size (xs : Array CFun) (n : String) := (xs.filter (·.name == n)).foldl (· + ·.lines) 0
+    let names := irModules ((old ++ fs).map fun f => { f with module := f.name })
+    let deltas := names.map fun n => (n, size old n, size fs n)
+    let moved := (deltas.filter fun (_, x, y) => x != y).qsort fun (_, x, y) (_, u, v) =>
+      (if x > y then x - y else y - x) > (if u > v then u - v else v - u)
+    IO.println s!"\n{moved.size} functions changed size; the {a.top} that changed most (lines):"
+    for (n, x, y) in moved.extract 0 a.top do
+      IO.println s!"  {x} -> {y}\t{n}"
+  if a.check then
+    let specialized (f : CFun) :=
+      (f.name.splitOn "_at_").length > 1 || (f.name.splitOn "spec_").length > 1
+    let bad := fs.filter fun f => specialized f && f.generic > 0
+    for f in bad do IO.println s!"generic calls: {f.generic} in {f.name} ({f.module})"
+    if bad.isEmpty then IO.println "check: no generic calls" else return 1
+  return 0
 
 /-! ## `build` -/
 
