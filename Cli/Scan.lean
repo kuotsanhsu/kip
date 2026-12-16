@@ -33,13 +33,14 @@ runs the fast path, proved equal to the verified lexers; --model runs the verifi
 and prints exactly the same.
 
 Output, for each FILE in order, on standard output:
-  PATH: B bytes, L lines, T preprocessing tokens, C comments, W white-space runs
-followed by one line per undefined behavior found, in the order found:
+PATH: B bytes, L lines, T preprocessing tokens, C comments, W white-space runs
+followed by one line per undefined behavior found, in the order found, indented by two spaces:
   LINE:OFFSET: NAME (REFERENCE)
-LINE counts physical lines from 0, OFFSET counts bytes from 0, NAME is the `Behavior` and
-REFERENCE its clause of ISO/IEC 9899:2018. With --time the first line ends in `, MS ms`: without
-it, the output depends on nothing but the files and the options. With --dump, every white-space
-run, comment and token comes first, one per line: LINE:OFFSET LENGTH KIND \"TEXT\".
+LINE counts physical lines from 0, OFFSET counts bytes from 0, NAME is the `Behavior`, as
+`Behavior.quoteOther`, and REFERENCE its clause of ISO/IEC 9899:2018. With --time the first line
+ends in `, MS ms`: without it, the output depends on nothing but the files and the options. With
+--dump, every comment and preprocessing token comes first, one per line, as
+LINE:OFFSET LENGTH KIND \"TEXT\"; white space is counted, not printed.
 
 With --validate-only, each FILE is only checked as UTF-8, by kip's validator and by Lean's, and
 timed: PATH: B bytes; ours VALID (MS ms, R MB/s), core VALID (MS ms, R MB/s), each VALID
