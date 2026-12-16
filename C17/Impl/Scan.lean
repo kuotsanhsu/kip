@@ -71,12 +71,12 @@ theorem Lexeme.offset_pos_of_not_nil {L : List Char → Prop} {origin : ρ}
     (t : Lexeme L origin) (h : ¬L []) : 0 < t.offset :=
   Nat.pos_of_ne_zero fun he => h (by simpa [Lexeme.text, he] using t.take_offset)
 
-/-- Each step reads a lexeme, so it shortens the stream. -/
-theorem Phase3.step_shorter [Phase3 ρ] {p : ρ} {hdr : Bool}
-    {x : Element hdr (Phase3.space p).after} :
+/-- Each step reads a lexeme, so it shortens the stream: any element after any white-space lexeme
+`w` at `p`. -/
+theorem Element.shorter {p : ρ} {hdr : Bool} (w : Lexeme WhiteSpaces p) (x : Element hdr w.after) :
     (toList x.after).length < (toList p).length :=
-  have h1 : (toList (Phase3.space p).after).length ≤ (toList p).length :=
-    Eq.subst (motive := fun l => l.length ≤ (toList p).length) (Phase3.space p).drop_offset
+  have h1 : (toList w.after).length ≤ (toList p).length :=
+    Eq.subst (motive := fun l => l.length ≤ (toList p).length) w.drop_offset
       (Nat.le_trans (Nat.le_of_eq List.length_drop) (Nat.sub_le ..))
   have hpos : 0 < x.toPos.offset := match x with
     | .blockComment t => Lexeme.offset_pos_of_not_nil t fun ⟨_, h, _⟩ => nomatch h
@@ -84,11 +84,17 @@ theorem Phase3.step_shorter [Phase3 ρ] {p : ρ} {hdr : Bool}
     | .partialComment t => Lexeme.offset_pos_of_not_nil t fun ⟨_, h, _⟩ => nomatch h
     | .looseLiteral t => Lexeme.offset_pos_of_not_nil t (Lexer.looseLiteral.not_nil rfl)
     | .ppToken t => Lexeme.offset_pos_of_not_nil t PreprocessingToken.not_nil
-  have h2 : (toList x.after).length < (toList (Phase3.space p).after).length :=
+  have h2 : (toList x.after).length < (toList w.after).length :=
     Eq.subst (motive := fun l => l.length < _) x.toPos.drop_offset
       (Nat.lt_of_le_of_lt (Nat.le_of_eq List.length_drop)
         (Nat.sub_lt (Nat.lt_of_lt_of_le hpos x.toPos.offset_le) hpos))
   Nat.lt_of_lt_of_le h2 h1
+
+/-- Each step of `Phase3` reads a lexeme, so it shortens the stream. -/
+theorem Phase3.step_shorter [Phase3 ρ] {p : ρ} {hdr : Bool}
+    {x : Element hdr (Phase3.space p).after} :
+    (toList x.after).length < (toList p).length :=
+  Element.shorter _ x
 
 /-- Phase 3, counted: white-space runs, preprocessing tokens and comments. The line counter moves
 only to where a lexeme shows undefined behavior, and to the end. -/

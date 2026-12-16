@@ -102,7 +102,7 @@ def profileCmd : Cli.Command ProfileArgs where
   summary := "which branch of the fast path reads each lexeme, per case"
   model := corpusModel ++ "\n\n\
 Each case is scanned in this process, by the fast path, and each lexeme counted under the branch
-of `Phase2.elementSub` that reads it (`Bench.route`, a copy of its decisions): the line of a case
+of `Phase2.elementSub` that reads it, as its tracepoints report it (`elementSubK`): the line of a case
 is its number of lexemes, the share the fast path read to the end, and the four commonest branches
 (share of lexemes / share of bytes). A case that is not UTF-8 prints why; only edge_bad_utf8 may.
 With --check, each family must reach its share in `Bench.expectations`, as a validator checks a

@@ -3,10 +3,11 @@ import C17.Impl.Scan
 /-! # Which branch reads each lexeme
 
 `Phase2.elementSub` reads a lexeme by its first byte, and gives it to the verified lexers when its
-condition fails. `route` makes the same decisions on the file's bytes, so a profile of a file says
-how many lexemes, and how many of their bytes, each branch read: the coverage map by which each
-case of `Bench.Gen` is checked to hit what it is for. It is a copy of the decisions, kept in step
-with `elementSub` by hand; the lexemes themselves come from the scanner. -/
+condition fails. Each of its branches ends at a tracepoint that reports its `Phase2.Route`
+(`elementSubK`, `spaceFastK`), which the program's own copy compiles away. Run here with a
+tracepoint that keeps the route, the same code says how many lexemes, and how many of their bytes,
+each branch read: the coverage map by which each case of `Bench.Gen` is checked to hit what it is
+for. -/
 
 namespace Bench
 
@@ -17,7 +18,7 @@ gives up after reading and the verified lexers read again. -/
 inductive Route where
   | space | spaceModel
   | ident | identModel | number | numberModel | string | stringModel | char | charModel
-  | solo | punct1 | punct2 | punctTrie
+  | solo | punct1 | punct2 | punctTrie | punctModel
   | lineComment | lineCommentModel | blockComment | blockCommentModel | slashModel
   | dot | dotModel | lt | ltModel
   /-- Left to the verified lexers by the first byte: `?`, `\`, non-ASCII, a header name, … -/
@@ -26,7 +27,7 @@ inductive Route where
 
 def Route.all : Array Route :=
   #[.space, .spaceModel, .ident, .identModel, .number, .numberModel, .string, .stringModel, .char,
-    .charModel, .solo, .punct1, .punct2, .punctTrie, .lineComment, .lineCommentModel,
+    .charModel, .solo, .punct1, .punct2, .punctTrie, .punctModel, .lineComment, .lineCommentModel,
     .blockComment, .blockCommentModel, .slashModel, .dot, .dotModel, .lt, .ltModel,
     .modelQuestion, .modelBackslash, .modelNonAscii, .modelHeader, .modelOther]
 
@@ -40,77 +41,23 @@ def Route.fast : Route → Bool
   | .lineComment | .blockComment | .dot | .lt => true
   | _ => false
 
-section
-variable (a : ByteArray)
-
-@[inline] def byteAt (i : Nat) : UInt8 := a[i]!
-
-/-- The first index from `i` on whose byte does not satisfy `q`. -/
-def skipWhile (q : UInt8 → Bool) (i : Nat) : Nat :=
-  if h : i < a.size then if q a[i] then skipWhile q (i + 1) else i else i
-termination_by a.size - i
-
-/-- `Phase2.skipBlock`: after `*/`, or `none` at a byte that is not plain or at the end. -/
-def skipBlock (star : Bool) (i : Nat) : Option Nat :=
-  if h : i < a.size then
-    let b := a[i]
-    if Plain.isPlain b then
-      if star && b == 0x2F then some (i + 1) else skipBlock (b == 0x2A) (i + 1)
-    else none
-  else none
-termination_by a.size - i
-
-/-- `ok` if `j` is the end or its byte satisfies `stop`. -/
-@[inline] def stopAt (j : Nat) (stop : UInt8 → Bool) (ok bad : Route) : Route :=
-  if j < a.size then if stop (byteAt a j) then ok else bad else ok
-
-/-- The branch that reads the white space at `i`. -/
-def spaceRoute (i : Nat) : Route :=
-  stopAt a (skipWhile a Plain.isSpace i) Plain.isPlain .space .spaceModel
-
-/-- The branch that reads the lexeme at `i`, recognizing header names if `header`. -/
-def route (header : Bool) (i : Nat) : Route :=
-  let b := byteAt a i
-  let next? := if i + 1 < a.size then some (byteAt a (i + 1)) else none
-  if Plain.isNondigit b then
-    stopAt a (skipWhile a Plain.isIdent (i + 1)) Plain.identStop .ident .identModel
-  else if Plain.isDigit b then
-    stopAt a (skipWhile a Plain.isNumber (i + 1)) Plain.numberStop .number .numberModel
-  else if b == 0x22 then
-    let d := skipWhile a Plain.isSChar (i + 1)
-    if d < a.size && byteAt a d == 0x22 then .string else .stringModel
-  else if b == 0x27 then
-    let d := skipWhile a Plain.isCChar (i + 1)
-    if d < a.size && byteAt a d == 0x27 && d != i + 1 then .char else .charModel
-  else if Plain.isSolo b then .solo
-  else if Plain.isPunct b then
-    match next? with
-    | none => .punct1
-    | some c =>
-      if Plain.isPlain c && !Plain.isPunctCont c then .punct1
-      else if Plain.isPunct2Max b c then .punct2 else .punctTrie
-  else if b == 0x2F then
-    match next? with
-    | some 0x2F => stopAt a (skipWhile a Plain.isLineChar (i + 2)) (· == 0x0A) .lineComment
-        .lineCommentModel
-    | some 0x2A => if (skipBlock a false (i + 2)).isSome then .blockComment else .blockCommentModel
-    | _ => .slashModel
-  else if b == 0x2E then
-    stopAt a (i + 1) (fun c => Plain.isPlain c && !Plain.isDigit c && c != 0x2E) .dot .dotModel
-  else if !header && b == 0x3C then
-    match next? with
-    | none => .lt
-    | some 0x3D => .lt
-    | some 0x3C => stopAt a (i + 2) (fun c => Plain.isPlain c && c != 0x3D) .lt .ltModel
-    | some c =>
-      if Plain.isPlain c && c != 0x3D && c != 0x3C && c != 0x3A && c != 0x25 then .lt else .ltModel
-  else if b == 0x3F then .modelQuestion
-  else if b == 0x5C then .modelBackslash
-  else if b ≥ 0x80 then .modelNonAscii
-  else if header && (b == 0x3C || b == 0x22) then .modelHeader
-  else .modelOther
-
-end
+/-- A route of the fast path, with the verified lexers' share (`model`) split by the byte that left
+the lexeme to them: `a` at `i`, header names on if `header`. -/
+def Route.ofFast (a : ByteArray) (header : Bool) (i : Nat) : Phase2.Route → Route
+  | .space => .space | .spaceModel => .spaceModel
+  | .ident => .ident | .identModel => .identModel | .number => .number | .numberModel => .numberModel
+  | .string => .string | .stringModel => .stringModel | .char => .char | .charModel => .charModel
+  | .solo => .solo | .punct1 => .punct1 | .punct2 => .punct2 | .punctTrie => .punctTrie
+  | .punctModel => .punctModel
+  | .lineComment => .lineComment | .lineCommentModel => .lineCommentModel
+  | .blockComment => .blockComment | .blockCommentModel => .blockCommentModel
+  | .slashModel => .slashModel | .dot => .dot | .dotModel => .dotModel | .lt => .lt
+  | .ltModel => .ltModel
+  | .model =>
+    let b := a[i]!
+    if b == 0x3F then .modelQuestion else if b == 0x5C then .modelBackslash
+    else if b ≥ 0x80 then .modelNonAscii else if header && b == 0x3C then .modelHeader
+    else .modelOther
 
 /-- Counts per route, of lexemes and of their bytes, and per kind of lexeme. -/
 structure Profile where
@@ -132,22 +79,23 @@ def kindIndex : Element.Kind → Nat
 /-- Phase 3 over the file, as `scanPure` reads it, with each piece's route. -/
 def profileLoop {s : Utf8.Source} (d : Directive) (p : Phase2 s) (pr : Profile) : Profile :=
   let a := s.bytes
-  let space := Phase3.space p
+  let (r, space) := Phase2.spaceFastK p fun r x => (r, x)
   let q := space.after
   let i := (byteOffset p).toNat
-  let pr := pr.add (spaceRoute a i) ((byteOffset q).toNat - i)
+  let pr := pr.add (Route.ofFast a false i r) ((byteOffset q).toNat - i)
   let d := if space.any (· == '\n') then .start else d
   let header := d matches .include
-  match Phase3.element? header q with
+  let (r, e) := Phase2.elementSubK header q fun r x => (r, x)
+  match e.val with
   | none => pr
   | some x =>
     let j := (byteOffset q).toNat
-    let pr := pr.add (route a header j) ((byteOffset x.after).toNat - j)
+    let pr := pr.add (Route.ofFast a header j r) ((byteOffset x.after).toNat - j)
     let pr := { pr with kinds := pr.kinds.modify (kindIndex x.kind) (· + 1)
                         undefined := pr.undefined + x.undefined.length }
     profileLoop (d.after x) x.after pr
 termination_by (toList p).length
-decreasing_by exact Phase3.step_shorter
+decreasing_by exact Element.shorter space x
 
 def profile (bytes : ByteArray) : Except String Profile :=
   match Utf8.Source.check bytes with
