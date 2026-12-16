@@ -100,14 +100,19 @@ end StringLiteral
 
 namespace PPNumber
 
+/-- How a pp-number starts, kept when more is appended. -/
+private theorem head_append {s t : List Char} :
+    (∃ c ∈ s.head?, Digit c ∨ (c = '.' ∧ ∃ d ∈ s.tail.head?, Digit d)) →
+      ∃ c ∈ (s ++ t).head?, Digit c ∨ (c = '.' ∧ ∃ d ∈ (s ++ t).tail.head?, Digit d)
+  | ⟨c, hc, h⟩ => match s, hc with
+    | _ :: _, hc => ⟨c, hc, h.imp_right fun ⟨e, d, hd, h⟩ => ⟨e, d, List.mem_head?_append hd, h⟩⟩
+
 theorem head {w} :
     PPNumber w → ∃ c ∈ w.head?, Digit c ∨ (c = '.' ∧ ∃ d ∈ w.tail.head?, Digit d)
   | .digit d h => ⟨d, rfl, .inl h⟩
   | .dot_digit d h => ⟨'.', rfl, .inr ⟨rfl, d, rfl, h⟩⟩
-  | .tail_digit s _ hs _ | .tail_nondigit s _ hs _ | .tail_sign s _ _ hs _ _ | .tail_dot s hs =>
-    match s, hs.head with
-    | _ :: _, ⟨c, hc, .inl h⟩ => ⟨c, hc, .inl h⟩
-    | _ :: _, ⟨c, hc, .inr ⟨e, d, hd, h⟩⟩ => ⟨c, hc, .inr ⟨e, d, List.mem_head?_append hd, h⟩⟩
+  | .tail_digit _ _ hs _ | .tail_nondigit _ _ hs _ | .tail_sign _ _ _ hs _ _ | .tail_dot _ hs =>
+    head_append hs.head
 
 theorem chars {w} : PPNumber w →
     ∀ y ∈ w, y = '\\' ∨ Nondigit y ∨ HexadecimalDigit y ∨ y = '.' ∨ y = '+' ∨ y = '-'

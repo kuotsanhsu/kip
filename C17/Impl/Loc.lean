@@ -45,7 +45,8 @@ theorem line_step (p : Loc origin) {c q} (h : p.toPos.next? = some (c, q)) :
         (congrArg (List.count '\n') List.take_add_one).trans <|
           (List.count_append ..).trans (congr (congrArg (· + ·) p.line_eq.symm)
             (congrArg (fun o => (o.toList).count '\n') hc))
-    e.symm.subst (motive := fun n => _ = n) (by grind [List.count_singleton])
+    e.symm.subst (motive := fun n => _ = n)
+      (by by_cases h : c = '\n' <;> simp [h])
 
 @[inline] def next? (p : Loc origin) : Option (Char × Loc origin) :=
   match h : p.toPos.next? with

@@ -44,7 +44,12 @@ theorem countNewLines_eq (a : ByteArray) (i j : USize) (n : Nat) :
         Eq.subst (motive := fun k => (a.data.toList.drop i.toNat).take k = _) hk
           (congrArg (List.take _) (List.drop_eq_getElem_cons hl))
       (countNewLines.eq_1 a i j n).trans ((dite_eq_left h).trans (ih.trans
-        (by grind))))
+        (by
+          rw [hs, e, List.count_cons, hu]
+          by_cases hx : a.data.toList[i.toNat] = 10
+          · rw [dite_eq_left hx, ite_eq_left (beq_iff_eq.mpr hx)]
+            exact (Nat.add_right_comm n 1 _).trans (Nat.add_assoc ..)
+          · rw [dite_eq_right hx, ite_eq_right (mt beq_iff_eq.mp hx)]; rfl))))
     (fun i n h =>
       have h' : j.toNat ≤ i.toNat ∨ a.size ≤ i.toNat :=
         if hj : i < j then .inr (Nat.le_of_not_lt fun hlt => h ⟨hj, hlt⟩)
@@ -95,13 +100,16 @@ theorem count_utf8Encode : ∀ l : List Char, l.utf8Encode.data.toList.count 10 
       (List.utf8Encode_cons.trans (congrArg (· ++ _) List.utf8Encode_singleton))).trans
       (by simp [ih, count_utf8EncodeChar, List.count_cons, Nat.add_comm])
 
+/-- A trigraph sequence neither ends in nor stands for a new-line. -/
+private theorem trigraph?_ne_nl {c d : Char} (h : trigraph? c = some d) : c ≠ '\n' ∧ d ≠ '\n' := by
+  unfold trigraph? at h; split at h <;> first | (cases h; decide) | cases h
+
 /-- Trigraph sequences neither contain nor stand for a new-line. -/
 theorem count_trigraphs (l : List Char) : (trigraphs l).count '\n' = l.count '\n' :=
   trigraphs.induct (motive := fun l => (trigraphs l).count '\n' = l.count '\n')
     (fun c w d h ih =>
-      have hc : c ≠ '\n' := by grind [trigraph?]
-      have hd : d ≠ '\n' := by grind (splits := 20) [trigraph?.eq_def]
-      by simp [trigraphs.eq_1, h, ih, hc, hd])
+      have hcd := trigraph?_ne_nl h
+      by simp [trigraphs.eq_1, h, ih, hcd.1, hcd.2])
     (fun _ _ h ih => by simp [trigraphs_qq_of_none h, ih, List.count_cons])
     (fun c w h ih => by simp [trigraphs.eq_2 c w h, ih, List.count_cons])
     (congrArg (List.count '\n') trigraphs_nil) l

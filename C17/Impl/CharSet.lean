@@ -33,8 +33,8 @@ def Mem (s : CharSet) (c : Char) : Prop := ∃ r ∈ s, r.1 ≤ c ∧ c ≤ r.2
 @[inline] def contains (s : CharSet) (c : Char) : Bool :=
   s.any fun r => decide (r.1 ≤ c ∧ c ≤ r.2)
 
-theorem contains_iff {s : CharSet} {c : Char} : s.contains c = true ↔ s.Mem c := by
-  simp [contains, Mem]
+theorem contains_iff {s : CharSet} {c : Char} : s.contains c = true ↔ s.Mem c :=
+  List.any_eq_true.trans (exists_congr fun _ => and_congr_right fun _ => decide_eq_true_iff)
 
 instance (s : CharSet) (c : Char) : Decidable (s.Mem c) :=
   decidable_of_iff (s.contains c = true) contains_iff

@@ -24,10 +24,17 @@ theorem afterClose_cons {c l} (h : ¬(c = '*' ∧ l.head? = some '/')) :
   afterClose.eq_2 c l fun _ hc hd => h ⟨hc, congrArg List.head? hd⟩
 
 /-- One character read toward `*/`, where `star` says the one before it was `*`. -/
-theorem afterClose_step {c l} {star : Bool} (_ : ¬(star && c == '/') = true) :
+theorem afterClose_step {c l} {star : Bool} (h : ¬(star && c == '/') = true) :
     afterClose ((if star then ['*'] else []) ++ c :: l) =
-      afterClose ((if c == '*' then ['*'] else []) ++ l) := by
-  grind [afterClose_cons, afterClose]
+      afterClose ((if c == '*' then ['*'] else []) ++ l) :=
+  have base : afterClose (c :: l) = afterClose ((if c == '*' then ['*'] else []) ++ l) :=
+    if hc : c = '*' then by subst hc; rfl
+    else (afterClose_cons fun hh => hc hh.1).trans
+      (by rw [ite_eq_right (mt beq_iff_eq.mp hc)]; rfl)
+  match star, h with
+  | false, _ => base
+  | true, h => (afterClose_cons fun ⟨_, hd⟩ =>
+      h ((Bool.true_and _).trans (beq_iff_eq.mpr (Option.some.inj hd)))).trans base
 
 theorem afterClose_some :
     ∀ {l r}, afterClose l = some r → ∃ s, l = s ++ '*' :: '/' :: r ∧ ¬['*', '/'] <:+: s

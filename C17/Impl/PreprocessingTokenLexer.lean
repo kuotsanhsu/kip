@@ -21,7 +21,7 @@ private theorem mem_filterMap_singleton {c : Char} {ws : List (List Char)} :
     | ⟨[_], hw, e⟩ => Eq.subst (motive := ([·] ∈ ws)) (Option.some.inj e) hw
 
 theorem Punctuator.singleton_iff {c} : Punctuator [c] ↔ c ∈ singlePunctuators :=
-  mem_filterMap_singleton.trans (iff_of_eq (congrArg (c ∈ ·) (by decide)))
+  mem_filterMap_singleton.trans (iff_of_eq (congrArg (c ∈ ·) (by decide +kernel)))
 
 theorem Identifier.singleton_iff {c} : Identifier [c] ↔ Nondigit c where
   mp h := match iff_concat.mp h with

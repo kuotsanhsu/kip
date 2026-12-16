@@ -45,15 +45,15 @@ open ByteArray.utf8DecodeChar? in
 /-- An ASCII byte is a whole character. -/
 theorem parseFirstByte_of_lt {b : UInt8} (hb : b < 0x80) : parseFirstByte b = .done :=
   have h : b &&& 0x80 = 0 := Eq.subst (motive := (· &&& 0x80 = 0)) UInt8.ofNat_toNat
-    ((by decide : ∀ n : Fin 128, (UInt8.ofNat n.val &&& 0x80) = 0)
+    ((by decide +kernel : ∀ n : Fin 128, (UInt8.ofNat n.val &&& 0x80) = 0)
       ⟨b.toNat, UInt8.lt_iff_toNat_lt.mp hb⟩)
   by simp [parseFirstByte, h]
 
 /-- An ASCII byte decodes to itself. -/
 theorem utf8DecodeChar?_of_lt {a : ByteArray} {i : Nat} (h : i < a.size) (hb : a[i] < 0x80) :
     a.utf8DecodeChar? i = some (Char.ofUInt8 a[i]) := by
-  grind [ByteArray.utf8DecodeChar?, parseFirstByte_of_lt, ByteArray.utf8DecodeChar?.assemble₁,
-    Char.ofUInt8]
+  rw [ByteArray.utf8DecodeChar?, dite_eq_left h]
+  split <;> rename_i e <;> rw [parseFirstByte_of_lt hb] at e <;> first | rfl | cases e
 
 /-- An ASCII character takes one byte. -/
 theorem utf8Size_ofUInt8 {b : UInt8} (hb : b < 0x80) : (Char.ofUInt8 b).utf8Size = 1 :=
@@ -340,8 +340,8 @@ namespace Cursor
 
 variable {s : Source}
 
-theorem ext : ∀ {c d : Cursor s}, c.pos = d.pos → c = d
-  | ⟨_, _, _⟩, ⟨_, _, _⟩, rfl => rfl
+theorem ext {c d : Cursor s} (h : c.pos = d.pos) : c = d := by
+  cases c; cases d; subst h; rfl
 
 /-- The cursor at the first character. -/
 @[inline]
