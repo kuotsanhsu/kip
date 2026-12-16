@@ -158,10 +158,10 @@ theorem nonOtherRunN_eq (s : ρ) (n : Nat) : nonOtherRunN s n = nonOtherSpec.run
     have no {L} (f : Lexer L) (hn : f.nullable = false) (h : ¬f.first.Mem c) : f.runN s n = none :=
       runN_eq_none_of_not_first f hn hnext h
     have disj {L} (f : Lexer L) {p} [CharClass p] (h : p c)
-        (hd : (CharClass.ranges p).Disjoint f.first := by decide) : ¬f.first.Mem c :=
+        (hd : (CharClass.ranges p).Disjoint f.first := by decide +kernel) : ¬f.first.Mem c :=
       CharSet.Disjoint.elim hd (CharClass.mem _ h)
     have disjEq {L} (f : Lexer L) {d : Char} (h : c = d)
-        (hd : CharSet.Disjoint [(d, d)] f.first := by decide) : ¬f.first.Mem c :=
+        (hd : CharSet.Disjoint [(d, d)] f.first := by decide +kernel) : ¬f.first.Mem c :=
       disj f (p := (· = d)) h hd
     if h1 : (c == 'u' || c == 'U' || c == 'L') = true then
       have hnd : Nondigit c := (by decide : ∀ d ∈ ['u', 'U', 'L'], Nondigit d) c
