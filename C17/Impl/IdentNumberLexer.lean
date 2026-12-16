@@ -42,7 +42,8 @@ theorem identifier.star_iff {w} :
 read only where a backslash comes. -/
 @[inline] def identifier : Lexer Identifier :=
   (identifierNondigit.seq ((starOr identifier.Ascii (· == '\\') universalCharacterName rfl
-    fun _ hc => hc.singletons (· == '\\')).subst fun _ => identifier.star_iff)).subst
+    (fun _ hc => hc.singletons (· == '\\')) (gRun := universalCharacterNameRunN)).subst
+      fun _ => identifier.star_iff)).subst
     fun _ => Identifier.iff_concat.symm
 
 /-! ## Preprocessing numbers (6.4.8) -/
@@ -60,6 +61,11 @@ instance : CharClass ppNumber.Plain :=
 /-- What else continues a pp-number, one choice per first character: a universal character name,
 or `e` and its kin, which start `e` *sign* or else are an *identifier-nondigit*. -/
 abbrev ppNumber.extra := universalCharacterName.orElse ((sat ExponentChar).seq (sat Sign).opt)
+
+/-- `ppNumber.extra.runN`, named so that it specializes once per stream type. -/
+@[specialize] def ppNumber.extraRunN {ρ : Type} [FiniteStream ρ Char] (s : ρ) (n : Nat) :
+    Option (ρ × Nat) :=
+  ppNumber.extra.runN s n
 
 /-- The left recursion of *pp-number*, read as a first part and a run. -/
 theorem ppNumber.iff_concat {w} : PPNumber w ↔
@@ -95,7 +101,8 @@ abbrev ppNumber.isExtra (c : Char) : Bool :=
 where `ppNumber.isExtra` says. -/
 @[inline] def ppNumber : Lexer PPNumber :=
   (ppNumber.head.seq (starOr ppNumber.Plain ppNumber.isExtra ppNumber.extra rfl
-    fun _ hc => hc.singletons ppNumber.isExtra)).subst fun _ => ppNumber.iff_concat.symm
+    (fun _ hc => hc.singletons ppNumber.isExtra) (gRun := ppNumber.extraRunN))).subst
+    fun _ => ppNumber.iff_concat.symm
 
 /-! ## Punctuators (6.4.6) and header names (6.4.7) -/
 

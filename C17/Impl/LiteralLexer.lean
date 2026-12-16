@@ -67,13 +67,18 @@ theorem star_iff {w} : Star (fun w => Single P w ∨ EscapeSequence w) w ↔
 
 end escape
 
+/-- `escape.runN`, named so that it specializes once per stream type for every literal. -/
+@[specialize] def escapeRunN {ρ : Type} [FiniteStream ρ Char] (s : ρ) (n : Nat) :
+    Option (ρ × Nat) :=
+  escape.runN s n
+
 /-- *c-char-sequence* and *s-char-sequence*, for the characters `P` that need no escape. -/
 @[inline] def escapedSequence (P : Char → Prop) [DecidablePred P] [CharClass P]
     (hP : ∀ c, HexadecimalDigit c → P c) (hd : (sat P).first.Disjoint escape.first := by decide) :
     Lexer (Plus fun w => Single P w ∨ EscapeSequence w) :=
   let x := (sat P).orElse escape rfl hd
-  (x.seq (starOr P (· == '\\') escape rfl (fun _ hc => hc.singletons (· == '\\')) hd rfl)
-    rfl).subst fun _ =>
+  (x.seq (starOr P (· == '\\') escape rfl (fun _ hc => hc.singletons (· == '\\')) hd rfl
+    (gRun := escapeRunN)) rfl).subst fun _ =>
     (((Plus.iff_star' EscapeSequence.not_nil).trans (and_congr_left' (escape.star_iff hP))).trans
       (Star.cons_iff (x.not_nil rfl))).symm
 

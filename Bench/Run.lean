@@ -49,11 +49,15 @@ def wallTime (bin : String) (args : Array String) : IO Nat := do
   let _ ← child.wait
   return (← IO.monoNanosNow) - t₀
 
-/-- What `bin --dump` prints, without the timing on its summary line. -/
+/-- `line` without a last `, N ms`: the time that builds older than `c17scan --time` print. -/
+def dropTime (line : String) : String :=
+  let parts := line.splitOn ", "
+  if line.endsWith " ms" && parts.length > 1 then ", ".intercalate parts.dropLast else line
+
+/-- What `bin --dump` prints, without the timing on its summary lines. -/
 def dump (bin : String) (args : Array String) : IO String := do
   let out ← IO.Process.output { cmd := bin, args := #["--dump"] ++ args }
-  let keep := (out.stdout.splitOn "\n").filter fun l => !l.endsWith " ms"
-  return "\n".intercalate keep ++ out.stderr
+  return "\n".intercalate ((out.stdout.splitOn "\n").map dropTime) ++ out.stderr
 
 /-! ## Builds -/
 

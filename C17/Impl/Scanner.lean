@@ -64,6 +64,11 @@ theorem char_iff {p : Char → Prop} {w} : (Single p w ∨ escape.Lang w) ↔ Lo
     | _, .inl h => .inl h
     | _, .inr ⟨c, hc, rfl⟩ => .inr ⟨_, _, ⟨_, rfl, rfl⟩, ⟨c, hc, rfl⟩, rfl⟩
 
+/-- `escape.runN`, named so that it specializes once per stream type for both quotes. -/
+@[specialize] def escapeRunN {ρ : Type} [FiniteStream ρ Char] (s : ρ) (n : Nat) :
+    Option (ρ × Nat) :=
+  escape.runN s n
+
 /-- `Loose q p`, its characters read by `starOr`. -/
 @[inline] def loose (q : Char) (p : Char → Prop) [DecidablePred p] [CharClass p]
     (hd : (sat p).first.Disjoint escape.first := by decide)
@@ -73,8 +78,8 @@ theorem char_iff {p : Char → Prop} {w} : (Single p w ∨ escape.Lang w) ↔ Lo
         hff).follow.Disjoint
       (eq q |>.opt rfl).first := by decide) :
     Lexer (Loose q p) :=
-  let body := (starOr p (· == '\\') escape rfl (fun _ hc => hc.singletons (· == '\\')) hd hff).subst
-    fun _ => Star.congr fun _ => char_iff
+  let body := (starOr p (· == '\\') escape rfl (fun _ hc => hc.singletons (· == '\\')) hd hff
+    (gRun := escapeRunN)).subst fun _ => Star.congr fun _ => char_iff
   ((eq q).seq (body.seq ((eq q).opt rfl) hq) rfl).subst fun w =>
     { mp h := match w, h with
         | _, ⟨_, _, ⟨_, rfl, rfl⟩, ⟨s, _, hs, .inl ⟨_, rfl, rfl⟩, rfl⟩, rfl⟩ =>

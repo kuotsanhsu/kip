@@ -161,4 +161,10 @@ abbrev hexadecimalDigit := sat HexadecimalDigit
       | _, .u q hq => ⟨_, _, ⟨_, rfl, rfl⟩, .u q hq, rfl⟩
       | _, .U q₁ q₂ h₁ h₂ => ⟨_, _, ⟨_, rfl, rfl⟩, .U q₁ q₂ h₁ h₂, rfl⟩ }
 
+/-- `universalCharacterName.runN`, named so that it specializes once per stream type for every
+lexer that reads universal character names. -/
+@[specialize] def universalCharacterNameRunN {ρ : Type} [FiniteStream ρ Char] (s : ρ) (n : Nat) :
+    Option (ρ × Nat) :=
+  universalCharacterName.runN s n
+
 end FiniteStream.Lexer

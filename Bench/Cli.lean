@@ -36,10 +36,11 @@ The cases are the files of DIR, in the order of their names, that --only keeps: 
 ` ms` (the times that builds older than `c17scan --time` print). -/
 def dumpOutput (bin : String) (args : Array String) : IO String := dump bin args
 
-/-- A build's label in tables: `NAME` for `…/NAME/.lake/build/bin/c17scan`. -/
+/-- A build's label in tables: `NAME` for `…/NAME/.lake/build/bin/c17scan`, else the file's name. -/
 def label (bin : String) : String :=
-  let parts := (bin.splitOn "/").filter (· ≠ "")
-  if parts.length ≥ 5 then parts[parts.length - 5]! else bin
+  let parts := ((bin.splitOn "/").filter (· ≠ "")).toArray
+  if parts.size ≥ 5 && parts[parts.size - 4]! == ".lake" then parts[parts.size - 5]!
+  else parts.back?.getD bin
 
 /-! ## `gen` -/
 
@@ -152,8 +153,10 @@ def instrCmd : Cli.Command BuildsArgs where
   model := corpusModel ++ "\n\n\
 For each case and each mode (the fast path, then --model), each BIN runs once under valgrind's
 callgrind, which counts the instructions it executes: the same count on every run, so a change
-that should not slow anything down is checked by it. Each line gives the counts and the change of
-the last BIN from the first; the last lines, the geometric mean of the changes in each mode.
+that should not slow anything down is checked by it. The first line, `(startup)`, is each BIN on an
+empty file: what a run costs before it reads a byte, included in every other line. Each line gives
+the counts and the change of the last BIN from the first; the last lines, the geometric mean of
+the changes in each mode.
 Needs `valgrind` on the PATH."
   init := {}
   opts := corpusOpts (·.corpus) ({ · with corpus := · })
@@ -162,6 +165,13 @@ Needs `valgrind` on the PATH."
 def instr (a : BuildsArgs) : IO UInt32 := do
   let heads := a.bins.toList.map fun b => padLeft (label b) 15
   IO.println s!"{padRight "case" 22} mode  {" ".intercalate heads}    change"
+  -- What each build costs before it reads a byte: counted in every line below.
+  let empty := System.FilePath.mk (← IO.Process.getCurrentDir).toString / ".lake" / "bench-empty.c"
+  IO.FS.writeFile empty ""
+  let startup ← a.bins.mapM fun b => instructions b #[empty.toString]
+  IO.FS.removeFile empty
+  IO.println s!"{padRight "(startup)" 22} {padRight "" 5} \
+    {" ".intercalate (startup.toList.map fun c => padLeft (commas c) 15)}"
   let mut logs : Array (Array Float) := #[#[], #[]]
   for path in ← a.corpus.files do
     for (mode, extra, k) in [("fast", #[], 0), ("model", #["--model"], 1)] do
@@ -216,8 +226,8 @@ def dumpCmd : Cli.Command BuildsArgs where
   summary := "compare two builds' `--dump` output on every case, both modes"
   model := corpusModel ++ "\n\n\
 For each case and each mode, both BINs run with --dump; their outputs, standard error after
-standard output, are compared byte for byte, leaving out lines that end in ` ms` (the times
-printed by builds older than `c17scan --time`). Prints each case and mode that differ, then
+standard output, are compared byte for byte, with the last `, N ms` of a line left out (the time
+that builds older than `c17scan --time` print). Prints each case and mode that differ, then
 `dumps: identical` with exit status 0, or `dumps: N differ` with exit status 1."
   init := {}
   opts := corpusOpts (·.corpus) ({ · with corpus := · })
