@@ -4,6 +4,7 @@ import Bench.Profile
 import Bench.Run
 import Bench.Shrink
 import Bench.Ir
+import Bench.Reads
 
 /-! # `c17bench`, specified
 
@@ -102,9 +103,9 @@ def profileCmd : Cli.Command ProfileArgs where
   summary := "which branch of the fast path reads each lexeme, per case"
   model := corpusModel ++ "\n\n\
 Each case is scanned in this process, by the fast path, and each lexeme counted under the branch
-of `Phase2.elementSub` that reads it, as its tracepoints report it (`elementSubK`): the line of a case
-is its number of lexemes, the share the fast path read to the end, and the four commonest branches
-(share of lexemes / share of bytes). A case that is not UTF-8 prints why; only edge_bad_utf8 may.
+of `Phase2.elementSub` that reads it, as its tracepoints report it (`elementSubK`): the line of a
+case is its number of lexemes, the share the fast path read to the end, and the four commonest
+branches (share of lexemes / share of bytes). A case that is not UTF-8 prints why; only edge_bad_utf8 may.
 With --check, each family must reach its share in `Bench.expectations`, as a validator checks a
 test's constraints: the line ends in `ok` or `FAIL`, and the exit status is 1 if one fails."
   init := {}
@@ -416,6 +417,65 @@ def ir (a : IrArgs) : IO UInt32 := do
     let bad := fs.filter fun f => specialized f && f.generic > 0
     for f in bad do IO.println s!"generic calls: {f.generic} in {f.name} ({f.module})"
     if bad.isEmpty then IO.println "check: no generic calls" else return 1
+  return 0
+
+/-! ## `reads` -/
+
+structure ReadsArgs where
+  corpus : Corpus := {}
+  top : Nat := 5
+
+def readsCmd : Cli.Command ReadsArgs where
+  name := "c17bench reads"
+  summary := "how often each layer is asked for a character, by the verified lexers, per case"
+  model := corpusModel ++ "\n\n\
+Each case is scanned in this process as `scanPure` scans it, by the verified lexers (no fast
+path), over phases 1 and 2 with a counter under each layer (`Bench.Counted`). The line of a case:
+its characters after phase 2 and its lexemes; the reads asked of the splice layer by the lexers
+(lexers) and by the scan loop besides (loop), the reads the splice layer asked of the trigraph
+layer (splices), and those the trigraph layer asked of the cursor, each a UTF-8 decode (decodes),
+each as a multiple of what reading the file through once asks of that layer, so that 1.00 is
+every character read once; and the kind of lexeme with the largest share of the lexers' reads
+beyond the characters, with that share. Then the --top N lexemes (5 by
+default) of all cases with the most reads beyond their length. These are counts of calls, the
+same on every run."
+  init := {}
+  opts := corpusOpts (·.corpus) ({ · with corpus := · }) ++
+    [.nat "top" "N" "how many lexemes to list (5)" fun a n => { a with top := n }]
+
+/-- `n / d` with two decimals. -/
+def ratio (n d : Nat) : String :=
+  if d == 0 then "-" else
+  let h := (n * 100 + d / 2) / d
+  s!"{h / 100}.{if h % 100 < 10 then "0" else ""}{h % 100}"
+
+def readsRun (a : ReadsArgs) : IO UInt32 := do
+  IO.println s!"{padRight "case" 22}    chars  lexemes  lexers  loop splices decodes  \
+    excess mostly in"
+  let mut worst : Array (Nat × Nat × Nat × String × String) := #[]
+  for path in ← a.corpus.files do
+    let name := path.fileName.getD ""
+    match ← reads (← IO.FS.readBinFile path) a.top with
+    | .error e => IO.println s!"{padRight name 22} {e}"
+    | .ok r =>
+      let excess (k : Nat × Nat × Nat) := k.2.2 - k.2.1
+      let lexers := r.kinds.foldl (· + ·.2.2) 0
+      let lexemes := r.kinds.foldl (· + ·.1) 0 - r.kinds[0]!.1 - r.kinds[6]!.1
+      let k := (List.range 7).foldl (init := 0) fun b i =>
+        if excess r.kinds[i]! > excess r.kinds[b]! then i else b
+      let all := lexers - r.chars
+      IO.println s!"{padRight name 22} {padLeft (toString r.chars) 8} \
+        {padLeft (toString lexemes) 8}  {padLeft (ratio lexers r.once[2]!) 6} \
+        {padLeft (ratio r.driver[2]! r.once[2]!) 5}  {padLeft (ratio r.total[1]! r.once[1]!) 6}  \
+        {padLeft (ratio r.total[0]! r.once[0]!) 6}  {kindNames[k]!} \
+        {ratio (excess r.kinds[k]! * 100) all}%"
+      let named := r.worst.map fun ((e, x, l, t) : Nat × Nat × Nat × String) =>
+        (e, x, l, t, name)
+      worst := (worst ++ named).qsort (·.1 > ·.1)
+      worst := worst.extract 0 a.top
+  IO.println s!"\nread most beyond their length: excess, reads, length, case, spelling"
+  for (e, x, l, t, n) in worst do
+    IO.println s!"  {e}\t{x}\t{l}\t{n}\t{t.quote}"
   return 0
 
 /-! ## `build` -/

@@ -12,4 +12,4 @@ def main (args : List String) : IO UInt32 :=
     subs := [⟨Bench.genCmd, Bench.gen⟩, ⟨Bench.listCmd, Bench.list⟩,
       ⟨Bench.profileCmd, Bench.profileRun⟩, ⟨Bench.instrCmd, Bench.instr⟩,
       ⟨Bench.wallCmd, Bench.wall⟩, ⟨Bench.dumpCmd, Bench.dumpRun⟩,
-      ⟨Bench.buildCmd, Bench.build⟩, ⟨Bench.shrinkCmd, Bench.shrink⟩, ⟨Bench.irCmd, Bench.ir⟩] } args
+      ⟨Bench.buildCmd, Bench.build⟩, ⟨Bench.shrinkCmd, Bench.shrink⟩, ⟨Bench.irCmd, Bench.ir⟩, ⟨Bench.readsCmd, Bench.readsRun⟩] } args
