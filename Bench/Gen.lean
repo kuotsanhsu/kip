@@ -83,7 +83,8 @@ def lowerIds : Array String :=
     "value", "result", "flags", "mask", "uint32_t", "L", "u", "U"]
 def assignOps : Array String := #["=", "+=", "-=", "*=", "/=", "%=", "<<=", ">>=", "&=", "|=", "^="]
 def binOps : Array String :=
-  #["==", "!=", "<=", ">=", "&&", "||", "<<", ">>", "+", "-", "*", "/", "%", "<", ">", "&", "|", "^"]
+  #["==", "!=", "<=", ">=", "&&", "||", "<<", ">>", "+", "-", "*", "/", "%", "<", ">", "&", "|",
+    "^"]
 /-- The punctuators of the specification, the fuzzer's dictionary. -/
 def puncts : Array String := punctuators.toArray
 /-- One-byte punctuators that no punctuator continues: `Plain.isSolo`. -/
@@ -161,13 +162,14 @@ def families : Array Family := #[
     | 0 => emit s!"int {← mixIdent}\\\n{← mixIdent} = 1;\n"
     | 1 => emit s!"// comment \\\ncontinued {← mixIdent}\n"
     | _ => emit s!"const char *s = \"ab\\\ncd{← mixIdent}\";\n"⟩,
-  ⟨"mix_strings", "literals with escapes, universal character names and prefixes", fun n => fill n do
-    match ← below 5 with
-    | 0 => emit s!"p = \"hello \\\"{← mixIdent}\\\" \\n\\t\";\n"
-    | 1 => emit s!"c = '\\x{String.ofList (Nat.toDigits 16 (← below 256))}';\n"
-    | 2 => emit s!"w = L\"wide \\u00e9 {← mixIdent}\";\n"
-    | 3 => emit "u = u8\"utf-8 \\U0001F600\";\n"
-    | _ => emit "q = '\\'' + '\\\\' + 'a';\n"⟩,
+  ⟨"mix_strings", "literals with escapes, universal character names and prefixes", fun n =>
+    fill n do
+      match ← below 5 with
+      | 0 => emit s!"p = \"hello \\\"{← mixIdent}\\\" \\n\\t\";\n"
+      | 1 => emit s!"c = '\\x{String.ofList (Nat.toDigits 16 (← below 256))}';\n"
+      | 2 => emit s!"w = L\"wide \\u00e9 {← mixIdent}\";\n"
+      | 3 => emit "u = u8\"utf-8 \\U0001F600\";\n"
+      | _ => emit "q = '\\'' + '\\\\' + 'a';\n"⟩,
   ⟨"mix_trigraphs", "trigraph sequences and lone question marks", fun n => fill n do
     emit s!"??=define {← mixIdent} ??( {← mixIdent} ??) ??< ??> ??! ??' ??- ??/\n?? ? \
       {← mixIdent} = 1;\n"⟩,
@@ -200,8 +202,9 @@ def families : Array Family := #[
     emit s!"// {← plainText 0 80}\n"⟩,
   ⟨"fast_block_comment", "block comments of plain bytes, with stars", fun n => fill n do
     emit s!"/* {← plainText 0 60} ** {← plainText 0 60}\n */ "⟩,
-  ⟨"fast_space", "white space runs with new-lines, between one-letter identifiers", fun n => fill n do
-    emit (← randOf " \t\n\x0B\x0C" 1 40); emitChar 'x'⟩,
+  ⟨"fast_space", "white space runs with new-lines, between one-letter identifiers", fun n =>
+    fill n do
+      emit (← randOf " \t\n\x0B\x0C" 1 40); emitChar 'x'⟩,
   -- Fast path, then the verified lexers again.
   ⟨"bail_ident_q", "identifiers right before `?` (not a trigraph)", fun n => fill n do
     emit s!"{← ident}? "⟩,

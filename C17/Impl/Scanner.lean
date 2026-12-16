@@ -160,6 +160,12 @@ def headerNameUndefined (w : List Char) : Bool :=
 where comment (s : List Char) : Bool :=
   (s.zip s.tail).any fun (a, b) => a == '/' && (b == '/' || b == '*')
 
+/-- Whether `w` is a header name that `headerNameUndefined` makes undefined. Kept a call: header
+names are rare, and the scan loops that ask, one copy for each stream type, stay small without a
+copy of the header-name lexer in each. -/
+@[noinline] def headerNameCharacters (w : List Char) : Bool :=
+  Lexer.headerName.accepts w && headerNameUndefined w
+
 /-- The undefined behavior a lexeme shows by itself. Not `Behavior.nonBasicCharacter`, which
 depends on phase 7, nor `Behavior.ucnInIdentifier`, which needs Annex D. -/
 @[inline] def undefined (x : Element header origin) : List Behavior :=
@@ -167,12 +173,7 @@ depends on phase 7, nor `Behavior.ucnInIdentifier`, which needs Annex D. -/
   | partialComment _ => [.partialComment]
   | looseLiteral _ => [.quoteOther]
   | ppToken _ =>
-    if header then
-      let w := x.read
-      if Lexer.headerName.accepts w && headerNameUndefined w then
-        [.headerNameCharacters]
-      else []
-    else []
+    if header && headerNameCharacters x.read then [.headerNameCharacters] else []
   | _ => []
 
 end Element

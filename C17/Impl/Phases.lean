@@ -14,12 +14,12 @@ that starts no character), then read as one pull-based stream:
 
 * phase 1: `Utf8.Cursor` decodes characters, and `Trigraphs` replaces trigraph sequences;
 * phase 2: `Splices` deletes backslash–new-line pairs;
-* phase 3: `Step.step` reads white space, then a comment or a preprocessing token; over these
-  streams it runs as the proved fast path of `C17.Impl.FastPath`.
+* phase 3: `FiniteStream.step` reads white space, then a comment or a preprocessing token; over
+  these streams it runs as the proved fast path of `C17.Impl.FastPath`.
 
 Every layer's positions are the layer below's, down to the byte offset in the file
-(`ByteOffset`), so a lexeme's position is also its place in the file and its physical line
-(`physicalLine`) — with no map from logical to physical positions to keep. -/
+(`ByteOffset`), so a lexeme's position is also its place in the file, and its physical line is
+counted from the bytes (`LineCounter`) — with no map from logical to physical positions to keep. -/
 
 namespace FiniteStream
 
@@ -61,7 +61,7 @@ def LineCounter.advance (a : ByteArray) (c : LineCounter) (offset : USize) : Lin
 
 namespace FiniteStream
 
-/-- Phases 1 and 2 over a validated source, with or without trigraph replacement. -/
+/-- Phases 1 and 2 over a validated source. -/
 abbrev Phase2 (s : Utf8.Source) := Splices (Trigraphs (Utf8.Cursor s))
 
 @[inline] def Phase2.start (s : Utf8.Source) : Phase2 s := ⟨⟨.start s⟩⟩

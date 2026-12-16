@@ -11,6 +11,7 @@ public import C17.Impl.IntegerConstantLexer
 public import C17.Impl.Iter
 public import C17.Impl.Lexer
 public import C17.Impl.Loc
+public import C17.Impl.Model
 public import C17.Impl.Phases
 public import C17.Impl.Plain
 public import C17.Impl.PPTokenBase

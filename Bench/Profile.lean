@@ -121,7 +121,9 @@ structure Profile where
   deriving Inhabited
 
 def Profile.add (pr : Profile) (r : Route) (len : Nat) : Profile :=
-  { pr with lexemes := pr.lexemes.modify r.index (· + 1), bytes := pr.bytes.modify r.index (· + len) }
+  { pr with
+    lexemes := pr.lexemes.modify r.index (· + 1)
+    bytes := pr.bytes.modify r.index (· + len) }
 
 def kindIndex : Element.Kind → Nat
   | .blockComment => 0 | .lineComment => 1 | .partialComment => 2 | .ppToken => 3

@@ -1,6 +1,6 @@
 module
 
-public import C17.Impl.Phases
+public import C17.Impl.Model
 public import C17.Impl.Plain
 
 @[expose] public section
@@ -20,7 +20,9 @@ verified lexers wherever its condition fails. Lexemes are unique (`Lexeme` is a 
 the fast readers *equal* the verified ones on every input, and `@[csimp]` has compiled code use
 them: `Phase2.space` and `Phase2.element?` are the specification, `Phase2.spaceFast` and
 `Phase2.elementFast?` what runs. The common case is fast by proof, and the worst case is the
-verified lexers, by the same proof. -/
+verified lexers, by the same proof. The specification, `Phase2.space` and `Phase2.element?`, is in
+`C17.Impl.Model`, so that its code, the verified lexers specialized to these streams, compiles
+alongside this module. -/
 
 namespace FiniteStream.Phase2
 
@@ -237,9 +239,6 @@ theorem space_munch (c : Utf8.Cursor s)
       (h.imp id fun ⟨hlt, hb⟩ => ⟨hlt, hb, fun _ hx =>
         Bool.false_ne_true ((skip_stop Plain.isSpace Plain.plain_of_space c hlt).symm.trans
           ((Plain.space_iff _ hb).mpr (hx _ (List.mem_append_right _ (.head _)))))⟩)
-
-/-- **Specification**: the white space at `p`. -/
-def space (p : Phase2 s) : Lexeme WhiteSpaces p := Lexer.whiteSpaces.lexemeOfEmpty nofun p
 
 /-- White space of plain bytes, if the byte after it is plain or the end. -/
 @[inline] def spaceFast (p : Phase2 s) : Lexeme WhiteSpaces p :=
@@ -546,10 +545,6 @@ theorem skipBlock_spec (star : Bool) (c : Utf8.Cursor s) {d : Utf8.Cursor s}
 
 /-! ### Comments and preprocessing tokens, by their first byte -/
 
-/-- **Specification**: the comment or preprocessing token at `p`. -/
-def element? (header : Bool) (p : Phase2 s) : Option (Element header p) :=
-  FiniteStream.element? header p
-
 /-- A preprocessing token found at a plain byte that starts no comment and no literal is
 `element?`. -/
 @[inline] def mkPP {header} (p : Phase2 s) (hlt : p.inner.inner.pos.toNat < s.bytes.size)
@@ -752,9 +747,6 @@ def elementSub (header : Bool) (p : Phase2 s) : {x // x = element? header p} :=
 /-- What runs for `element?`. -/
 @[inline] def elementFast? (header : Bool) (p : Phase2 s) : Option (Element header p) :=
   (elementSub header p).val
-
-/-- Phase 3 by the verified lexers alone, compiled before `@[csimp]` below: to measure against. -/
-@[instance_reducible] def model : Phase3 (Phase2 s) := ⟨space, element?, fun _ _ => rfl⟩
 
 /-- **The white space at a position is unique**, so any code for it is the specification. -/
 @[csimp] theorem space_eq_spaceFast : @space = @spaceFast :=

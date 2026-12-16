@@ -10,7 +10,7 @@ lake exe c17bench profile [--check] [--dir DIR]        which branch reads each l
 lake exe c17bench instr   BIN... [--dir DIR]           instructions, fast path and --model
 lake exe c17bench wall    BIN... [--runs N] [--dir DIR]   wall time, interleaved runs
 lake exe c17bench dump    BIN BIN [--dir DIR]          compare `--dump` output, both modes
-lake exe c17bench build   [--clean]                    time `lake build`, with its critical path
+lake exe c17bench build   [--clean]                    time `lake build` (after `lake clean`)
 ```
 
 The cases go to `.lake/bench/cases` unless `--dir` says otherwise; any other file put there (say,
@@ -101,21 +101,24 @@ def profileCmd (o : Options) : IO UInt32 := do
       let lex := pr.lexemes.foldl (· + ·) 0
       let fast := Route.all.foldl (fun n r => if r.fast then n + pr.lexemes[r.index]! else n) 0
       let bytes := pr.bytes.foldl (· + ·) 0
-      let top := (Route.all.qsort fun r s => pr.lexemes[r.index]! > pr.lexemes[s.index]!).toList.take 4
-      let tops := top.filter (pr.lexemes[·.index]! > 0) |>.map fun r =>
-        s!"{r.name} {pr.lexemes[r.index]! * 100 / max lex 1}%/{pr.bytes[r.index]! * 100 / max bytes 1}%"
+      let share (n total : Nat) := n * 100 / max total 1
+      let top := (Route.all.qsort fun r s => pr.lexemes[r.index]! > pr.lexemes[s.index]!).toList
+      let tops := (top.take 4).filter (pr.lexemes[·.index]! > 0) |>.map fun r =>
+        s!"{r.name} {share pr.lexemes[r.index]! lex}%/{share pr.bytes[r.index]! bytes}%"
       let verdict ← match expectations.find? (·.1 == name) with
         | some (_, rs, want) =>
           let got := pr.percent rs
           if got ≥ want then pure s!"  ok {rs.map Route.name} {got}% ≥ {want}%"
           else do failed := failed + 1; pure s!"  FAIL {rs.map Route.name} {got}% < {want}%"
         | none => pure ""
-      IO.println s!"{padRight name 22} {padLeft (commas lex) 9} {padLeft (toString (fast * 100 / max lex 1)) 4}%  \
+      let fastShare := padLeft (toString (share fast lex)) 4
+      IO.println s!"{padRight name 22} {padLeft (commas lex) 9} {fastShare}%  \
         {", ".intercalate tops}{if o.check then verdict else ""}"
   return if o.check && failed > 0 then 1 else 0
 
 def instr (o : Options) : IO Unit := do
-  IO.println s!"{padRight "case" 22} mode  {" ".intercalate (o.bins.toList.map (padLeft ·  15) |>.map fun s => padLeft (label s.trimAscii.toString) 15)}    change"
+  let heads := o.bins.toList.map fun b => padLeft (label b) 15
+  IO.println s!"{padRight "case" 22} mode  {" ".intercalate heads}    change"
   let mut logs : Array (Array Float) := #[#[], #[]]
   for path in ← corpus o do
     for (mode, extra, k) in [("fast", #[], 0), ("model", #["--model"], 1)] do
@@ -124,17 +127,13 @@ def instr (o : Options) : IO Unit := do
       let r := counts.back!.toFloat / counts[0]!.toFloat
       logs := logs.modify k (·.push r.log)
       IO.println s!"{padRight (path.fileName.getD "") 22} {padRight mode 5} \
-        {" ".intercalate (counts.toList.map fun c => padLeft (commas c) 15)}  {padLeft (pct r) 7}"
+        {" ".intercalate (counts.toList.map fun c => padLeft (commas c) 15)}  \
+        {padLeft (signedPercent r) 7}"
   for (mode, k) in [("fast", 0), ("model", 1)] do
     let ls := logs[k]!
     if ls.size > 0 then
-      IO.println s!"geometric mean, {mode}: {pct (Float.exp (ls.foldl (· + ·) 0 / ls.size.toFloat))}"
-where
-  pct (r : Float) : String :=
-    let x := (r - 1) * 10000
-    let x := if x < 0 then x - 0.5 else x + 0.5
-    let n := x.toInt64.toInt
-    s!"{if n < 0 then "-" else "+"}{n.natAbs / 100}.{if n.natAbs % 100 < 10 then "0" else ""}{n.natAbs % 100}%"
+      let mean := Float.exp (ls.foldl (· + ·) 0 / ls.size.toFloat)
+      IO.println s!"geometric mean, {mode}: {signedPercent mean}"
 
 def wall (o : Options) : IO Unit := do
   for path in ← corpus o do
@@ -146,7 +145,8 @@ def wall (o : Options) : IO Unit := do
       let cells := times.toList.map fun ts =>
         let ts := ts.qsort (· < ·)
         s!"{padLeft (milli (ts[0]! / 1000)) 8} {padLeft (milli (ts[ts.size / 2]! / 1000)) 8} ms"
-      IO.println s!"{padRight (path.fileName.getD "") 22} {padRight mode 5} min/median {" | ".intercalate cells}"
+      IO.println s!"{padRight (path.fileName.getD "") 22} {padRight mode 5} min/median \
+        {" | ".intercalate cells}"
 
 def dumpCmd (o : Options) : IO UInt32 := do
   let #[a, b] := o.bins | throw (IO.userError "dump: give two builds")
@@ -174,6 +174,9 @@ def build (o : Options) : IO Unit := do
   IO.println s!"  {" → ".intercalate chain}"
   let top := (jobs.qsort fun a b => a.2 > b.2).toList.take 10
   IO.println s!"  slowest: {", ".intercalate (top.map fun (j, t) => s!"{j} {milli t}")}"
+  -- `lake clean` removed this program too.
+  if o.clean then
+    let _ ← IO.Process.output { cmd := "lake", args := #["build", "c17bench"] }
 
 def main (args : List String) : IO UInt32 := do
   let usage := "usage: c17bench (gen | profile | instr | wall | dump | build) [options]"

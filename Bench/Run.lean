@@ -25,10 +25,17 @@ def milli (x : Nat) : String :=
   let f := toString (x % 1000)
   s!"{x / 1000}.{"".pushn '0' (3 - f.length)}{f}"
 
+/-- The change from 1 to `r`, as a signed percentage with two decimals. -/
+def signedPercent (r : Float) : String :=
+  let x := (r - 1) * 10000
+  let n := (if x < 0 then x - 0.5 else x + 0.5).toInt64.toInt
+  let frac := toString (n.natAbs % 100)
+  s!"{if n < 0 then "-" else "+"}{n.natAbs / 100}.{"".pushn '0' (2 - frac.length)}{frac}%"
+
 /-- The instructions a run of `bin` executes, counted by callgrind. -/
 def instructions (bin : String) (args : Array String) : IO Nat := do
-  let out ← IO.Process.output
-    { cmd := "valgrind", args := #["--tool=callgrind", "--callgrind-out-file=/dev/null", bin] ++ args }
+  let callgrind := #["--tool=callgrind", "--callgrind-out-file=/dev/null"]
+  let out ← IO.Process.output { cmd := "valgrind", args := callgrind ++ #[bin] ++ args }
   let some line := (out.stderr.splitOn "\n").find? (·.contains "Collected")
     | throw (IO.userError s!"valgrind: no count for {bin} {args}\n{out.stderr}")
   let some n := (line.splitOn ":").getLast!.trimAscii.toString.toNat?
