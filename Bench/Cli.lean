@@ -2,6 +2,7 @@ import Cli.Args
 import Bench.Gen
 import Bench.Profile
 import Bench.Run
+import Bench.Shrink
 
 /-! # `c17bench`, specified
 
@@ -36,8 +37,8 @@ The cases are the files of DIR, in the order of their names, that --only keeps: 
 of a summary line (the times that builds older than `c17scan --time` print). -/
 def dumpOutput (bin : String) (args : Array String) : IO String := dump bin args
 
-/-- A build's label in tables: `NAME` for `…/NAME/.lake/build/bin/c17scan`, `DIR/c17scan` for another
-file named `c17scan`, else the file's name. -/
+/-- A build's label in tables: `NAME` for `…/NAME/.lake/build/bin/c17scan`, `DIR/c17scan` for
+another file named `c17scan`, else the file's name. -/
 def label (bin : String) : String :=
   let parts := ((bin.splitOn "/").filter (· ≠ "")).toArray
   if parts.size ≥ 5 && parts[parts.size - 4]! == ".lake" then parts[parts.size - 5]!
@@ -243,6 +244,98 @@ def dumpRun (a : BuildsArgs) : IO UInt32 := do
         IO.println s!"differ: {path} {extra}"; differ := differ + 1
   IO.println (if differ == 0 then "dumps: identical" else s!"dumps: {differ} differ")
   return if differ == 0 then 0 else 1
+
+/-! ## `shrink` -/
+
+structure ShrinkArgs where
+  words : Array String := #[]
+  slower : Option Nat := none
+  model : Bool := false
+  bytes : Bool := false
+  out : Option String := none
+
+def shrinkCmd : Cli.Command ShrinkArgs where
+  name := "c17bench shrink"
+  summary := "the smallest part of a file on which a failure remains, by delta debugging"
+  model := "\
+The failure, on an input:
+  with one BIN: BIN --dump and BIN --dump --model print different outputs;
+  with two BINs: the two BINs' --dump differ, in the mode that --model picks;
+  with two BINs and --slower PCT: the second BIN executes at least PCT percent more
+  instructions than the first, in the mode that --model picks, each count without the BIN's
+  count on an empty file (its startup); counted by callgrind, which needs `valgrind`.
+Dumps are compared as `c17bench dump` compares them. Each test is deterministic.
+
+FILE must fail. Its lines are then removed by delta debugging (ddmin): halves, quarters and so on,
+then each piece's complement, keeping every removal after which the input still fails, until no
+single line can be removed; with --bytes, the same follows on the bytes of what is left. Each
+smaller failing input is reported as it is found, with its size. The result is written to --out,
+FILE.shrunk by default, and printed if it is shorter than 1000 bytes.
+
+Exit status 0 when FILE failed and the result is written, 1 when FILE does not fail."
+  init := {}
+  opts := [
+    .nat "slower" "PCT" "the failure is a slowdown of at least PCT percent"
+      fun a p => { a with slower := some p },
+    .flag "model" "test the --model mode instead of the fast path"
+      fun a => { a with model := true },
+    .flag "bytes" "after the lines, remove single bytes"
+      fun a => { a with bytes := true },
+    .text "out" "FILE" "where to write the result (FILE.shrunk)"
+      fun a o => { a with out := some o }]
+  args := { value := "BIN", usage? := some "BIN [BIN] FILE", min := 2, max := some 3,
+            help := "one or two c17scan builds, then the FILE that fails",
+            add := fun a w => .ok { a with words := a.words.push w } }
+  check a :=
+    if a.slower.isSome && a.words.size != 3 then .error "--slower compares two BINs"
+    else .ok a
+
+/-- Whether `input`, written to `path`, fails as `a` says; `startup` holds the BINs' counts on an
+empty file, for `--slower`. -/
+def shrinkFails (a : ShrinkArgs) (bins : Array String) (startup : Array Nat) (path : String)
+    (input : ByteArray) : IO Bool := do
+  IO.FS.writeBinFile path input
+  let mode := if a.model then #["--model"] else #[]
+  match a.slower, bins with
+  | some pct, #[x, y] =>
+    let cx := (← instructions x (mode.push path)) - startup[0]!
+    let cy := (← instructions y (mode.push path)) - startup[1]!
+    return cy * 100 ≥ cx * (100 + pct)
+  | _, #[x] => return (← dump x #[path]) != (← dump x #["--model", path])
+  | _, #[x, y] => return (← dump x (mode.push path)) != (← dump y (mode.push path))
+  | _, _ => return false
+
+def shrink (a : ShrinkArgs) : IO UInt32 := do
+  let file := a.words.back!
+  let bins := a.words.pop
+  let original ← IO.FS.readBinFile file
+  IO.FS.withTempFile fun _ path => do
+    let startup ← if a.slower.isSome then
+        IO.FS.withTempFile fun _ empty => bins.mapM fun b => instructions b #[empty.toString]
+      else pure #[]
+    let fails := shrinkFails a bins startup path.toString
+    unless ← fails original do
+      IO.eprintln s!"c17bench shrink: {file} does not fail"
+      return 1
+    IO.println s!"{file}: {original.size} bytes, {(lines original).size} lines, fails"
+    let mut best := lines original
+    best ← ddmin (fun ls => do
+      let ok ← fails (joinBytes ls)
+      if ok then IO.println s!"  {(joinBytes ls).size} bytes, {ls.size} lines"
+      return ok) best
+    let mut result := joinBytes best
+    if a.bytes then
+      let bs ← ddmin (fun bs => do
+        let ok ← fails ⟨bs⟩
+        if ok then IO.println s!"  {bs.size} bytes"
+        return ok) result.data
+      result := ⟨bs⟩
+    let out := a.out.getD s!"{file}.shrunk"
+    IO.FS.writeBinFile out result
+    IO.println s!"{out}: {result.size} bytes"
+    if result.size < 1000 then
+      IO.println (String.fromUTF8? result |>.getD "(not UTF-8)")
+    return 0
 
 /-! ## `build` -/
 

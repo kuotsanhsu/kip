@@ -49,6 +49,9 @@ def Opt.text (name value help : String) (set : α → String → α) : Opt α :=
 structure Positionals (α : Type) where
   /-- The name of one argument in the help text, as `FILE`. -/
   value : String
+  /-- The arguments as the usage line shows them, when they are of more than one kind and the
+  names that `value`, `min` and `max` would give do not say so (`BIN [BIN] FILE`). -/
+  usage? : Option String := none
   min : Nat := 0
   max : Option Nat := none
   help : String
@@ -84,6 +87,7 @@ variable {α : Type} (c : Command α)
 /-- The positional arguments as the usage line shows them: `FILE...`, `[FILE...]`, `BIN BIN`. -/
 def argsUsage : String :=
   let a := c.args
+  if let some u := a.usage? then u else
   match a.min, a.max with
   | _, some 0 => ""
   | 0, none => s!"[{a.value}...]"
@@ -168,7 +172,8 @@ def parse (args : List String) : Except String (Parsed α) := do
     | return .help
   if let some o := st.pending then .error s!"--{o.name} needs a value: {o.value?.getD ""}"
   else if st.n < c.args.min then
-    .error (if c.args.max == some c.args.min then s!"expects {c.args.min} {c.args.value}"
+    .error (if c.args.usage?.isSome then s!"expects {c.argsUsage}"
+      else if c.args.max == some c.args.min then s!"expects {c.args.min} {c.args.value}"
       else s!"expects at least {c.args.min} {c.args.value}")
   else .run <$> c.check st.a
 
