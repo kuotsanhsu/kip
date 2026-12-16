@@ -76,8 +76,8 @@ def callees (s : String) : List String :=
   |>.filter (· ≠ "")
 
 /-- The project's functions in one `.c` file, `module` its path under the `ir` directory. Lean
-writes its C with every brace in column 0, so a body is found by counting braces from its header, a line
-that starts with `LEAN_EXPORT` or `static`, has a `(`, and is not a declaration (`;`). -/
+writes its C with every brace in column 0, so a body is found by counting braces from its header,
+a line that starts with `LEAN_EXPORT` or `static`, has a `(`, and is not a declaration (`;`). -/
 def cFunctions (module text : String) : Array CFun := Id.run do
   let ls := (text.splitOn "\n").toArray
   let mut out := #[]

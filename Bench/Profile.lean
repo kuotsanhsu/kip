@@ -45,7 +45,8 @@ def Route.fast : Route → Bool
 the lexeme to them: `a` at `i`, header names on if `header`. -/
 def Route.ofFast (a : ByteArray) (header : Bool) (i : Nat) : Phase2.Route → Route
   | .space => .space | .spaceModel => .spaceModel
-  | .ident => .ident | .identModel => .identModel | .number => .number | .numberModel => .numberModel
+  | .ident => .ident | .identModel => .identModel
+  | .number => .number | .numberModel => .numberModel
   | .string => .string | .stringModel => .stringModel | .char => .char | .charModel => .charModel
   | .solo => .solo | .punct1 => .punct1 | .punct2 => .punct2 | .punctTrie => .punctTrie
   | .punctModel => .punctModel

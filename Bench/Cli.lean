@@ -5,6 +5,7 @@ import Bench.Run
 import Bench.Shrink
 import Bench.Ir
 import Bench.Reads
+import Bench.Elab
 
 /-! # `c17bench`, specified
 
@@ -105,9 +106,10 @@ def profileCmd : Cli.Command ProfileArgs where
 Each case is scanned in this process, by the fast path, and each lexeme counted under the branch
 of `Phase2.elementSub` that reads it, as its tracepoints report it (`elementSubK`): the line of a
 case is its number of lexemes, the share the fast path read to the end, and the four commonest
-branches (share of lexemes / share of bytes). A case that is not UTF-8 prints why; only edge_bad_utf8 may.
-With --check, each family must reach its share in `Bench.expectations`, as a validator checks a
-test's constraints: the line ends in `ok` or `FAIL`, and the exit status is 1 if one fails."
+branches (share of lexemes / share of bytes). A case that is not UTF-8 prints why; only
+edge_bad_utf8 may. With --check, each family must reach its share in `Bench.expectations`, as a
+validator checks a test's constraints: the line ends in `ok` or `FAIL`, and the exit status is 1
+if one fails."
   init := {}
   opts := corpusOpts (·.corpus) ({ · with corpus := · }) ++
     [.flag "check" "check each family against its expected branches" ({ · with check := true })]
@@ -477,6 +479,82 @@ def readsRun (a : ReadsArgs) : IO UInt32 := do
   for (e, x, l, t, n) in worst do
     IO.println s!"  {e}\t{x}\t{l}\t{n}\t{t.quote}"
   return 0
+
+/-! ## `elab` -/
+
+structure ElabArgs where
+  files : Array String := #[]
+  min : Nat := 10
+  top : Nat := 20
+  only : String := ""
+
+def elabCmd : Cli.Command ElabArgs where
+  name := "c17bench elab"
+  summary := "where elaboration goes: files, declarations and steps, from Lean's profiler trace"
+  model := "\
+Each FILE (by default, every file of the library C17) is elaborated again, one at a time, by
+`lean --json -Dtrace.profiler=true -DElab.async=false`, with the threshold --min MS (10 by
+default): Lean reports each command as a tree of the steps, kernel checks and compilations in it
+that took at least MS, with their times. The imports must be built (`lake build`).
+
+Printed, the --top N (20 by default) of each:
+  files, by the time of their commands over the threshold, and their kernel time;
+  declarations: the time of the command, its kernel time, where it starts and what it declares;
+  steps, by their own time: a step's time less that of the steps, kernel checks and compilations
+  in it. A step is a tactic, a term against its expected type, a kernel check (Kernel), a
+  compilation (Compiler) or a definition's processing (Elab.def.processPreDef). Its line is the
+  first of its command's that starts as its text does, or its command's, marked ~, if none does.
+With --only TEXT, only the steps whose class or text contains TEXT (as `simp`, or `Kernel`).
+Times are measured: they change by a few percent from run to run, and the trace adds to them."
+  init := {}
+  opts := [
+    .nat "min" "MS" "the profiler's threshold, in milliseconds (10)" fun a n => { a with min := n },
+    .nat "top" "N" "how many of each to list (20)" fun a n => { a with top := n },
+    .text "only" "TEXT" "only steps whose class or text contains TEXT"
+      fun a t => { a with only := t }]
+  args := { value := "FILE", help := "a Lean file of the project; by default every file of C17",
+            add := fun a f => .ok { a with files := a.files.push f } }
+
+/-- `x` milliseconds, as a whole number. -/
+def showMs (x : Float) : String := toString x.round.toUInt64
+
+def elabRun (a : ElabArgs) : IO UInt32 := do
+  let files ← if !a.files.isEmpty then pure a.files else do
+    let all ← System.FilePath.walkDir "C17"
+    pure <| (all.filter fun f => f.extension == some "lean" &&
+      !f.toString.startsWith "C17/Example").map (·.toString) |>.qsort (· < ·)
+  let leanPath := (← IO.Process.output { cmd := "lake", args := #["env", "printenv", "LEAN_PATH"] })
+    |>.stdout.trimAscii.toString
+  let mut decls : Array Elab.Decl := #[]
+  let mut steps : Array Elab.Step := #[]
+  let mut errors : Array String := #[]
+  for f in files do
+    let args := #["--json", "-Dtrace.profiler=true", s!"-Dtrace.profiler.threshold={a.min}",
+      "-DElab.async=false", f]
+    let out ← IO.Process.output { cmd := "lean", env := #[("LEAN_PATH", some leanPath)], args }
+    let (ds, ss, es) := Elab.read f (← IO.FS.readFile f) out.stdout
+    decls := decls ++ ds; steps := steps ++ ss; errors := errors ++ es
+  for e in errors.extract 0 5 do IO.eprintln e
+  let byFile := files.map fun f =>
+    let ds := decls.filter (·.file == f)
+    (f, ds.foldl (· + ·.ms) 0, ds.foldl (· + ·.kernel) 0)
+  let total := byFile.foldl (· + ·.2.1) 0
+  IO.println s!"{files.size} files, {showMs total} ms in commands over {a.min} ms\n"
+  IO.println "    ms  kernel  file"
+  for (f, t, k) in (byFile.qsort (·.2.1 > ·.2.1)).extract 0 a.top do
+    IO.println s!"{padLeft (showMs t) 6}  {padLeft (showMs k) 6}  {f}"
+  IO.println "\n    ms  kernel  declaration"
+  for d in (decls.qsort (·.ms > ·.ms)).extract 0 a.top do
+    IO.println s!"{padLeft (showMs d.ms) 6}  {padLeft (showMs d.kernel) 6}  \
+      {d.file}:{d.line}  {d.decl}"
+  let keep := steps.filter fun s =>
+    a.only.isEmpty || ((s.cls ++ " " ++ s.text).splitOn a.only).length > 1
+  IO.println s!"\n   own      ms  step{if a.only.isEmpty then "" else s!" ({a.only})"}"
+  for s in (keep.qsort (·.own > ·.own)).extract 0 a.top do
+    let cls := if s.cls == "Elab.step" then "" else s!"[{s.cls}] "
+    IO.println s!"{padLeft (showMs s.own) 6}  {padLeft (showMs s.ms) 6}  \
+      {s.file}:{s.line}{if s.found then "" else "~"}  {s.decl}: {cls}{s.text}"
+  return if errors.isEmpty then 0 else 1
 
 /-! ## `build` -/
 
