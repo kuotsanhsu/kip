@@ -162,4 +162,25 @@ def Profile.percent (pr : Profile) (rs : List Route) : Nat :=
   let hit := rs.foldl (fun n r => n + pr.lexemes[r.index]!) 0
   if total == 0 then 0 else hit * 100 / total
 
+/-- What each family is for: the routes that must read at least the given share of its lexemes
+(of its white-space runs, for `space`). -/
+def expectations : List (String × List Route × Nat) :=
+  [("fast_ident", [.ident], 95), ("fast_number", [.number], 95), ("fast_string", [.string], 95),
+   ("fast_char", [.char], 95), ("fast_solo", [.solo], 99), ("fast_punct", [.punct1, .punct2], 95),
+   ("fast_trie", [.punctTrie], 95), ("fast_line_comment", [.lineComment], 95),
+   ("fast_block_comment", [.blockComment], 95), ("fast_space", [.space], 95),
+   ("bail_ident_q", [.identModel], 45), ("bail_ident_utf8", [.identModel], 45),
+   ("bail_number_sign", [.numberModel], 95), ("bail_string_escape", [.stringModel], 95),
+   ("bail_comment_utf8", [.blockCommentModel], 95), ("bail_dot", [.dotModel], 40),
+   ("model_trigraph", [.modelQuestion], 85), ("model_question", [.modelQuestion], 80),
+   ("model_splice", [.identModel], 90), ("model_splice_chain", [.modelBackslash], 90),
+   ("model_ucn", [.identModel], 90), ("model_escape", [.stringModel], 90),
+   ("model_header", [.modelHeader], 30), ("model_prefix", [.identModel], 60),
+   ("model_digraph", [.ltModel, .punctTrie], 40), ("edge_long_ident", [.ident], 99),
+   ("edge_partial_comment", [.blockCommentModel], 99),
+   ("edge_quotes", [.charModel, .stringModel, .modelBackslash], 90),
+   ("edge_undefined", [.charModel, .stringModel], 99), ("edge_control", [.modelOther], 95),
+   ("utf8_1", [.ident], 95), ("utf8_2", [.modelNonAscii], 95), ("utf8_3", [.modelNonAscii], 95),
+   ("utf8_4", [.modelNonAscii], 95)]
+
 end Bench

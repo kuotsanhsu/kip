@@ -1,8 +1,4 @@
-module
-
-public import C17.Impl.FastPath
-
-@[expose] public section
+import C17.Impl.FastPath
 
 /-! # Phase 3 over a file, counted or printed
 
@@ -138,12 +134,22 @@ def scanDump [ByteOffset ρ] [Phase3 ρ] (a : ByteArray) (hs : a.size < USize.si
   | some x =>
     let off := (byteOffset q).toNat
     println! s!"{lc'.line}:{off} {(byteOffset x.after).toNat - off} {x.kind.name} \
-      {repr (String.ofList x.read)}"
+      {(String.ofList x.read).quote}"
     scanDump a hs (d.after x) lc' x.after (st.add x lc'.line off)
 termination_by (toList p).length
 decreasing_by all_goals exact Phase3.step_shorter
 
 end FiniteStream
+
+/-- The behaviors' names as `repr` prints them, computed at the first report: `repr` goes through
+the pretty-printer at every call, which made most of the cost of a long report. `ofNat` sends every
+index past the last constructor to the last one. -/
+def Behavior.names : Thunk (Array String) := .mk fun _ =>
+  (List.range ((Behavior.ofNat (Nat.succ 0x1000)).ctorIdx + 1)).toArray.map
+    fun i => reprStr (Behavior.ofNat i)
+
+/-- `reprStr b`, from `Behavior.names`. -/
+@[inline] def Behavior.name (b : Behavior) : String := Behavior.names.get[b.ctorIdx]!
 
 /-- **UB 5.1.1.2p1, phase 2** `Behavior.sourceFileEnd`: a nonempty file must end in a new-line that
 no backslash (or `??/`) precedes. -/

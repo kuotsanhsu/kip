@@ -1,9 +1,5 @@
-module
-
-public import C17.Impl.Model
-public import C17.Impl.Plain
-
-@[expose] public section
+import C17.Impl.Model
+import C17.Impl.Plain
 
 /-! # The fast path: phase 3 over plain bytes
 

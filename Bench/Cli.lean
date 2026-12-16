@@ -1,0 +1,281 @@
+import Cli.Args
+import Bench.Gen
+import Bench.Profile
+import Bench.Run
+
+/-! # `c17bench`, specified
+
+One record and one `Cli.Command` per subcommand, each with its specification (`model`, printed by
+`c17bench COMMAND --help`), and the function that runs it. `Bench.Main` only routes. -/
+
+namespace Bench
+
+/-- The cases a command reads: every file of `dir` whose name contains `only`, by name. -/
+structure Corpus where
+  dir : System.FilePath := ".lake/bench/cases"
+  only : String := ""
+  deriving Repr
+
+def Corpus.files (c : Corpus) : IO (Array System.FilePath) := do
+  let entries ← c.dir.readDir
+  let files := entries.filter (·.fileName.contains c.only) |>.map (·.path)
+  return files.qsort (·.toString < ·.toString)
+
+/-- `--dir` and `--only`, for a record with a `Corpus`. -/
+def corpusOpts {α} (get : α → Corpus) (set : α → Corpus → α) : List (Cli.Opt α) :=
+  [.text "dir" "DIR" "the directory of the cases (.lake/bench/cases)"
+     fun a d => set a { get a with dir := d },
+   .text "only" "TEXT" "only the cases whose name contains TEXT"
+     fun a t => set a { get a with only := t }]
+
+def corpusModel : String := "\
+The cases are the files of DIR, in the order of their names, that --only keeps: those that
+`c17bench gen` writes, and any other file put there (SQLite's amalgamation, say)."
+
+/-- `--dump` output of `bin`, standard error after standard output, without the lines that end in
+` ms` (the times that builds older than `c17scan --time` print). -/
+def dumpOutput (bin : String) (args : Array String) : IO String := dump bin args
+
+/-- A build's label in tables: `NAME` for `…/NAME/.lake/build/bin/c17scan`. -/
+def label (bin : String) : String :=
+  let parts := (bin.splitOn "/").filter (· ≠ "")
+  if parts.length ≥ 5 then parts[parts.length - 5]! else bin
+
+/-! ## `gen` -/
+
+structure GenArgs where
+  corpus : Corpus := {}
+  size : Nat := 1 <<< 20
+
+def genCmd : Cli.Command GenArgs where
+  name := "c17bench gen"
+  summary := "write the cases: one file per family"
+  model := "\
+Writes DIR/FAMILY for each family whose name contains TEXT (`c17bench list` names them), and
+prints `N cases, B bytes in DIR, MS ms`. A case is the text its family generates until it has
+BYTES bytes, from a seed taken from the family's name: the same family and BYTES give the same
+bytes on every run and every machine. edge_bad_utf8 then ends in a byte that starts no character."
+  init := {}
+  opts := corpusOpts (·.corpus) ({ · with corpus := · }) ++
+    [.nat "size" "BYTES" "the size of each case (1048576)" ({ · with size := · })]
+
+def gen (a : GenArgs) : IO UInt32 := do
+  IO.FS.createDirAll a.corpus.dir
+  let t₀ ← IO.monoNanosNow
+  let mut total := 0
+  let mut cases := 0
+  for f in families do
+    if f.name.contains a.corpus.only then
+      let bytes := generate f a.size
+      IO.FS.writeBinFile (a.corpus.dir / f.name) bytes
+      total := total + bytes.size
+      cases := cases + 1
+  let ms := ((← IO.monoNanosNow) - t₀) / 1000000
+  IO.println s!"{cases} cases, {commas total} bytes in {a.corpus.dir}, {ms} ms"
+  return 0
+
+/-! ## `list` -/
+
+def listCmd : Cli.Command Unit where
+  name := "c17bench list"
+  summary := "name the families and what each is for"
+  model := "Prints one line per family: its name and what its cases exercise."
+  init := ()
+
+def list (_ : Unit) : IO UInt32 := do
+  for f in families do IO.println s!"{padRight f.name 22} {f.doc}"
+  return 0
+
+/-! ## `profile` -/
+
+structure ProfileArgs where
+  corpus : Corpus := {}
+  check : Bool := false
+
+def profileCmd : Cli.Command ProfileArgs where
+  name := "c17bench profile"
+  summary := "which branch of the fast path reads each lexeme, per case"
+  model := corpusModel ++ "\n\n\
+Each case is scanned in this process, by the fast path, and each lexeme counted under the branch
+of `Phase2.elementSub` that reads it (`Bench.route`, a copy of its decisions): the line of a case
+is its number of lexemes, the share the fast path read to the end, and the four commonest branches
+(share of lexemes / share of bytes). A case that is not UTF-8 prints why; only edge_bad_utf8 may.
+With --check, each family must reach its share in `Bench.expectations`, as a validator checks a
+test's constraints: the line ends in `ok` or `FAIL`, and the exit status is 1 if one fails."
+  init := {}
+  opts := corpusOpts (·.corpus) ({ · with corpus := · }) ++
+    [.flag "check" "check each family against its expected branches" ({ · with check := true })]
+
+def profileRun (a : ProfileArgs) : IO UInt32 := do
+  let mut failed := 0
+  IO.println s!"{padRight "case" 22} lexemes  fast%  top routes (share of lexemes, of bytes)"
+  for path in ← a.corpus.files do
+    let name := path.fileName.getD ""
+    match profile (← IO.FS.readBinFile path) with
+    | .error e =>
+      let ok := name == "edge_bad_utf8"
+      IO.println s!"{padRight name 22} {e}{if ok then "" else "  FAIL"}"
+      unless ok do failed := failed + 1
+    | .ok pr =>
+      let lex := pr.lexemes.foldl (· + ·) 0
+      let fast := Route.all.foldl (fun n r => if r.fast then n + pr.lexemes[r.index]! else n) 0
+      let bytes := pr.bytes.foldl (· + ·) 0
+      let share (n total : Nat) := n * 100 / max total 1
+      let top := (Route.all.qsort fun r s => pr.lexemes[r.index]! > pr.lexemes[s.index]!).toList
+      let tops := (top.take 4).filter (pr.lexemes[·.index]! > 0) |>.map fun r =>
+        s!"{r.name} {share pr.lexemes[r.index]! lex}%/{share pr.bytes[r.index]! bytes}%"
+      let verdict ← match expectations.find? (·.1 == name) with
+        | some (_, rs, want) =>
+          let got := pr.percent rs
+          if got ≥ want then pure s!"  ok {rs.map Route.name} {got}% ≥ {want}%"
+          else do failed := failed + 1; pure s!"  FAIL {rs.map Route.name} {got}% < {want}%"
+        | none => pure ""
+      let fastShare := padLeft (toString (share fast lex)) 4
+      IO.println s!"{padRight name 22} {padLeft (commas lex) 9} {fastShare}%  \
+        {", ".intercalate tops}{if a.check then verdict else ""}"
+  return if a.check && failed > 0 then 1 else 0
+
+/-! ## `instr` -/
+
+structure BuildsArgs where
+  corpus : Corpus := {}
+  bins : Array String := #[]
+  runs : Nat := 11
+
+def binsArg (min : Nat) (max : Option Nat) : Cli.Positionals BuildsArgs :=
+  { value := "BIN", min, max, help := "c17scan builds; the last is compared with the first",
+    add := fun a b => .ok { a with bins := a.bins.push b } }
+
+def instrCmd : Cli.Command BuildsArgs where
+  name := "c17bench instr"
+  summary := "instructions each build executes, fast path and --model (callgrind)"
+  model := corpusModel ++ "\n\n\
+For each case and each mode (the fast path, then --model), each BIN runs once under valgrind's
+callgrind, which counts the instructions it executes: the same count on every run, so a change
+that should not slow anything down is checked by it. Each line gives the counts and the change of
+the last BIN from the first; the last lines, the geometric mean of the changes in each mode.
+Needs `valgrind` on the PATH."
+  init := {}
+  opts := corpusOpts (·.corpus) ({ · with corpus := · })
+  args := binsArg 1 none
+
+def instr (a : BuildsArgs) : IO UInt32 := do
+  let heads := a.bins.toList.map fun b => padLeft (label b) 15
+  IO.println s!"{padRight "case" 22} mode  {" ".intercalate heads}    change"
+  let mut logs : Array (Array Float) := #[#[], #[]]
+  for path in ← a.corpus.files do
+    for (mode, extra, k) in [("fast", #[], 0), ("model", #["--model"], 1)] do
+      let mut counts := #[]
+      for b in a.bins do counts := counts.push (← instructions b (extra.push path.toString))
+      let r := counts.back!.toFloat / counts[0]!.toFloat
+      logs := logs.modify k (·.push r.log)
+      IO.println s!"{padRight (path.fileName.getD "") 22} {padRight mode 5} \
+        {" ".intercalate (counts.toList.map fun c => padLeft (commas c) 15)}  \
+        {padLeft (signedPercent r) 7}"
+  for (mode, k) in [("fast", 0), ("model", 1)] do
+    let ls := logs[k]!
+    if ls.size > 0 then
+      let mean := Float.exp (ls.foldl (· + ·) 0 / ls.size.toFloat)
+      IO.println s!"geometric mean, {mode}: {signedPercent mean}"
+  return 0
+
+/-! ## `wall` -/
+
+def wallCmd : Cli.Command BuildsArgs where
+  name := "c17bench wall"
+  summary := "wall time of each build, interleaved runs"
+  model := corpusModel ++ "\n\n\
+For each case and each mode, every BIN runs N times, the BINs taking turns so that a slower moment
+of the machine falls on all of them; each line gives each BIN's minimum and median in
+milliseconds. Wall time also measures where the code lands in memory: single cases move by several
+per cent between builds that differ in nothing they run, so `instr` decides."
+  init := {}
+  opts := corpusOpts (·.corpus) ({ · with corpus := · }) ++
+    [.nat "runs" "N" "runs of each BIN on each case and mode (11)" ({ · with runs := · })]
+  args := binsArg 1 none
+  check := fun a => if a.runs == 0 then .error "--runs must be at least 1" else .ok a
+
+def wall (a : BuildsArgs) : IO UInt32 := do
+  for path in ← a.corpus.files do
+    for (mode, extra) in [("fast", #[]), ("model", #["--model"])] do
+      let mut times : Array (Array Nat) := .replicate a.bins.size #[]
+      for _ in [0:a.runs] do
+        for i in [0:a.bins.size] do
+          times := times.modify i (·.push (← wallTime a.bins[i]! (extra.push path.toString)))
+      let cells := times.toList.map fun ts =>
+        let ts := ts.qsort (· < ·)
+        s!"{padLeft (milli (ts[0]! / 1000)) 8} {padLeft (milli (ts[ts.size / 2]! / 1000)) 8} ms"
+      IO.println s!"{padRight (path.fileName.getD "") 22} {padRight mode 5} min/median \
+        {" | ".intercalate cells}"
+  return 0
+
+/-! ## `dump` -/
+
+def dumpCmd : Cli.Command BuildsArgs where
+  name := "c17bench dump"
+  summary := "compare two builds' `--dump` output on every case, both modes"
+  model := corpusModel ++ "\n\n\
+For each case and each mode, both BINs run with --dump; their outputs, standard error after
+standard output, are compared byte for byte, leaving out lines that end in ` ms` (the times
+printed by builds older than `c17scan --time`). Prints each case and mode that differ, then
+`dumps: identical` with exit status 0, or `dumps: N differ` with exit status 1."
+  init := {}
+  opts := corpusOpts (·.corpus) ({ · with corpus := · })
+  args := binsArg 2 (some 2)
+
+def dumpRun (a : BuildsArgs) : IO UInt32 := do
+  let #[x, y] := a.bins | return 2
+  let mut differ := 0
+  for path in ← a.corpus.files do
+    for extra in [#[], #["--model"]] do
+      let args := extra.push path.toString
+      if (← dumpOutput x args) != (← dumpOutput y args) then
+        IO.println s!"differ: {path} {extra}"; differ := differ + 1
+  IO.println (if differ == 0 then "dumps: identical" else s!"dumps: {differ} differ")
+  return if differ == 0 then 0 else 1
+
+/-! ## `build` -/
+
+structure BuildArgs where
+  clean : Bool := false
+
+def buildCmd : Cli.Command BuildArgs where
+  name := "c17bench build"
+  summary := "time `lake build` of this directory, with its critical path"
+  model := "\
+Runs `lake build` in the current directory (after `lake clean` with --clean) and prints: its wall
+time; the number of jobs; the time of all Lean jobs and of all C compilations, from Lake's times
+per job; the critical path, the longest chain of jobs in which each module comes after its
+imports and its C after the module, the least time the build can take with every core free; and
+the ten slowest jobs. `lake clean` removes c17bench too, so --clean builds it again afterwards, if
+this directory has it. An error of `lake` is an error of the command."
+  init := {}
+  opts := [.flag "clean" "run `lake clean` first, for a build from nothing"
+    ({ · with clean := true })]
+
+/-- Run `lake` with `args`, failing with its output if it fails. -/
+def lake (args : Array String) : IO String := do
+  let out ← IO.Process.output { cmd := "lake", args }
+  unless out.exitCode == 0 do
+    throw (IO.userError s!"lake {" ".intercalate args.toList} failed ({out.exitCode}):\n\
+      {out.stdout}{out.stderr}")
+  return out.stdout
+
+def build (a : BuildArgs) : IO UInt32 := do
+  if a.clean then discard <| lake #["clean"]
+  let t₀ ← IO.monoNanosNow
+  let stdout ← lake #["build"]
+  let wallMs := ((← IO.monoNanosNow) - t₀) / 1000000
+  let jobs := (stdout.splitOn "\n").toArray.filterMap parseBuilt
+  let lean := jobs.foldl (fun n (j, t) => if j.contains ':' then n else n + t) 0
+  let c := jobs.foldl (fun n (j, t) => if j.endsWith ":c.o" then n + t else n) 0
+  let (path, chain) ← criticalPath jobs
+  IO.println s!"wall {milli wallMs} s; jobs {jobs.size}; Lean {milli lean} s; C {milli c} s; \
+    critical path {milli path} s"
+  IO.println s!"  {" → ".intercalate chain}"
+  let top := (jobs.qsort fun a b => a.2 > b.2).toList.take 10
+  IO.println s!"  slowest: {", ".intercalate (top.map fun (j, t) => s!"{j} {milli t}")}"
+  if a.clean then discard <| IO.Process.output { cmd := "lake", args := #["build", "c17bench"] }
+  return 0
+
+end Bench

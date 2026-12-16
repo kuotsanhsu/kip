@@ -84,10 +84,11 @@ variable {ρ : Type} [FiniteStream ρ Char]
 
 /-- The rest of an identifier from `t`, after its first character. -/
 @[specialize] def identifierTail (t : ρ) (n : Nat) : ρ × Nat :=
-  scanSatOr identifier.Ascii (· == '\\') universalCharacterName rfl t n
+  scanSatOr identifier.Ascii (· == '\\') (universalCharacterName.runN · ·)
+    ⟨_, rfl, fun _ _ => rfl⟩ t n
 /-- The rest of a pp-number from `t`, after its first digit. -/
 @[specialize] def ppNumberTail (t : ρ) (n : Nat) : ρ × Nat :=
-  scanSatOr ppNumber.Plain ppNumber.isExtra ppNumber.extra rfl t n
+  scanSatOr ppNumber.Plain ppNumber.isExtra (ppNumber.extra.runN · ·) ⟨_, rfl, fun _ _ => rfl⟩ t n
 @[specialize] def identifierRunN (s : ρ) (n : Nat) : Option (ρ × Nat) := identifier.runN s n
 @[specialize] def characterConstantRunN (s : ρ) (n : Nat) : Option (ρ × Nat) :=
   characterConstant.runN s n

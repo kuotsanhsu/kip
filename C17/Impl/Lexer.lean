@@ -488,28 +488,36 @@ theorem scanSat_eq (p : Char → Prop) [DecidablePred p] [CharClass p] (s : ρ) 
   ((many (sat p) rfl rfl).refineRunN (fun s n => some (scanSat p s n))
     fun s n => congrArg some (scanSat_eq p s n)).subst fun _ => Star.single_iff
 
-/-- `g.runN`, kept a call: the loop that calls it on a rare branch is specialized without a copy of
-`g` inside it, which keeps the code the compiler emits small. -/
-@[noinline, specialize] def runNCold {L₂} (g : Lexer L₂) (s : ρ) (n : Nat) : Option (ρ × Nat) :=
-  g.runN s n
+/-- A run of the lexer `g`, as a plain function: what `scanSatOr` calls. A `Lexer` passed as a value
+would carry its `runN`, a function of the stream's instance, which the compiler lifts out of a
+`@[specialize]` definition into an auxiliary one (`…._elam_N`). Another module cannot specialize
+that one, so the stream's instance would be passed to it at run time. -/
+abbrev RunOf (L₂ : List Char → Prop) (gRun : ρ → Nat → Option (ρ × Nat)) : Prop :=
+  ∃ g : Lexer L₂, g.nullable = false ∧ ∀ (s : ρ) n, gRun s n = g.runN s n
+
+/-- `gRun`, kept a call: the loop that calls it on a rare branch is specialized without a copy of
+`gRun` inside it, which keeps the code the compiler emits small. -/
+@[noinline, specialize] def runNCold (gRun : ρ → Nat → Option (ρ × Nat)) (s : ρ) (n : Nat) :
+    Option (ρ × Nat) :=
+  gRun s n
 
 /-- `(sat p).orElse g`, repeated, in a loop that builds no `Option` per character: a character of
-`p` costs one test, and `g` runs only at a character that satisfies `gFirst`. -/
+`p` costs one test, and `g`, run as `gRun`, runs only at a character that satisfies `gFirst`. -/
 @[specialize] def scanSatOr (p : Char → Prop) [DecidablePred p] {L₂} (gFirst : Char → Bool)
-    (g : Lexer L₂) (hn : g.nullable = false) (s : ρ) (n : Nat) : ρ × Nat :=
+    (gRun : ρ → Nat → Option (ρ × Nat)) (hg : RunOf L₂ gRun) (s : ρ) (n : Nat) : ρ × Nat :=
   match _h : next? s with
   | some (c, t) =>
-    if p c then scanSatOr p gFirst g hn t (n + 1)
+    if p c then scanSatOr p gFirst gRun hg t (n + 1)
     else if gFirst c then
-      match _hg : runNCold g s n with
-      | some (t', m') => scanSatOr p gFirst g hn t' m'
+      match _hg : runNCold gRun s n with
+      | some (t', m') => scanSatOr p gFirst gRun hg t' m'
       | none => (s, n)
     else (s, n)
   | none => (s, n)
 termination_by (toList s).length
 decreasing_by
   · exact length_lt _h
-  · exact g.shorter hn _hg
+  · exact hg.elim fun g ⟨hn, e⟩ => g.shorter hn ((e s n).symm.trans _hg)
 
 /-- A lexer finds nothing before a character none of its words starts with. -/
 theorem runN_eq_none_of_not_first {L} (g : Lexer L) (hn : g.nullable = false) {s t : ρ} {c : Char}
@@ -533,24 +541,26 @@ theorem runN_eq_none_of_eof {L} (f : Lexer L) (hn : f.nullable = false) {s : ρ}
 of `g` starts with: it unfolds as `iterateN` of that lexer does. -/
 theorem scanSatOr_eq (p : Char → Prop) [DecidablePred p] [CharClass p] {L₂} (gFirst : Char → Bool)
     (g : Lexer L₂) (hn : g.nullable = false) (hgf : ∀ c, g.first.Mem c → gFirst c = true)
-    (hd : (sat p).first.Disjoint g.first) (s : ρ) (n : Nat) :
-    scanSatOr p gFirst g hn s n =
+    (hd : (sat p).first.Disjoint g.first) (gRun : ρ → Nat → Option (ρ × Nat))
+    (hr : ∀ s n, gRun s n = g.runN s n) (s : ρ) (n : Nat) :
+    scanSatOr p gFirst gRun ⟨g, hn, hr⟩ s n =
       iterateN ((sat p).orElse g rfl hd).runN
         (fun _ _ _ _ => ((sat p).orElse g rfl hd).shorter hn) s n :=
-  iterateN_unique (scanSatOr p gFirst g hn) (fun s n =>
+  iterateN_unique (scanSatOr p gFirst gRun ⟨g, hn, hr⟩) (fun s n =>
     have unfold {r : Option (ρ × Nat)} (e : ((sat p).orElse g rfl hd).runN s n = r) :
-        r.elim (s, n) (fun q => scanSatOr p gFirst g hn q.1 q.2) =
+        r.elim (s, n) (fun q => scanSatOr p gFirst gRun ⟨g, hn, hr⟩ q.1 q.2) =
           (((sat p).orElse g rfl hd).runN s n).elim (s, n)
-            fun q => scanSatOr p gFirst g hn q.1 q.2 :=
-      (congrArg (fun o : Option (ρ × Nat) => o.elim (s, n) fun q => scanSatOr p gFirst g hn q.1 q.2)
-        e).symm
-    scanSatOr.fun_cases_unfolding p gFirst g hn s n
+            fun q => scanSatOr p gFirst gRun ⟨g, hn, hr⟩ q.1 q.2 :=
+      (congrArg (fun o : Option (ρ × Nat) =>
+        o.elim (s, n) fun q => scanSatOr p gFirst gRun ⟨g, hn, hr⟩ q.1 q.2) e).symm
+    scanSatOr.fun_cases_unfolding p gFirst gRun ⟨g, hn, hr⟩ s n
       (fun x => x = (((sat p).orElse g rfl hd).runN s n).elim (s, n)
-        fun q => scanSatOr p gFirst g hn q.1 q.2)
+        fun q => scanSatOr p gFirst gRun ⟨g, hn, hr⟩ q.1 q.2)
       (fun c t h hc => unfold (r := some (t, n + 1)) (by simp [orElse, sat, h, hc]))
       (fun c t h hc _ t' m' hg =>
-        unfold (r := some (t', m')) (by simpa [orElse, sat, h, hc, runNCold] using hg))
-      (fun c t h hc _ hg => unfold (r := none) (by simpa [orElse, sat, h, hc, runNCold] using hg))
+        unfold (r := some (t', m')) (by simpa [orElse, sat, h, hc, runNCold, hr] using hg))
+      (fun c t h hc _ hg =>
+        unfold (r := none) (by simpa [orElse, sat, h, hc, runNCold, hr] using hg))
       (fun c t h hc hf => unfold (r := none) (by
         simp [orElse, sat, h, hc, runN_eq_none_of_not_first g hn h (fun hm => hf (hgf c hm))]))
       (fun h => unfold (r := none) (by simp [orElse, sat, h, runN_eq_none_of_eof g hn h]))) s n
@@ -566,8 +576,8 @@ end Loops
       decide) :
     Lexer (Star fun w => Single p w ∨ L₂ w) :=
   (many ((sat p).orElse g rfl hd) hn hff).refineRunN
-    (fun s n => some (scanSatOr p gFirst g hn s n))
-    fun s n => congrArg some (scanSatOr_eq p gFirst g hn hgFirst hd s n)
+    (fun s n => some (scanSatOr p gFirst (g.runN · ·) ⟨g, hn, fun _ _ => rfl⟩ s n))
+    fun s n => congrArg some (scanSatOr_eq p gFirst g hn hgFirst hd _ (fun _ _ => rfl) s n)
 
 abbrev opt (f : Lexer L) (hn : f.nullable = false := by decide) :=
   f.orElse eps hn (List.all_eq_true.mpr fun _ _ => rfl)
