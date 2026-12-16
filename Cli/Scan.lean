@@ -58,7 +58,8 @@ def command : Cli.Command Invocation where
   init := {}
   opts := [
     .flag "dump" "print every lexeme before the report" fun i => { i with dump := true },
-    .flag "model" "run the verified lexers alone, not the fast path" fun i => { i with model := true },
+    .flag "model" "run the verified lexers alone, not the fast path"
+      fun i => { i with model := true },
     .flag "time" "end each summary line with the time taken" fun i => { i with time := true },
     .flag "validate-only" "only check each FILE as UTF-8, timed against Lean's validator"
       fun i => { i with validate := true }]

@@ -60,23 +60,25 @@ instance : FiniteStream (Trigraphs ρ) Char where
   next?
   toList s := trigraphs (toList s.inner)
   toList_eq s := match h₁ : FiniteStream.next? s.inner with
-    | none => by simp [next?, questionChar, questionRest, question, h₁, next?_eq_none.mp h₁]
+    | none => by simp [next?, h₁, next?_eq_none.mp h₁]
     | some (c, t) =>
       if hc : c = '?' then match h₂ : FiniteStream.next? t with
         | none => by
-          simp [next?, questionChar, questionRest, question, h₁, hc, h₂, toList_of_next? h₁, next?_eq_none.mp h₂, trigraphs]
+          simp [next?, questionChar, questionRest, question, h₁, hc, h₂, toList_of_next? h₁,
+            next?_eq_none.mp h₂, trigraphs]
         | some (d, u) =>
           if hd : d = '?' then match h₃ : FiniteStream.next? u with
-            | none => by simp [next?, questionChar, questionRest, question, h₁, hc, h₂, hd, h₃, toList_of_next? h₁, toList_of_next? h₂,
-                next?_eq_none.mp h₃, trigraphs]
+            | none => by simp [next?, questionChar, questionRest, question, h₁, hc, h₂, hd, h₃,
+                toList_of_next? h₁, toList_of_next? h₂, next?_eq_none.mp h₃, trigraphs]
             | some (e, v) => match h : trigraph? e with
-              | some _ => by simp [next?, questionChar, questionRest, question, h₁, hc, h₂, hd, h₃, h, toList_of_next? h₁,
-                  toList_of_next? h₂, toList_of_next? h₃, trigraphs]
-              | none => by simp [next?, questionChar, questionRest, question, h₁, hc, h₂, hd, h₃, h, toList_of_next? h₁,
-                  toList_of_next? h₂, toList_of_next? h₃, trigraphs_qq_of_none h]
-          else by simp [next?, questionChar, questionRest, question, h₁, hc, h₂, hd, toList_of_next? h₁, toList_of_next? h₂,
-            trigraphs_q_of_ne hd]
-      else by simp [next?, questionChar, questionRest, question, h₁, hc, toList_of_next? h₁, trigraphs_of_ne hc]
+              | some _ => by simp [next?, questionChar, questionRest, question, h₁, hc, h₂, hd, h₃,
+                  h, toList_of_next? h₁, toList_of_next? h₂, toList_of_next? h₃, trigraphs]
+              | none => by simp [next?, questionChar, questionRest, question, h₁, hc, h₂, hd, h₃,
+                  h, toList_of_next? h₁, toList_of_next? h₂, toList_of_next? h₃,
+                  trigraphs_qq_of_none h]
+          else by simp [next?, questionChar, questionRest, question, h₁, hc, h₂, hd,
+            toList_of_next? h₁, toList_of_next? h₂, trigraphs_q_of_ne hd]
+      else by simp [next?, h₁, hc, toList_of_next? h₁, trigraphs_of_ne hc]
 
 end Trigraphs
 

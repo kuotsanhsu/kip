@@ -139,7 +139,8 @@ def step (st : State α) (w : String) : Except String (Option (State α)) :=
     if w.startsWith "-" && w != "-" then .error s!"--{o.name} needs a value: {o.value?.getD ""}"
     else return some { st with a := ← o.set st.a w, pending := none }
   | none =>
-    if st.afterDashes then return some { st with a := ← c.takePositional st.a st.n w, n := st.n + 1 }
+    if st.afterDashes then
+      return some { st with a := ← c.takePositional st.a st.n w, n := st.n + 1 }
     else if w == "--" then return some { st with afterDashes := true }
     else if w == "-h" || w == "--help" then return none
     else if w.startsWith "--" then
