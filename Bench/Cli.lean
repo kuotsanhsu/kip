@@ -32,14 +32,16 @@ def corpusModel : String := "\
 The cases are the files of DIR, in the order of their names, that --only keeps: those that
 `c17bench gen` writes, and any other file put there (SQLite's amalgamation, say)."
 
-/-- `--dump` output of `bin`, standard error after standard output, without the lines that end in
-` ms` (the times that builds older than `c17scan --time` print). -/
+/-- `--dump` output of `bin`, standard error after standard output, without the `, N ms` at the end
+of a summary line (the times that builds older than `c17scan --time` print). -/
 def dumpOutput (bin : String) (args : Array String) : IO String := dump bin args
 
-/-- A build's label in tables: `NAME` for `…/NAME/.lake/build/bin/c17scan`, else the file's name. -/
+/-- A build's label in tables: `NAME` for `…/NAME/.lake/build/bin/c17scan`, `DIR/c17scan` for another
+file named `c17scan`, else the file's name. -/
 def label (bin : String) : String :=
   let parts := ((bin.splitOn "/").filter (· ≠ "")).toArray
   if parts.size ≥ 5 && parts[parts.size - 4]! == ".lake" then parts[parts.size - 5]!
+  else if parts.size ≥ 2 && parts.back? == some "c17scan" then s!"{parts[parts.size - 2]!}/c17scan"
   else parts.back?.getD bin
 
 /-! ## `gen` -/
@@ -166,10 +168,8 @@ def instr (a : BuildsArgs) : IO UInt32 := do
   let heads := a.bins.toList.map fun b => padLeft (label b) 15
   IO.println s!"{padRight "case" 22} mode  {" ".intercalate heads}    change"
   -- What each build costs before it reads a byte: counted in every line below.
-  let empty := System.FilePath.mk (← IO.Process.getCurrentDir).toString / ".lake" / "bench-empty.c"
-  IO.FS.writeFile empty ""
-  let startup ← a.bins.mapM fun b => instructions b #[empty.toString]
-  IO.FS.removeFile empty
+  let startup ← IO.FS.withTempFile fun _ empty => a.bins.mapM fun b =>
+    instructions b #[empty.toString]
   IO.println s!"{padRight "(startup)" 22} {padRight "" 5} \
     {" ".intercalate (startup.toList.map fun c => padLeft (commas c) 15)}"
   let mut logs : Array (Array Float) := #[#[], #[]]
