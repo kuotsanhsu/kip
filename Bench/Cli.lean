@@ -6,6 +6,7 @@ import Bench.Shrink
 import Bench.Ir
 import Bench.Reads
 import Bench.Elab
+import Std.Data.HashMap
 
 /-! # `c17bench`, specified
 
@@ -504,7 +505,10 @@ Printed, the --top N (20 by default) of each:
   in it. A step is a tactic, a term against its expected type, a kernel check (Kernel), a
   compilation (Compiler) or a definition's processing (Elab.def.processPreDef). Its line is the
   first of its command's that starts as its text does, or its command's, marked ~, if none does.
-With --only TEXT, only the steps whose class or text contains TEXT (as `simp`, or `Kernel`).
+Last, the steps elaborated more than once at the same place, by their total own time: the
+right-hand side of `|`-joined patterns is elaborated once for each, as are the tactics after
+`<;>` or in `all_goals`. With --only TEXT, only the steps whose class or text contains TEXT (as
+`simp`, or `Kernel`).
 Times are measured: they change by a few percent from run to run, and the trace adds to them."
   init := {}
   opts := [
@@ -554,6 +558,17 @@ def elabRun (a : ElabArgs) : IO UInt32 := do
     let cls := if s.cls == "Elab.step" then "" else s!"[{s.cls}] "
     IO.println s!"{padLeft (showMs s.own) 6}  {padLeft (showMs s.ms) 6}  \
       {s.file}:{s.line}{if s.found then "" else "~"}  {s.decl}: {cls}{s.text}"
+  -- the same step at the same place, more than once: an alternative's right-hand side shared by
+  -- `|`-joined patterns, `<;>`, `all_goals`, a macro
+  let key (s : Elab.Step) := s!"{s.file}:{s.line}  {s.decl}: {s.text}"
+  let mut groups : Std.HashMap String (Nat × Float) := {}
+  for s in keep do
+    if s.cls == "Elab.step" && s.found then
+      groups := groups.alter (key s) fun o => let (n, t) := o.getD (0, 0); some (n + 1, t + s.own)
+  let rep := (groups.toArray.filter (·.2.1 > 1)).qsort (·.2.2 > ·.2.2)
+  IO.println s!"\n  own   times  step elaborated more than once at one place"
+  for (k, n, t) in rep.extract 0 a.top do
+    IO.println s!"{padLeft (showMs t) 6}  {padLeft (toString n) 6}  {k}"
   return if errors.isEmpty then 0 else 1
 
 /-! ## `build` -/

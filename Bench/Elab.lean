@@ -92,15 +92,17 @@ def owns (cls : String) : Bool :=
 /-- Each node's own time: its time less that of the owning nodes nearest under it. Nodes that
 do not own their time get 0. -/
 def ownTimes (ns : Array Node) : Array Float := Id.run do
-  let mut own := ns.map fun n => if owns n.cls then n.ms else 0
+  -- the root owns its time, whatever it is
+  let owner (n : Node) := owns n.cls || n.depth == 0
+  let mut own := ns.map fun n => if owner n then n.ms else 0
   -- the stack of open nodes, by depth
   let mut stack : Array Nat := #[]
   for h : i in [0:ns.size] do
     let n := ns[i]
     while stack.size > n.depth do stack := stack.pop
-    if owns n.cls then
+    if owner n then
       -- the nearest owning ancestor gives up this node's time
-      match stack.reverse.find? fun j => owns ns[j]!.cls with
+      match stack.reverse.find? fun j => owner ns[j]! with
       | some j => own := own.modify j (· - n.ms)
       | none => pure ()
     stack := stack.push i
@@ -263,22 +265,28 @@ def read (file : String) (src : String) (out : String) : Array Decl × Array Ste
       continue
     let tree := nodes data
     if tree.isEmpty then continue
-    let decl := declName lines ns l e
-    let kernel := tree.foldl (fun t n => if n.cls == "Kernel" then t + n.ms else t) 0
-    -- a command that expands to another (`theorem A.b` to one in `namespace A`, `open A in`)
-    -- reports both, ending at the same place: keep the larger, at the first line
-    match decls.findIdx? (fun d => d.last == e) with
-    | some i =>
-      decls := decls.modify i fun d =>
-        { d with ms := max d.ms tree[0]!.ms, kernel := max d.kernel kernel, line := min d.line l,
-                 decl := if l < d.line then decl else d.decl }
-    | none => decls := decls.push { ms := tree[0]!.ms, kernel, file, line := l, last := e, decl }
+    let command := tree[0]!.cls == "Elab.command"
+    -- a tree that is not a command's, as a constant realized on demand (`f.induct`, equation
+    -- lemmas) is reported apart, at the place that asked for it: it is that command's
+    let decl := if command then declName lines ns l e else
+      ((decls.filter fun d => d.line ≤ l && l ≤ d.last).back?.map (·.decl)).getD
+        (declName lines ns l e)
+    if command then
+      let kernel := tree.foldl (fun t n => if n.cls == "Kernel" then t + n.ms else t) 0
+      -- a command that expands to another (`theorem A.b` to one in `namespace A`, `open A in`)
+      -- reports both, ending at the same place: keep the larger, at the first line
+      match decls.findIdx? (fun d => d.last == e) with
+      | some i =>
+        decls := decls.modify i fun d =>
+          { d with ms := max d.ms tree[0]!.ms, kernel := max d.kernel kernel,
+                   line := min d.line l, decl := if l < d.line then decl else d.decl }
+      | none => decls := decls.push { ms := tree[0]!.ms, kernel, file, line := l, last := e, decl }
     let own := ownTimes tree
     let mut next : Nat := l
-    for i in [1:tree.size] do
+    for i in [if command then 1 else 0:tree.size] do
       let n := tree[i]!
       -- a step that only wraps another (a macro's expansion) owns next to nothing
-      if own[i]! < 0.5 || !owns n.cls then continue
+      if own[i]! < 0.5 || !(owns n.cls || n.depth == 0) then continue
       -- a kernel check, compilation or definition's processing is the whole command's
       let key := if n.cls == "Elab.step" then stepKey n.text else ""
       -- from where the last step was found, then from the command's start
