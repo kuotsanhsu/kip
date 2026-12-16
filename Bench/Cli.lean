@@ -527,8 +527,10 @@ def elabRun (a : ElabArgs) : IO UInt32 := do
     let all ← System.FilePath.walkDir "C17"
     pure <| (all.filter fun f => f.extension == some "lean" &&
       !f.toString.startsWith "C17/Example").map (·.toString) |>.qsort (· < ·)
-  let leanPath := (← IO.Process.output { cmd := "lake", args := #["env", "printenv", "LEAN_PATH"] })
-    |>.stdout.trimAscii.toString
+  let env ← IO.Process.output { cmd := "lake", args := #["env", "printenv", "LEAN_PATH"] }
+  if env.exitCode != 0 then
+    throw <| .userError s!"`lake env` failed ({env.exitCode}), is lake on the PATH? {env.stderr}"
+  let leanPath := env.stdout.trimAscii.toString
   let mut decls : Array Elab.Decl := #[]
   let mut steps : Array Elab.Step := #[]
   let mut errors : Array String := #[]
@@ -538,6 +540,8 @@ def elabRun (a : ElabArgs) : IO UInt32 := do
     let out ← IO.Process.output { cmd := "lean", env := #[("LEAN_PATH", some leanPath)], args }
     let (ds, ss, es) := Elab.read f (← IO.FS.readFile f) out.stdout
     decls := decls ++ ds; steps := steps ++ ss; errors := errors ++ es
+    if out.exitCode != 0 && es.isEmpty then
+      errors := errors.push s!"{f}: lean exited with {out.exitCode} {out.stderr.take 200}"
   for e in errors.extract 0 5 do IO.eprintln e
   let byFile := files.map fun f =>
     let ds := decls.filter (·.file == f)
