@@ -1,4 +1,4 @@
-name = "c17"
+name = "kip"
 defaultTargets = ["C17", "c17scan"]
 testDriver = "C17Examples"
 
