@@ -31,10 +31,6 @@ name = "C17Cli"
 roots = ["Cli.Args", "Cli.Scan"]
 globs = ["Cli.+"]
 
-[[lean_exe]]
-name = "c17scan"
-root = "Main"
-
 # The benchmarks: generated cases, a profile of which branch reads each lexeme, and runners for
 # instruction counts, wall time, dumps and builds. `lake exe c17bench` builds them; `lake build` and
 # `lake test` do not.
@@ -42,6 +38,10 @@ root = "Main"
 name = "C17Bench"
 roots = ["Bench.Main"]
 globs = ["Bench.+"]
+
+[[lean_exe]]
+name = "c17scan"
+root = "Main"
 
 [[lean_exe]]
 name = "c17bench"
