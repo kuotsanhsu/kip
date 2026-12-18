@@ -171,29 +171,28 @@ variable {ρ : Type} [FiniteStream ρ Char]
 for short words. -/
 @[specialize]
 def runN (s : ρ) (n : Nat) (t : Trie) : Option (ρ × Nat) :=
-  letI o := bif t.accept then some (s, n) else none
+  letI o : Option (ρ × Nat) := bif t.accept then some (s, n) else none
   match t.children with
   | [] => o
-  | cs => suffices Option (ρ × Nat) from this.or $ o
+  | cs => (
     match _h : next? s with
-    | none => none
-    | some (c, s) => cs.lookup c >>= runN s n.succ
+      | none => none
+      | some (c, s) => cs.lookup c >>= runN s n.succ
+   ) <|> o
 termination_by (toList s).length
 decreasing_by exact length_lt _h
 
 private
 theorem map_or_bif {a : Bool} {s : ρ} {n : Nat} : ∀ o : Option (ρ × Nat),
-    (o.or (bif a then some (s, n) else none)).map (fun p : ρ × Nat => toList p.1) =
-      (o.map fun p : ρ × Nat => toList p.1).or (bif a then some (toList s) else none) :=
-  match a with
-  | true => fun | none | some _ => rfl
-  | false => fun | none | some _ => rfl
+    (o <|> (bif a then some (s, n) else none)).map (fun p : ρ × Nat => toList p.1) =
+      (o.map (toList ∘ Prod.fst) <|> bif a then some (toList s) else none) :=
+  match a with | true | false => fun | none | some _ => rfl
 
 theorem munch_runN (t : Trie) (s : ρ) (n : Nat) :
     MaxMunch (t.contains · = true) (toList s) ((runN s n t).map fun p => toList p.1) := by
   fun_induction runN s n t with
   | case1 t s _ hcs ha => exact {
-      sound | _, rfl => ⟨[], ha, rfl⟩
+      sound _ | rfl => ⟨[], ha, rfl⟩
       max | [], _, _, e => ⟨_, rfl, [], e⟩
           | _ :: _, _, h, _ => by simp [Trie.contains, Trie.next, hcs] at h
     }
@@ -202,9 +201,8 @@ theorem munch_runN (t : Trie) (s : ρ) (n : Nat) :
       max | [], _, h, _ => nomatch h.symm.trans ha
           | _ :: _, _, h, _ => by simp [Trie.contains, Trie.next, hcs] at h
     }
-  | case3 s n t _ body ih =>
+  | case3 s n t body ih =>
     rw [map_or_bif]
-    dsimp only [body]
     split
     next h =>
       rw [next?_eq_none.mp h]
@@ -221,8 +219,7 @@ theorem runN_of_next? {t : Trie} (ha : t.accept = false) {s s' : ρ} {c : Char} 
   fun_cases runN s n t with
   | case1 _ ha' => nomatch ha.symm.trans ha'
   | case2 hcs _ => simp [Trie.next, hcs]
-  | case3 a body =>
-    dsimp only [a, body]
+  | case3 =>
     split
     next h' => nomatch h'.symm.trans h
     next c' s'' h' =>
@@ -238,10 +235,9 @@ theorem steps_cond {a : Bool} {s u : ρ} {n m : Nat} :
 theorem steps_runN (t : Trie) (s : ρ) (n : Nat) {u m} :
     runN s n t = some (u, m) → StepRel s n u m := by
   fun_induction runN s n t with
-  | case1 => exact fun h => match Option.some.inj h with | rfl => StepRel.refl
+  | case1 => exact fun | rfl => StepRel.refl
   | case2 => nofun
-  | case3 s n t _ body ih =>
-    dsimp only [body]
+  | case3 s n t body ih =>
     split
     next => exact steps_cond
     next c s' h =>
