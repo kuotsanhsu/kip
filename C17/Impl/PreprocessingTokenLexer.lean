@@ -234,7 +234,7 @@ theorem nonOtherRunN_eq (s : ρ) (n : Nat) : nonOtherRunN s n = nonOtherSpec.run
 
 /-- `nonOtherSpec`, run by first-character dispatch. -/
 @[inline]
-def nonOther : Lexer NonOther := nonOtherSpec.refineRunN nonOtherRunN nonOtherRunN_eq
+def nonOther : Lexer NonOther := nonOtherSpec.refineRunN nonOtherRunN fun s n => (nonOtherRunN_eq s n).symm
 
 theorem lang_false {w} : (orFallback nonOther OtherChar).Lang w ↔ PreprocessingToken false w where
   mp h := match w, h with

@@ -6,6 +6,8 @@ module
 
 A `Std.Stream` whose contents are a finite list, and positions in it that count what was read. -/
 
+abbrev Prod.map₂ {α β₁ β₂} (g : β₁ → β₂) : α × β₁ → α × β₂ := map id g
+
 namespace Option
 
 variable {α β : Type _}
@@ -29,7 +31,7 @@ end Option
 
 class FiniteStream.{u, v} (ρ : Type u) (γ : outParam (Type v)) extends Std.Stream ρ γ where
   toList : ρ → List γ
-  toList_eq s : toList s = (next? s).elim [] fun p => p.1 :: toList p.2
+  toList_eq s : toList s = (next? s).elim [] fun p => p.fst :: toList p.snd
 
 instance {γ} : FiniteStream (List γ) γ where
   next? | [] => none | c :: cs => some (c, cs)
@@ -39,29 +41,21 @@ instance {γ} : FiniteStream (List γ) γ where
 namespace FiniteStream
 
 export Std.Stream (next?)
-variable {ρ γ} [FiniteStream ρ γ]
+variable {ρ γ} [FiniteStream ρ γ] {s t : ρ} {c : γ}
 
 /-- What a step reads is the first element. -/
-theorem toList_of_next? {s t : ρ} {c : γ} (h : next? s = some (c, t)) :
-    toList s = c :: toList t :=
-  (toList_eq s).trans <| Eq.subst
-    (motive := fun o : Option (γ × ρ) => o.elim [] (fun p => p.1 :: toList p.2) = c :: toList t)
-    h.symm rfl
+theorem toList_of_next? (h : next? s = some (c, t)) : toList s = c :: toList t :=
+  (toList_eq s).trans (h.symm.rec rfl)
 
 /-- A step shortens the stream. -/
-theorem length_lt {s t : ρ} {c : γ} (h : next? s = some (c, t)) :
-    (toList t).length < (toList s).length :=
-  Eq.subst (motive := fun l => (toList t).length < l.length) (toList_of_next? h).symm
-    Nat.le.refl
+theorem length_lt (h : next? s = some (c, t)) : (toList t).length < (toList s).length :=
+  (toList_of_next? h).symm.rec Nat.le.refl
 
-theorem next?_eq_none {s : ρ} : next? s = none ↔ toList s = [] where
-  mp h := (toList_eq s).trans
-    (Eq.subst (motive := fun o : Option (γ × ρ) => o.elim [] (fun p => p.1 :: toList p.2) = [])
-      h.symm rfl)
+theorem next?_eq_none : next? s = none ↔ toList s = [] where
+  mp h := (toList_eq s).trans (h.symm.rec rfl)
   mpr h := match next? s, (toList_eq s).symm.trans h with | none, _ => rfl
 
-theorem next?_eq_some {s : ρ} {c : γ} {w} (h : toList s = c :: w) :
-    ∃ t, next? s = some (c, t) ∧ toList t = w :=
+theorem next?_eq_some {w} (h : toList s = c :: w) : ∃ t, next? s = some (c, t) ∧ toList t = w :=
   match next? s, (toList_eq s).symm.trans h with
   | some (_, t), h => match List.cons.inj h with | ⟨rfl, h⟩ => ⟨t, rfl, h⟩
 
@@ -70,36 +64,44 @@ theorem next?_eq_some {s : ρ} {c : γ} {w} (h : toList s = c :: w) :
 
 /-- The first `n` elements of `s`, read one at a time. -/
 def read (s : ρ) : Nat → List γ
+  | n + 1 =>
+    match next? s with
+    | some (c, t) => c :: read t n
+    | none => []
   | 0 => []
-  | n + 1 => match next? s with | some (c, t) => c :: read t n | none => []
 
 /-- Whether one of the first `n` elements of `s` satisfies `f`, read one at a time, nothing
 built. -/
 def any (s : ρ) (f : γ → Bool) : Nat → Bool
+  | n + 1 =>
+    match next? s with
+    | some (c, t) => f c || any t f n
+    | none => false
   | 0 => false
-  | n + 1 => match next? s with | some (c, t) => f c || any t f n | none => false
 
 theorem any_eq (s : ρ) (f : γ → Bool) : ∀ n, any s f n = (read s n).any f
   | 0 => rfl
   | n + 1 => match (motive := ∀ o : Option (γ × ρ),
         (match o with | some (c, t) => f c || any t f n | none => false) =
           (match o with | some (c, t) => c :: read t n | none => []).any f) next? s with
-    | some (c, t) => congrArg (f c || ·) (any_eq t f n)
+    | some (c, t) => congrArg (f c).or (any_eq t f n)
     | none => rfl
 
 /-- `s` after `n` steps, or at its end: where a lexer that read `n` elements stands. -/
 def drop (s : ρ) : Nat → ρ
+  | n + 1 =>
+    match next? s with
+    | some (_, t) => drop t n
+    | none => s
   | 0 => s
-  | n + 1 => match next? s with | some (_, t) => drop t n | none => s
 
-theorem drop_of_none {s : ρ} (h : next? s = none) : ∀ n, drop s n = s
+theorem drop_of_none (h : next? s = none) : ∀ n, drop s n = s
   | 0 => rfl
   | n + 1 => match (motive := ∀ o : Option (γ × ρ), o = none →
         (match o with | some (_, t) => drop t n | none => s) = s) next? s, h with
     | none, _ => rfl
 
-theorem drop_succ_of_next? {s t : ρ} {c : γ} (h : next? s = some (c, t)) (n : Nat) :
-    drop s (n + 1) = drop t n :=
+theorem drop_succ_of_next? (h : next? s = some (c, t)) (n : Nat) : drop s (n + 1) = drop t n :=
   match (motive := ∀ o : Option (γ × ρ), o = some (c, t) →
       (match o with | some (_, t) => drop t n | none => s) = drop t n) next? s, h with
   | _, rfl => rfl
@@ -113,9 +115,8 @@ theorem drop_add (s : ρ) : ∀ m n, drop s (m + n) = drop (drop s m) n
     | some (_, t), _ => drop_add t m n
     | none, h => (drop_of_none h n).symm
 
-theorem drop_succ (s : ρ) (n : Nat) {c : γ} {t : ρ} (h : next? (drop s n) = some (c, t)) :
-    drop s (n + 1) = t :=
-  (drop_add s n 1).trans <|
+theorem drop_succ {n} (h : next? (drop s n) = some (c, t)) : drop s n.succ = t :=
+  (drop_add s n 1).trans $
     match (motive := ∀ o : Option (γ × ρ), o = some (c, t) →
         (match o with | some (_, t) => drop t 0 | none => drop s n) = t) next? (drop s n), h with
     | _, rfl => rfl
@@ -161,40 +162,46 @@ theorem offset_eq {p q : Pos origin} (e : p.offset = q.offset) : toList p.after 
 
 /-- A position is its offset. -/
 theorem ext : ∀ {p q : Pos origin}, p.offset = q.offset → p = q
-  | ⟨_, _, _, _, rfl⟩, ⟨_, _, _, _, rfl⟩, rfl => rfl
+  | {after_eq := rfl, ..}, {after_eq := rfl, ..}, rfl => rfl
 
 /-- One step from `p`, given what the stream after `p` steps to. -/
 @[inline]
-def nextOf (p : Pos origin) : (o : Option (γ × ρ)) → FiniteStream.next? p.after = o →
-    Option (γ × Pos origin)
+def nextOf (p : Pos origin) : ∀ o, FiniteStream.next? p.after = o → Option (γ × Pos origin)
   | none, _ => none
-  | some (c, s), h =>
-    have e : (toList origin).drop p.offset = c :: toList s :=
-      p.drop_offset.trans (toList_of_next? h)
-    some ⟨c, s, p.offset + 1,
-      Nat.lt_of_not_le fun hle => (nomatch e.symm.trans (List.drop_eq_nil_of_le hle)),
-      List.drop_add_one_eq_tail_drop.trans (congrArg List.tail e),
-      (drop_succ origin p.offset
-        (Eq.subst (motive := (FiniteStream.next? · = _)) p.after_eq h)).symm⟩
+  | some (c, s), e =>
+    have :=
+      calc (toList origin).drop p.offset
+       _ = toList p.after := p.drop_offset
+       _ = c :: toList s := toList_of_next? e
+    some {
+      fst := c
+      snd := {
+        after := s
+        offset := p.offset + 1
+        offset_le := Nat.lt_of_not_le fun hle => nomatch this.symm.trans (List.drop_eq_nil_of_le hle)
+        drop_offset := List.drop_add_one_eq_tail_drop.trans (congrArg List.tail this)
+        after_eq := Eq.symm $ drop_succ (p.after_eq.rec e)
+      }
+    }
 
 @[inline]
 def next? (p : Pos origin) : Option (γ × Pos origin) := p.nextOf (FiniteStream.next? p.after) rfl
 
-theorem map_nextOf (p : Pos origin) :
-    ∀ o h, (p.nextOf o h).map (Prod.map id after) = o
-  | none, _ | some _, _ => rfl
+variable {p : Pos origin}
 
-theorem map_next? (p : Pos origin) : p.next?.map (Prod.map id after) = FiniteStream.next? p.after :=
-  p.map_nextOf _ rfl
+theorem map_nextOf {o e} : (p.nextOf o e).map (Prod.map₂ after) = o :=
+  match o with | none | some _ => rfl
 
-theorem nextOf_eq (p : Pos origin) {c : γ} {q : Pos origin} :
-    ∀ o h, p.nextOf o h = some (c, q) →
-      q.offset = p.offset + 1 ∧ FiniteStream.next? p.after = some (c, q.after)
-  | some _, h, rfl => ⟨rfl, h⟩
+theorem map_next? : p.next?.map (Prod.map₂ after) = FiniteStream.next? p.after :=
+  map_nextOf
 
-theorem next?_eq (p : Pos origin) {c : γ} {q : Pos origin} (h : p.next? = some (c, q)) :
+theorem nextOf_eq {c q} : ∀ {o e}, p.nextOf o e = some (c, q) →
+    q.offset = p.offset + 1 ∧ FiniteStream.next? p.after = some (c, q.after)
+  | some _, e, rfl => ⟨rfl, e⟩
+
+theorem next?_eq {c q} : p.next? = some (c, q) →
     q.offset = p.offset + 1 ∧ FiniteStream.next? p.after = some (c, q.after) :=
-  p.nextOf_eq _ rfl h
+  nextOf_eq
 
 instance : FiniteStream (Pos origin) γ where
   next?
