@@ -118,4 +118,4 @@ abbrev CharClass.or (p q : Char → Prop) [CharClass p] [CharClass q] :
 /-- A member of a class is none of the characters its ranges leave out. -/
 theorem CharClass.ne {p : Char → Prop} [CharClass p] {c d : Char} (h : p c)
     (hd : CharSet.Disjoint (ranges p) [(d, d)] := by decide) : c ≠ d :=
-  fun e => CharSet.Disjoint.elim hd (mem c h) (mem (p := (· = d)) c e)
+  fun e => CharSet.Disjoint.elim hd (mem c h) (@mem (· = d) _ c e)

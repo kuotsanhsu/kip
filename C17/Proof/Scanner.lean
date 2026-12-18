@@ -77,7 +77,7 @@ theorem kind_element?_blockComment {w} (h : toList s = '/' :: '*' :: w) :
     | ⟨_, hu, hu'⟩ => match next?_eq_some hu' with
       | ⟨_, hv, _⟩ =>
         have m := Eq.subst (motive := fun l => MaxMunch BlockComment l none) h
-          (Lexer.blockComment.lexeme?_eq_none s hb)
+          (Lexer.blockComment.lexeme?_eq_none hb)
         have ha : BlockComment.afterClose w = none := match e : BlockComment.afterClose w with
           | none => rfl
           | some r => match (BlockComment.munch_afterClose w).sound r e with
@@ -88,7 +88,7 @@ theorem kind_element?_blockComment {w} (h : toList s = '/' :: '*' :: w) :
 /-- **DD 6.4.9p2** `Behavior.commentPrecedence`: at `//`, a line comment. -/
 theorem kind_element?_lineComment {w} (h : toList s = '/' :: '/' :: w) :
     (element? header s).map Element.kind = some .lineComment :=
-  match Lexer.lineComment.lexeme?_longest s (k := 2)
+  match Lexer.lineComment.lexeme?_longest (k := 2)
       (Eq.subst (motive := fun l => 2 ≤ l.length) h.symm (Nat.le_add_left 2 w.length))
       (Eq.subst (motive := fun l => LineComment (l.take 2)) h.symm ⟨[], rfl, nofun⟩) with
   | ⟨x, hx, _⟩ => by simp [element?_of_lineComment x h, Element.kind]

@@ -238,7 +238,7 @@ theorem ppTokenFrom?_eq (header : Bool) (s : ρ) (c : Char) (t : ρ)
   (Lexer.blockComment.lexeme? s).casesEq rfl
     (fun hb => some (.partialComment (partialComment s (Eq.subst (motive := PartialComment) e.symm
       (PartialComment.of_none (Eq.subst (motive := fun l => MaxMunch BlockComment l none) e
-        (Lexer.blockComment.lexeme?_eq_none s hb)))))))
+        (Lexer.blockComment.lexeme?_eq_none hb)))))))
     fun b _ => some (.blockComment b)
 
 /-- The comment or preprocessing token at `s`, which starts `/` with `t` after it. -/
@@ -314,7 +314,7 @@ theorem element?_eq_ppToken? {c w} (h : toList s = c :: w)
 /-- A preprocessing token that is no quote of the last kind is what `ppToken?` reads. -/
 private theorem ppToken?_of_lexeme (t : Lexeme (PreprocessingToken header) s)
     (h : (t.offset == 1 && quote? s) = false) : ppToken? header s = some (.ppToken t) :=
-  match (Lexer.preprocessingToken header).lexeme?_longest s t.offset_le t.take_offset with
+  match (Lexer.preprocessingToken header).lexeme?_longest t.offset_le t.take_offset with
   | ⟨t', ht', _⟩ =>
     have ht' : Lexer.preprocessingToken.lexeme? header s = some t' :=
       (Lexer.preprocessingToken.lexeme?_eq header s).trans ht'
@@ -340,7 +340,7 @@ theorem element?_of_ppToken_long (t : Lexeme (PreprocessingToken header) s) {c w
 theorem element?_of_lineComment (t : Lexeme LineComment s) {w} (h : toList s = '/' :: '/' :: w) :
     element? header s = some (.lineComment t) :=
   match next?_eq_some h with
-  | ⟨_, hu, hu'⟩ => match next?_eq_some hu', Lexer.lineComment.lexeme?_longest s t.offset_le
+  | ⟨_, hu, hu'⟩ => match next?_eq_some hu', Lexer.lineComment.lexeme?_longest t.offset_le
       t.take_offset with
     | ⟨_, hv, _⟩, ⟨t', ht', _⟩ => by
       simp [element?, slash?, Option.casesEq_some hu, Option.casesEq_some hv, lineCommentCold,
@@ -350,7 +350,7 @@ theorem element?_of_lineComment (t : Lexeme LineComment s) {w} (h : toList s = '
 theorem element?_of_blockComment (t : Lexeme BlockComment s) {w} (h : toList s = '/' :: '*' :: w) :
     element? header s = some (.blockComment t) :=
   match next?_eq_some h with
-  | ⟨_, hu, hu'⟩ => match next?_eq_some hu', Lexer.blockComment.lexeme?_longest s t.offset_le
+  | ⟨_, hu, hu'⟩ => match next?_eq_some hu', Lexer.blockComment.lexeme?_longest t.offset_le
       t.take_offset with
     | ⟨_, hv, _⟩, ⟨t', ht', _⟩ => by
       simp [element?, slash?, blockOrPartial, Option.casesEq_some hu, Option.casesEq_some hv,

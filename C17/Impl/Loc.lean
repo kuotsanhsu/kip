@@ -45,17 +45,17 @@ theorem line_step (p : Loc origin) {c q} (h : p.toPos.next? = some (c, q)) :
         (congrArg (List.count '\n') List.take_add_one).trans <|
           (List.count_append ..).trans (congr (congrArg (· + ·) p.line_eq.symm)
             (congrArg (fun o => (o.toList).count '\n') hc))
-    e.symm.subst (motive := fun n => _ = n)
-      (by by_cases h : c = '\n' <;> simp [h])
+    e.symm.subst $ by by_cases h : c = '\n' <;> simp [h]
 
-@[inline] def next? (p : Loc origin) : Option (Char × Loc origin) :=
+@[inline]
+def next? (p : Loc origin) : Option (Char × Loc origin) :=
   match h : p.toPos.next? with
   | none => none
-  | some (c, q) => some (c, ⟨q, if c = '\n' then p.line + 1 else p.line, p.line_step h⟩)
+  | some (c, q) => some ⟨c, q, if c = '\n' then p.line + 1 else p.line, p.line_step h⟩
 
 theorem map_next? (p : Loc origin) : p.next?.map (Prod.map id toPos) = p.toPos.next? :=
   next?.fun_cases_unfolding p (fun r => r.map (Prod.map id toPos) = p.toPos.next?)
-    (fun h => h.symm) (fun _ _ h => h.symm)
+    Eq.symm (fun _ _ => Eq.symm)
 
 instance : FiniteStream (Loc origin) Char where
   next?

@@ -233,7 +233,8 @@ theorem nonOtherRunN_eq (s : ρ) (n : Nat) : nonOtherRunN s n = nonOtherSpec.run
         Bool.false_eq_true, pickLonger_none_left]
 
 /-- `nonOtherSpec`, run by first-character dispatch. -/
-@[inline] def nonOther : Lexer NonOther := nonOtherSpec.refineRunN nonOtherRunN nonOtherRunN_eq
+@[inline]
+def nonOther : Lexer NonOther := nonOtherSpec.refineRunN nonOtherRunN nonOtherRunN_eq
 
 theorem lang_false {w} : (orFallback nonOther OtherChar).Lang w ↔ PreprocessingToken false w where
   mp h := match w, h with
@@ -254,7 +255,8 @@ theorem lang_false {w} : (orFallback nonOther OtherChar).Lang w ↔ Preprocessin
       .inr ⟨c, OtherChar.iff.mpr ⟨h₁, h₂, h₃, h₄, h₅, h₆, h₇⟩, rfl⟩
 
 /-- The tokens other than header names: `nonOther`, or else one `OtherChar`. -/
-@[inline] def withoutHeader : Lexer (PreprocessingToken false) :=
+@[inline]
+def withoutHeader : Lexer (PreprocessingToken false) :=
   (orFallback nonOther OtherChar).subst fun _ => lang_false
 
 theorem lang_true {w} : (longest headerName withoutHeader).Lang w ↔ PreprocessingToken true w where
@@ -279,90 +281,92 @@ theorem lang_true {w} : (longest headerName withoutHeader).Lang w ↔ Preprocess
 
 **DD 6.4p4** `Behavior.longestOverHeader`: `"a\"b"` is a string literal, though `"a\"` is a
 header name. -/
-@[inline] def withHeader : Lexer (PreprocessingToken true) :=
+@[inline]
+def withHeader : Lexer (PreprocessingToken true) :=
   (longest headerName withoutHeader).subst fun _ => lang_true
 
 end FiniteStream.Lexer.preprocessingToken
 
 /-- The verified lexer for preprocessing tokens, recognizing header names if `header`. -/
-@[inline] def FiniteStream.Lexer.preprocessingToken :
+@[inline]
+def FiniteStream.Lexer.preprocessingToken :
     (header : Bool) → Lexer (PreprocessingToken header)
   | false => preprocessingToken.withoutHeader
   | true => preprocessingToken.withHeader
 
 namespace FiniteStream.Lexer.preprocessingToken
 
-variable {ρ : Type} [FiniteStream ρ Char]
+variable {ρ : Type} [FiniteStream ρ Char] (header : Bool) (origin : ρ) (c : Char) (t : ρ)
 
 /-- The next preprocessing token at `origin`: "the longest sequence of characters that could
 constitute a preprocessing token" (§6.4p4), by `Lexeme.take_offset` and `Lexeme.le_offset`. -/
-@[specialize] def lexeme? (header : Bool) (origin : ρ) :
-    Option (Lexeme (PreprocessingToken header) origin) :=
+@[specialize]
+def lexeme? : Option (Lexeme (PreprocessingToken header) origin) :=
   -- Each branch names its lexer, so that its `runN` specializes to `ρ`.
   match header with | false => withoutHeader.lexeme? origin | true => withHeader.lexeme? origin
 
-theorem lexeme?_eq (header : Bool) (origin : ρ) :
-    lexeme? header origin = (preprocessingToken header).lexeme? origin :=
-  match header with | false | true => rfl
+theorem lexeme?_eq : lexeme? header origin = (preprocessingToken header).lexeme? origin :=
+  header.rec rfl rfl
 
 /-- `withHeader.lexeme?`, kept a call: header names are rare, and the scanner's loop that calls
 this stays small without a copy of `withHeader` inside it. -/
-@[noinline, specialize] def withHeaderCold (origin : ρ) :
-    Option (Lexeme (PreprocessingToken true) origin) :=
+@[noinline, specialize]
+def withHeaderCold : Option (Lexeme (PreprocessingToken true) origin) :=
   withHeader.lexeme? origin
 
 /-- Past its first character `c`, `withoutHeader` is `step`, or else `c` alone. -/
-theorem withoutHeader_runN_eq (origin : ρ) (c : Char) (t : ρ)
-    (hnext : next? origin = some (c, t)) :
-    withoutHeader.runN origin 0 =
-      (step origin c t 0 <|> if OtherChar c then some (t, 1) else none) := by
+theorem withoutHeader_runN_eq (hnext : next? origin = some (c, t)) :
+    withoutHeader.runN origin 0 = (step origin c t 0 <|> if OtherChar c then some (t, 1) else none) := by
   simp only [withoutHeader, subst, orFallback, nonOther, nonOtherRunN, sat, hnext, Nat.zero_add]
 
 /-- `lexeme?` for a caller that has read the first character, `c`, with `t` after it. Without
 header names, it goes straight to `step`. -/
-@[specialize] def lexemeFrom? (header : Bool) (origin : ρ) (c : Char) (t : ρ)
-    (hnext : next? origin = some (c, t)) : Option (Lexeme (PreprocessingToken header) origin) :=
+@[specialize]
+def lexemeFrom? (hnext : next? origin = some (c, t)) :
+    Option (Lexeme (PreprocessingToken header) origin) :=
   match header with
   | false => withoutHeader.lexemeOf origin _ (withoutHeader_runN_eq origin c t hnext)
   | true => withHeaderCold origin
 
-theorem lexemeFrom?_eq (header : Bool) (origin : ρ) (c : Char) (t : ρ)
-    (hnext : next? origin = some (c, t)) :
+theorem lexemeFrom?_eq (hnext : next? origin = some (c, t)) :
     lexemeFrom? header origin c t hnext = lexeme? header origin :=
   match header with
-  | false => withoutHeader.lexemeOf_eq origin _ _
+  | false => withoutHeader.lexemeOf_eq _ _
   | true => rfl
 
 end FiniteStream.Lexer.preprocessingToken
 
-theorem PreprocessingToken.not_nil {header : Bool} : ¬PreprocessingToken header [] :=
-  match header with
-  | false => (FiniteStream.Lexer.preprocessingToken false).not_nil rfl
-  | true => (FiniteStream.Lexer.preprocessingToken true).not_nil rfl
+namespace PreprocessingToken
+
+open FiniteStream.Lexer (preprocessingToken)
+
+theorem not_nil {header : Bool} : ¬PreprocessingToken header [] :=
+  (preprocessingToken header).not_nil (header.rec rfl rfl)
 
 /-! ## Decision procedures -/
 
-section
 variable {ρ : Type} [FiniteStream ρ Char]
 
 /-- Whether all of `s` is a preprocessing token. Instances call this rather than
 `(preprocessingToken header).accepts` because the compiler does not specialize inside an instance
 body. -/
-@[specialize] def PreprocessingToken.accepts (header : Bool) (s : ρ) : Bool :=
+@[specialize]
+def accepts (header : Bool) (s : ρ) : Bool :=
   match header with
-  | false => FiniteStream.Lexer.preprocessingToken.withoutHeader.accepts s
-  | true => FiniteStream.Lexer.preprocessingToken.withHeader.accepts s
+  | false => preprocessingToken.withoutHeader.accepts s
+  | true => preprocessingToken.withHeader.accepts s
 
-theorem PreprocessingToken.accepts_eq (header : Bool) (s : ρ) :
-    accepts header s = (FiniteStream.Lexer.preprocessingToken header).accepts s :=
-  match header with | false | true => rfl
+variable (header : Bool) (s : ρ)
 
-instance (header) (s : ρ) : Decidable (PreprocessingToken header (FiniteStream.toList s)) :=
-  decidable_of_iff (PreprocessingToken.accepts header s)
-    (Eq.subst (motive := (· = true ↔ _)) (PreprocessingToken.accepts_eq header s).symm
-      ((FiniteStream.Lexer.preprocessingToken header).accepts_iff s))
+theorem accepts_eq : accepts header s = (FiniteStream.Lexer.preprocessingToken header).accepts s :=
+  header.rec rfl rfl
 
-instance (header) : DecidablePred (PreprocessingToken header) :=
-  fun w => inferInstanceAs (Decidable (PreprocessingToken header (FiniteStream.toList w)))
+instance : Decidable (PreprocessingToken header (FiniteStream.toList s)) :=
+  decidable_of_iff (accepts header s)
+  $ (accepts_eq header s).symm.subst (motive := (· = true ↔ _))
+  $ (preprocessingToken header).accepts_iff s
 
-end
+instance : DecidablePred (PreprocessingToken header) :=
+  fun w => inferInstanceAs $ Decidable $ PreprocessingToken header $ FiniteStream.toList w
+
+end PreprocessingToken

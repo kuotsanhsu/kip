@@ -123,7 +123,8 @@ end StepRel
 
 /-- Take steps while `f` succeeds, carrying the count; each step must shorten the stream. A tail
 call, so a loop. -/
-@[inline] def iterateN (f : ρ → Nat → Option (ρ × Nat))
+@[inline]
+def iterateN (f : ρ → Nat → Option (ρ × Nat))
     (hf : ∀ s n t m, f s n = some (t, m) → (toList t).length < (toList s).length)
     (s : ρ) (n : Nat) : ρ × Nat :=
   match _h : f s n with
@@ -153,90 +154,91 @@ variable {ρ : Type} [FiniteStream ρ Char]
 
 /-- The longest prefix of `s` in `t`, adding the characters read to `n`. Not tail recursive: meant
 for short words. -/
-@[specialize] def runN (t : Trie) (s : ρ) (n : Nat) : Option (ρ × Nat) :=
-  match t with
-  | .node a [] => bif a then some (s, n) else none
-  | .node a cs =>
-    (match _h : next? s with
-     | some (c, s') => (cs.lookup c).bind fun t' => runN t' s' (n + 1)
-     | none => none).or (bif a then some (s, n) else none)
+@[specialize]
+def runN (t : Trie) (s : ρ) (n : Nat) : Option (ρ × Nat) :=
+  let a := t.accept
+  match t.children with
+  | [] => bif a then some (s, n) else none
+  | cs => suffices Option (ρ × Nat) from this.or $ bif a then some (s, n) else none
+    match _h : next? s with
+    | none => none
+    | some (c, s) => (cs.lookup c).bind (runN · s n.succ)
 termination_by (toList s).length
 decreasing_by exact length_lt _h
 
-private theorem map_or_bif {a : Bool} {s : ρ} {n : Nat} : ∀ o : Option (ρ × Nat),
+private
+theorem map_or_bif {a : Bool} {s : ρ} {n : Nat} : ∀ o : Option (ρ × Nat),
     (o.or (bif a then some (s, n) else none)).map (fun p : ρ × Nat => toList p.1) =
       (o.map fun p : ρ × Nat => toList p.1).or (bif a then some (toList s) else none) :=
   match a with
   | true => fun | none | some _ => rfl
   | false => fun | none | some _ => rfl
 
-theorem munch_runN : ∀ (t : _root_.Trie) (s : ρ) (n : Nat),
-    MaxMunch (t.contains · = true) (toList s) ((runN t s n).map fun p => toList p.1) :=
-  runN.induct_unfolding
-    (fun t s _ r => MaxMunch (t.contains · = true) (toList s) (r.map fun p => toList p.1))
-    (fun _ _ => ⟨fun | _, rfl => ⟨[], rfl, rfl⟩,
-      fun | [], _, _, e => ⟨_, rfl, [], e⟩ | _ :: _, _, h, _ => nomatch h⟩)
-    (fun _ _ => ⟨nofun, fun | [], _, h, _ => nomatch h | _ :: _, _, h, _ => nomatch h⟩)
-    fun s n a cs _ ih => Eq.subst (motive := MaxMunch _ (toList s)) (map_or_bif _).symm <|
-      match h : next? s with
-      | some (c, s') =>
-        have step (o : Option _root_.Trie) (hl : cs.lookup c = o) (hm : MaxMunch
-            (fun w => (_root_.Trie.node a cs).contains w) (c :: toList s')
-            (((o.bind fun t' => runN t' s' (n + 1)).map fun p : ρ × Nat => toList p.1).or
-              (bif a then some (c :: toList s') else none))) :
-            MaxMunch _ (toList s) ((((cs.lookup c).bind fun t' => runN t' s' (n + 1)).map
-              fun p : ρ × Nat => toList p.1).or (bif a then some (toList s) else none)) :=
-          Eq.subst (motive := fun l => MaxMunch _ l
-              ((((cs.lookup c).bind fun t' => runN t' s' (n + 1)).map
-                fun p : ρ × Nat => toList p.1).or (bif a then some l else none)))
-            (toList_of_next? h).symm (Eq.subst (motive := fun o => MaxMunch
-              (fun w => (_root_.Trie.node a cs).contains w) (c :: toList s')
-              (((o.bind fun t' => runN t' s' (n + 1)).map fun p : ρ × Nat => toList p.1).or
-                (bif a then some (c :: toList s') else none)))
-              hl.symm hm)
-        match hl : cs.lookup c with
-        | some t' => step _ hl <| (ih c s' h t').cons
-            (fun _ => by simp [_root_.Trie.contains, _root_.Trie.next, hl]) .rfl
-        | none => step _ hl <| MaxMunch.empty.cons
-            (fun _ => by simp [_root_.Trie.contains, _root_.Trie.next, hl]) .rfl
-      | none => Eq.subst (motive := fun l => MaxMunch _ l
-            ((none : Option (List Char)).or (bif a then some l else none)))
-          (next?_eq_none.mp h).symm (MaxMunch.nil .rfl)
+theorem munch_runN (t : Trie) (s : ρ) (n : Nat) :
+    MaxMunch (t.contains · = true) (toList s) ((runN t s n).map fun p => toList p.1) := by
+  fun_induction runN t s n with
+  | case1 t s _ _ hcs ha => exact {
+      sound | _, rfl => ⟨[], ha, rfl⟩
+      max | [], _, _, e => ⟨_, rfl, [], e⟩
+          | _ :: _, _, h, _ => by simp [Trie.contains, Trie.next, hcs] at h
+    }
+  | case2 t s _ _ hcs ha => exact {
+      sound := nofun
+      max | [], _, h, _ => nomatch h.symm.trans ha
+          | _ :: _, _, h, _ => by simp [Trie.contains, Trie.next, hcs] at h
+    }
+  | case3 t s n _ _ body ih =>
+    rw [map_or_bif]
+    dsimp only [body]
+    split
+    next h =>
+      rw [next?_eq_none.mp h]
+      exact MaxMunch.nil .rfl
+    next c s' h =>
+      rw [toList_of_next? h]
+      exact match hl : t.children.lookup c with
+      | some t' => (ih c s' h t').cons (fun _ => by simp [Trie.contains, Trie.next, hl]) .rfl
+      | none => MaxMunch.empty.cons (fun _ => by simp [Trie.contains, Trie.next, hl]) .rfl
 
 /-- From a trie without the empty word, the run is its child's at the first character. -/
-theorem runN_of_next? {t : _root_.Trie} (ha : t.accept = false) {s s' : ρ} {c : Char} {n : Nat}
-    (h : next? s = some (c, s')) : runN t s n = (t.next c).bind fun t' => runN t' s' (n + 1) :=
-  runN.induct_unfolding (motive := fun t s n r => t.accept = false → ∀ {c s'},
-      next? s = some (c, s') → r = (t.next c).bind fun t' => runN t' s' (n + 1))
-    (fun _ _ ha => nomatch (ha : true = false))
-    (fun _ _ _ _ _ _ => rfl)
-    (fun s _ a _ _ _ ha _ _ h => match h' : next? s with
-      | some (_, _) => match Option.some.inj (h'.symm.trans h) with
-        | rfl => match a, ha with | false, _ => Option.or_none
-      | none => nomatch h'.symm.trans h)
-    t s n ha h
+theorem runN_of_next? {t : Trie} (ha : t.accept = false) {s s' : ρ} {c : Char} {n : Nat}
+    (h : next? s = some (c, s')) : runN t s n = (t.next c).bind fun t' => runN t' s' (n + 1) := by
+  fun_cases runN t s n with
+  | case1 _ _ ha' => nomatch ha.symm.trans ha'
+  | case2 _ hcs _ => simp [Trie.next, hcs]
+  | case3 a _ body =>
+    dsimp only [a, body]
+    split
+    next h' => nomatch h'.symm.trans h
+    next c' s'' h' =>
+      cases Option.some.inj (h'.symm.trans h)
+      rw [ha]
+      exact Option.or_none
 
-private theorem steps_cond {a : Bool} {s u : ρ} {n m : Nat} :
+private
+theorem steps_cond {a : Bool} {s u : ρ} {n m : Nat} :
     (bif a then some (s, n) else none) = some (u, m) → StepRel s n u m :=
   match a with
   | false => nofun
   | true => fun h => match Option.some.inj h with | rfl => StepRel.refl s n
 
-theorem steps_runN : ∀ (t : _root_.Trie) (s : ρ) (n : Nat) {u m},
-    runN t s n = some (u, m) → StepRel s n u m :=
-  runN.induct_unfolding (fun _ s n r => ∀ {u m}, r = some (u, m) → StepRel s n u m)
-    (fun s n _ _ h => match Option.some.inj h with | rfl => StepRel.refl s n) (fun _ _ _ _ => nofun)
-    fun s n a cs _ ih => match h : next? s with
-      | some (c, s') => fun hr =>
-        have key : ∀ {u m} (o : Option (ρ × Nat)),
-            (cs.lookup c).bind (fun t' => runN t' s' (n + 1)) = o →
-            o.or (bif a then some (s, n) else none) = some (u, m) → StepRel s n u m
-          | _, _, some _, e, hr => match Option.bind_eq_some_iff.mp e with
-            | ⟨t', _, hr'⟩ => Eq.subst (motive := fun q : ρ × Nat => StepRel s n q.1 q.2)
-                (Option.some.inj hr) ((StepRel.step h n).trans (ih c s' h t' hr'))
-          | _, _, none, _, hr => steps_cond hr
-        key _ rfl hr
-      | none => steps_cond
+theorem steps_runN (t : Trie) (s : ρ) (n : Nat) {u m} :
+    runN t s n = some (u, m) → StepRel s n u m := by
+  fun_induction runN t s n with
+  | case1 => exact fun h => match Option.some.inj h with | rfl => StepRel.refl _ _
+  | case2 => nofun
+  | case3 t s n _ _ body ih =>
+    dsimp only [body]
+    split
+    next => exact steps_cond
+    next c s' h =>
+      match ho : (t.children.lookup c).bind (runN · s' n.succ) with
+      | none => exact steps_cond
+      | some p =>
+        intro hr
+        rcases Option.bind_eq_some_iff.mp ho with ⟨t', _, hr'⟩
+        cases Option.some.inj hr
+        exact (StepRel.step h n).trans (ih c s' h t' hr')
 
 end Trie
 
@@ -264,7 +266,8 @@ namespace Lexer
 variable {L L₁ L₂ : List Char → Prop}
 
 /-- The stream after the longest prefix in `L`, if there is one. -/
-@[inline] def run (f : Lexer L) {ρ : Type} [FiniteStream ρ Char] (s : ρ) : Option ρ :=
+@[inline]
+def run (f : Lexer L) {ρ : Type} [FiniteStream ρ Char] (s : ρ) : Option ρ :=
   (f.runN s 0).map Prod.fst
 
 theorem not_nil (f : Lexer L) (hn : f.nullable = false) : ¬L [] :=
@@ -280,7 +283,8 @@ theorem shorter (f : Lexer L) (hn : f.nullable = false) {ρ} [FiniteStream ρ Ch
       (congrArg List.length e).symm
 
 /-- One character satisfying `p`. -/
-@[inline] def sat (p : Char → Prop) [DecidablePred p] [CharClass p] : Lexer (Single p) where
+@[inline]
+def sat (p : Char → Prop) [DecidablePred p] [CharClass p] : Lexer (Single p) where
   runN s n := match next? s with
     | some (c, t) => if p c then some (t, n + 1) else none
     | none => none
@@ -317,7 +321,8 @@ theorem shorter (f : Lexer L) (hn : f.nullable = false) {ρ} [FiniteStream ρ Ch
   follow_ok | _, _, _, ⟨_, _, rfl⟩, ⟨_, _, e⟩ => nomatch e
 
 /-- The empty word. -/
-@[inline] def eps : Lexer (· = []) where
+@[inline]
+def eps : Lexer (· = []) where
   runN s n := some (s, n)
   munch _ _ := ⟨fun | _, rfl => ⟨[], rfl, rfl⟩, fun | _, _, rfl, e => ⟨_, rfl, [], e⟩⟩
   steps s n := fun {_ _} h => match Option.some.inj h with | rfl => StepRel.refl s n
@@ -330,7 +335,8 @@ theorem shorter (f : Lexer L) (hn : f.nullable = false) {ρ} [FiniteStream ρ Ch
 
 /-- `f`, or else `g`. Longest match is kept when `f` cannot match the empty word and no
 character can start both. -/
-@[inline] def orElse (f : Lexer L₁) (g : Lexer L₂) (hn : f.nullable = false := by decide)
+@[inline]
+def orElse (f : Lexer L₁) (g : Lexer L₂) (hn : f.nullable = false := by decide)
     (hd : f.first.Disjoint g.first := by decide) : Lexer fun w => L₁ w ∨ L₂ w where
   runN s n := f.runN s n <|> g.runN s n
   munch {ρ} _ s n :=
@@ -363,7 +369,8 @@ character can start both. -/
 
 /-- `f`, then `g`. Longest match is kept when no character that can continue a word of `f` can
 start a word of `g`. -/
-@[inline] def seq (f : Lexer L₁) (g : Lexer L₂) (hd : f.follow.Disjoint g.first := by decide) :
+@[inline]
+def seq (f : Lexer L₁) (g : Lexer L₂) (hd : f.follow.Disjoint g.first := by decide) :
     Lexer (Concat L₁ L₂) where
   runN s n := (f.runN s n).bind fun p => g.runN p.1 p.2
   munch {ρ} _ s n := MaxMunch.seq
@@ -412,7 +419,8 @@ theorem follow_star (f : Lexer L) (hn : f.nullable = false) (hd : f.follow.Disjo
 /-- Zero or more words of `f`, read greedily, in a loop that carries the count. Longest match is
 kept when `f` cannot match the empty word and no character that can continue a word of `f` can
 start one. -/
-@[inline] def many (f : Lexer L) (hn : f.nullable = false := by decide)
+@[inline]
+def many (f : Lexer L) (hn : f.nullable = false := by decide)
     (hd : f.follow.Disjoint f.first := by decide) : Lexer (Star L) where
   runN s n := some (iterateN f.runN (fun _ _ _ _ => f.shorter hn) s n)
   munch s n := iterateN.induct_unfolding f.runN (fun _ _ _ _ => f.shorter hn)
@@ -438,7 +446,8 @@ start one. -/
 abbrev Lang (_ : Lexer L) : List Char → Prop := L
 
 /-- The same lexer, for an equivalent language. -/
-@[inline] def subst (f : Lexer L₁) (h : ∀ w, L₁ w ↔ L₂ w) : Lexer L₂ :=
+@[inline]
+def subst (f : Lexer L₁) (h : ∀ w, L₁ w ↔ L₂ w) : Lexer L₂ :=
   have e : L₁ = L₂ := funext fun w => propext (h w)
   { f with
       munch := e.rec f.munch, nullable_ok := e.rec f.nullable_ok
@@ -446,7 +455,8 @@ abbrev Lang (_ : Lexer L) : List Char → Prop := L
 
 /-- The same lexer, run by `r`, which returns what `f.runN` returns: every proof carries over.
 This is how a plain loop takes the place of a composition of combinators. -/
-@[inline] abbrev refineRunN (f : Lexer L)
+@[inline]
+abbrev refineRunN (f : Lexer L)
     (r : ∀ {ρ : Type} [FiniteStream ρ Char], ρ → Nat → Option (ρ × Nat))
     (heq : ∀ {ρ : Type} [FiniteStream ρ Char] (s : ρ) (n : Nat), r s n = f.runN s n) : Lexer L :=
   { f with
@@ -461,7 +471,8 @@ variable {ρ : Type} [FiniteStream ρ Char]
 
 /-- The longest run of characters satisfying `p`, in a loop that builds no `Option` per
 character: what `star p` runs. -/
-@[specialize] def scanSat (p : Char → Prop) [DecidablePred p] (s : ρ) (n : Nat) : ρ × Nat :=
+@[specialize]
+def scanSat (p : Char → Prop) [DecidablePred p] (s : ρ) (n : Nat) : ρ × Nat :=
   match _h : next? s with
   | some (c, t) => if p c then scanSat p t (n + 1) else (s, n)
   | none => (s, n)
@@ -592,20 +603,25 @@ abbrev plus (p : Char → Prop) [DecidablePred p] [CharClass p] := (sat p).seq (
 abbrev eq (c : Char) := sat (· = c)
 
 /-- Of two runs from the same place, the one that read more, or the first on a tie. -/
-@[inline] def pickLonger {ρ : Type} (a b : Option (ρ × Nat)) : Option (ρ × Nat) :=
+@[inline]
+def pickLonger {ρ : Type} (a b : Option (ρ × Nat)) : Option (ρ × Nat) :=
   match a, b with
-  | some (t₁, m₁), some (t₂, m₂) => if m₂ ≤ m₁ then some (t₁, m₁) else some (t₂, m₂)
-  | some p, none => some p
-  | none, b => b
+  | some (_, m), some (_, n) => if m ≥ n then a else b
+  | some _, none => a
+  | none, _ => b
 
-@[simp] theorem pickLonger_none_left {ρ} (b : Option (ρ × Nat)) : pickLonger none b = b := rfl
-@[simp] theorem pickLonger_none_right {ρ} : ∀ a : Option (ρ × Nat), pickLonger a none = a
-  | none | some _ => rfl
+@[simp]
+theorem pickLonger_none_left {ρ} (b : Option (ρ × Nat)) : pickLonger none b = b := rfl
+
+@[simp]
+theorem pickLonger_none_right {ρ} (a : Option (ρ × Nat)) : pickLonger a none = a :=
+  a.rec rfl fun _ => rfl
 
 /-- The longer of the matches of `f` and `g`, or `f`'s on a tie: longest match with no side
 conditions, at the cost of running both and comparing the counts of characters they read. What
 can follow a word is forgotten, so `longest` is for the last step of a lexer. -/
-@[inline] def longest (f : Lexer L₁) (g : Lexer L₂) : Lexer fun w => L₁ w ∨ L₂ w where
+@[inline]
+def longest (f : Lexer L₁) (g : Lexer L₂) : Lexer fun w => L₁ w ∨ L₂ w where
   runN s n := pickLonger (f.runN s n) (g.runN s n)
   munch {ρ} _ s n := match ef : f.runN s n, eg : g.runN s n, f.munch s n, g.munch s n with
     | none, none, hf, hg => hf.or hg (fun _ => .inr) nofun nofun
@@ -684,14 +700,15 @@ nothing, since any match of `f` is at least as long. Runs `sat p` only then. -/
 
 /-- The longest of the words `ws`, as in a "one of" rule, read with their trie `t`: pass a
 top-level constant for `t`, so the trie is built once. -/
-@[inline] def oneOf (ws : List (List Char)) (t : Trie := .ofList ws)
+@[inline]
+def oneOf (ws : List (List Char)) (t : Trie := .ofList ws)
     (ht : t = .ofList ws := by rfl) : Lexer (· ∈ ws) where
   runN := Trie.runN t
   munch s n := Eq.subst (motive := fun P => MaxMunch P _ _)
     (funext fun w => propext (Eq.subst (motive := fun t' => t'.contains w = true ↔ w ∈ ws)
-      ht.symm (Trie.contains_ofList ws w)))
+      ht.symm Trie.contains_ofList))
     (Trie.munch_runN _ s n)
-  steps s n := fun {_ _} h => Trie.steps_runN _ s n h
+  steps := Trie.steps_runN _
   nullable := ws.contains []
   first := ws.filterMap fun w => w.head?.map fun c => (c, c)
   follow := ws.flatten.map fun c => (c, c)
@@ -706,7 +723,8 @@ top-level constant for `t`, so the trie is built once. -/
 variable {ρ : Type} [FiniteStream ρ Char]
 
 /-- The lexeme that a run `o` of `f` at `origin` gives, if it found one. -/
-@[inline] def lexemeOf (f : Lexer L) (origin : ρ) :
+@[inline]
+def lexemeOf (f : Lexer L) (origin : ρ) :
     (o : Option (ρ × Nat)) → f.runN origin 0 = o → Option (Lexeme L origin)
   | some (t, m), h =>
     have hs := f.steps origin 0 h
@@ -716,50 +734,59 @@ variable {ρ : Type} [FiniteStream ρ Char]
 
 /-- The lexeme of `L` at `origin`, if there is one: its position is built once, from the stream
 and count that `runN` returns. -/
-@[inline] def lexeme? (f : Lexer L) (origin : ρ) : Option (Lexeme L origin) :=
+@[inline]
+def lexeme? (f : Lexer L) (origin : ρ) : Option (Lexeme L origin) :=
   f.lexemeOf origin _ rfl
 
+variable {f : Lexer L} {origin : ρ}
+
 /-- Any run of `f` at `origin` gives the lexeme `lexeme?` does. -/
-theorem lexemeOf_eq (f : Lexer L) (origin : ρ) : ∀ o h, f.lexemeOf origin o h = f.lexeme? origin
+theorem lexemeOf_eq : ∀ o h, f.lexemeOf origin o h = f.lexeme? origin
   | _, rfl => rfl
 
-theorem lexemeOf_eq_none (f : Lexer L) (origin : ρ) :
-    ∀ o h, f.lexemeOf origin o h = none → MaxMunch L (toList origin) none
+theorem lexemeOf_eq_none : ∀ o h, f.lexemeOf origin o h = none → MaxMunch L (toList origin) none
   | none, h, _ =>
     Eq.subst (motive := fun o => MaxMunch L _ (o.map fun p => toList p.1)) h (f.munch origin 0)
 
 /-- `lexeme?` finds nothing only when no prefix at `origin` is a word of `L`. -/
-theorem lexeme?_eq_none (f : Lexer L) (origin : ρ) (h : f.lexeme? origin = none) :
-    MaxMunch L (toList origin) none :=
-  f.lexemeOf_eq_none origin _ rfl h
+theorem lexeme?_eq_none (h : f.lexeme? origin = none) : MaxMunch L (toList origin) none :=
+  lexemeOf_eq_none _ rfl h
 
 /-- The lexeme of a lexer whose language has the empty word: there always is one. -/
-@[inline] def lexemeOfEmpty (f : Lexer L) (h : L []) (origin : ρ) : Lexeme L origin :=
+@[inline]
+def lexemeOfEmpty (f : Lexer L) (h : L []) (origin : ρ) : Lexeme L origin :=
   match e : f.lexeme? origin with
   | some t => t
-  | none => ((f.lexeme?_eq_none origin e).max_none h rfl).elim
+  | none => nomatch (lexeme?_eq_none e).max_none h rfl
 
 /-- **Longest match.** If the first `k` characters at `origin` are a word of `L`, `lexeme?` returns
 a lexeme, and by `Lexeme.le_offset` it covers at least those `k` characters. -/
-theorem lexeme?_longest (f : Lexer L) (origin : ρ) {k : Nat} (hk : k ≤ (toList origin).length)
+theorem lexeme?_longest {k : Nat} (hk : k ≤ (toList origin).length)
     (h : L ((toList origin).take k)) : ∃ t ∈ f.lexeme? origin, k ≤ t.offset :=
-  match ht : f.lexeme? origin with
+  match e : f.lexeme? origin with
   | some t => ⟨t, rfl, t.le_offset hk h⟩
-  | none => ((f.lexeme?_eq_none origin ht).max_none h (List.take_append_drop k _).symm).elim
+  | none => nomatch (lexeme?_eq_none e).max_none h ((toList origin).take_append_drop k).symm
 
 /-- Whether all of `s` is a word of `L`. -/
-@[inline] def accepts (f : Lexer L) (s : ρ) : Bool :=
-  match f.runN s 0 with | some (t, _) => (next? t).isNone | none => false
+@[inline]
+def accepts (f : Lexer L) (s : ρ) : Bool := (f.runN s 0).casesOn false fun (t, _) => (next? t).isNone
 
-theorem accepts_iff (f : Lexer L) (s : ρ) : f.accepts s ↔ L (toList s) :=
-  show (match f.runN s 0 with | some (t, _) => (next? t).isNone | none => false) = true ↔ _ from
+theorem accepts_iff (s : ρ) : f.accepts s ↔ L (toList s) :=
+  show ((f.runN s 0).casesOn false fun (t, _) => (next? t).isNone) = true ↔ _ from
+  have := (toList s).append_nil.symm
   match f.runN s 0, f.munch s 0 with
-  | some _, m => ⟨fun hn => m.sound_some.elim fun p ⟨hp, e⟩ =>
-      Eq.subst (motive := L) (e.trans <| (congrArg (p ++ ·)
-        (next?_eq_none.mp (Option.isNone_iff_eq_none.mp hn))).trans (List.append_nil p)).symm hp,
-    fun hp => Option.isNone_iff_eq_none.mpr <| next?_eq_none.mpr <|
-      List.suffix_nil.mp (m.max_some hp (List.append_nil _).symm)⟩
-  | none, m => ⟨nofun, fun hp => (m.max_none hp (List.append_nil _).symm).elim⟩
+  | some v, m => {
+    mp hn := m.sound_some.elim fun p ⟨hp, e⟩ => suffices _ from this.symm.subst hp
+      calc toList s
+       _ = p ++ toList v.fst := e
+       _ = p ++ [] := congrArg _ $ next?_eq_none.mp $ Option.eq_none_of_isNone hn
+       _ = p := p.append_nil
+    mpr hp :=
+      Option.isNone_iff_eq_none.mpr $
+      next?_eq_none.mpr $
+      List.suffix_nil.mp (m.max_some hp this)
+  }
+  | none, m => {mp := nofun, mpr hp := (m.max_none hp this).elim}
 
 end Lexer
 

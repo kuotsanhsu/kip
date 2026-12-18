@@ -8,13 +8,13 @@ namespace IntegerConstant
 
 theorem accepts_chars (s : String) : accepts s.chars ↔ IntegerConstant s.toList :=
   Eq.subst (motive := fun l =>
-      FiniteStream.Lexer.integerConstant.accepts s.chars = true ↔ IntegerConstant l)
-    (String.toList_chars (s := s)) (FiniteStream.Lexer.integerConstant.accepts_iff s.chars)
+      FiniteStream.Lexer.integerConstant.accepts s.chars ↔ IntegerConstant l)
+    s.toList_chars (FiniteStream.Lexer.integerConstant.accepts_iff s.chars)
 
 theorem accepts_bytes (a : ByteArray.Small) :
     accepts (ByteArray.Cursor.start a) ↔ IntegerConstant (a.bytes.data.toList.map Char.ofUInt8) :=
   Eq.subst (motive := fun l =>
-      FiniteStream.Lexer.integerConstant.accepts (ByteArray.Cursor.start a) = true ↔
+      FiniteStream.Lexer.integerConstant.accepts (ByteArray.Cursor.start a) ↔
         IntegerConstant l)
     ByteArray.Cursor.toList_start
     (FiniteStream.Lexer.integerConstant.accepts_iff (ByteArray.Cursor.start a))
