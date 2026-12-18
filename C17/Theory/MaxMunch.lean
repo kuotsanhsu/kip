@@ -150,7 +150,7 @@ theorem split {u v r} (h : MaxMunch L₁ l (some r₁)) (hu : L₁ u) (hv : L₂
 /-- Lexing `L₁` and then `L₂` keeps longest match. -/
 theorem seq {σ τ} (m : σ → List γ) (m' : τ → List γ) {o : Option σ} {k : σ → Option τ}
     (h₁ : MaxMunch L₁ l (o.map m)) (h₂ : ∀ s, MaxMunch L₂ (m s) ((k s).map m')) :
-    MaxMunch (fun w => ∃ u v, L₁ u ∧ L₂ v ∧ w = u ++ v) l ((o.bind k).map m') :=
+    MaxMunch (fun w => ∃ u v, L₁ u ∧ L₂ v ∧ w = u ++ v) l ((o >>= k).map m') :=
   match o, h₁ with
   | none, h₁ => ⟨nofun, fun
     | _, _, ⟨_, _, hu, _, rfl⟩, e => (h₁.max_none hu (e.trans (List.append_assoc ..))).elim⟩

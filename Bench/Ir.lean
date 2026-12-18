@@ -18,7 +18,7 @@ def demangle (s : String) : String := Id.run do
   let mut i := 0
   let hex (k : Nat) (j : Nat) : Option Nat :=
     if j + k ≤ cs.size then
-      (List.range k).foldl (init := some 0) fun o d => o.bind fun v =>
+      (List.range k).foldl (init := some 0) fun o d => o >>= fun v =>
         let c := cs[j + d]!
         if c.isDigit then some (v * 16 + (c.toNat - 48))
         else if 'a' ≤ c ∧ c ≤ 'f' then some (v * 16 + (c.toNat - 87)) else none

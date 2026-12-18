@@ -67,14 +67,15 @@ inductive PPNumber : List Char → Prop
 <: :> <% %> %: %:%:
 ```
 -/
-def punctuators : List String :=
-  ["[", "]", "(", ")", "{", "}", ".", "->",
-   "++", "--", "&", "*", "+", "-", "~", "!",
-   "/", "%", "<<", ">>", "<", ">", "<=", ">=", "==", "!=", "^", "|", "&&", "||",
-   "?", ":", ";", "...",
-   "=", "*=", "/=", "%=", "+=", "-=", "<<=", ">>=", "&=", "^=", "|=",
-   ",", "#", "##",
-   "<:", ":>", "<%", "%>", "%:", "%:%:"]
+def punctuators : List String := [
+  "[", "]", "(", ")", "{", "}", ".", "->",
+  "++", "--", "&", "*", "+", "-", "~", "!",
+  "/", "%", "<<", ">>", "<", ">", "<=", ">=", "==", "!=", "^", "|", "&&", "||",
+  "?", ":", ";", "...",
+  "=", "*=", "/=", "%=", "+=", "-=", "<<=", ">>=", "&=", "^=", "|=",
+  ",", "#", "##",
+  "<:", ":>", "<%", "%>", "%:", "%:%:"
+]
 
 /-- §6.4.6p1  *punctuator*: one of the `punctuators`. -/
 def Punctuator (w : List Char) : Prop := w ∈ punctuators.map String.toList
@@ -136,12 +137,12 @@ Header names are recognized only if `header`.
   wins over a longer string literal.
 -/
 inductive PreprocessingToken (header : Bool) : List Char → Prop
-  | header_name w : header → HeaderName w → PreprocessingToken header w
-  | identifier w : Identifier w → PreprocessingToken header w
-  | pp_number w : PPNumber w → PreprocessingToken header w
+  | header_name        w : HeaderName        w → header → PreprocessingToken header w
+  | identifier         w : Identifier        w → PreprocessingToken header w
+  | pp_number          w : PPNumber          w → PreprocessingToken header w
   | character_constant w : CharacterConstant w → PreprocessingToken header w
-  | string_literal w : StringLiteral w → PreprocessingToken header w
-  | punctuator w : Punctuator w → PreprocessingToken header w
+  | string_literal     w : StringLiteral     w → PreprocessingToken header w
+  | punctuator         w : Punctuator        w → PreprocessingToken header w
   /-- each non-white-space character that cannot be one of the above
 
   * **DD 6.4p1, 6.4p3** `Behavior.otherCategory`: "cannot be one of the above" reads as: `[c]` is
@@ -150,6 +151,12 @@ inductive PreprocessingToken (header : Bool) : List Char → Prop
     `Behavior.partialToken`: an unterminated character constant or string literal ends up so.
   * **UB 5.2.1p3** `Behavior.nonBasicCharacter`: `c` is outside the basic source character set and
     phase 7 converts it to a token. -/
-  | other c : ¬WhiteSpace c → ¬HeaderName [c] → ¬Identifier [c] → ¬PPNumber [c] →
-      ¬CharacterConstant [c] → ¬StringLiteral [c] → ¬Punctuator [c] →
-      PreprocessingToken header [c]
+  | other c :
+      ¬WhiteSpace                c
+    ∧ ¬HeaderName               [c]
+    ∧ ¬Identifier               [c]
+    ∧ ¬PPNumber                 [c]
+    ∧ ¬CharacterConstant        [c]
+    ∧ ¬StringLiteral            [c]
+    ∧ ¬Punctuator               [c]
+    → PreprocessingToken header [c]

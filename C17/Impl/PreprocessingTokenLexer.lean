@@ -103,7 +103,8 @@ name; after a digit, a pp-number; after `.`, a pp-number or a punctuator; after 
 literal; after `'`, a character constant; after any other character, at most a punctuator, looked
 up in the trie from `c`. Identifiers and pp-numbers past their first character run on from `t`,
 without reading `c` again. -/
-@[specialize] def step (s : ρ) (c : Char) (t : ρ) (n : Nat) : Option (ρ × Nat) :=
+@[specialize]
+def step (s : ρ) (c : Char) (t : ρ) (n : Nat) : Option (ρ × Nat) :=
   if c == 'u' || c == 'U' || c == 'L' then
     pickLonger (some (identifierTail t (n + 1)))
       (pickLonger (characterConstantRunN s n) (stringLiteralRunN s n))
@@ -113,31 +114,36 @@ without reading `c` again. -/
   else if c == '.' then pickLonger (ppNumberRunN s n) (punctuatorRunN s n)
   else if c == '"' then stringLiteralRunN s n
   else if c == '\'' then characterConstantRunN s n
-  else (punctuator.trie.next c).bind fun t' => Trie.runN t' t (n + 1)
+  else punctuator.trie.next c >>= Trie.runN t n.succ
 
 /-- `step` at the first character of `s`. -/
-@[specialize] def nonOtherRunN (s : ρ) (n : Nat) : Option (ρ × Nat) :=
+@[specialize]
+def nonOtherRunN (s : ρ) (n : Nat) : Option (ρ × Nat) :=
   match next? s with | none => none | some (c, t) => step s c t n
 
 /-- After a nondigit, an identifier is the run of its rest. -/
-private theorem identifier_runN {s t : ρ} {c : Char} {n : Nat} (hnext : next? s = some (c, t))
+private
+theorem identifier_runN {s t : ρ} {c : Char} {n : Nat} (hnext : next? s = some (c, t))
     (hc : Nondigit c) : some (identifierTail t (n + 1)) = identifier.runN s n := by
   simp [identifierTail, identifier, identifierNondigit, subst, seq, orElse, sat, starOr, hnext, hc]
 
 /-- After a digit, a pp-number is the run of its rest. -/
-private theorem ppNumber_runN {s t : ρ} {c : Char} {n : Nat} (hnext : next? s = some (c, t))
+private
+theorem ppNumber_runN {s t : ρ} {c : Char} {n : Nat} (hnext : next? s = some (c, t))
     (hc : Digit c) : some (ppNumberTail t (n + 1)) = ppNumber.runN s n := by
   simp [ppNumberTail, ppNumber, ppNumber.head, subst, seq, orElse, sat, starOr, hnext, hc]
 
 /-- An identifier starts with a nondigit or a backslash. -/
-private theorem not_mem_identifier_first {c : Char} (hnd : ¬Nondigit c) (hbs : c ≠ '\\') :
+private
+theorem not_mem_identifier_first {c : Char} (hnd : ¬Nondigit c) (hbs : c ≠ '\\') :
     ¬identifier.first.Mem c := fun hm =>
   have : CharSet.Mem [('_', '_'), ('a', 'z'), ('A', 'Z'), ('\\', '\\')] c :=
     Eq.subst (motive := (CharSet.Mem · c)) (by decide : identifier.first = _) hm
   by char_ranges c [Nondigit]
 
 /-- A pp-number starts with a digit or `.`. -/
-private theorem not_mem_ppNumber_first {c : Char} (hd : ¬Digit c) (hdot : c ≠ '.') :
+private
+theorem not_mem_ppNumber_first {c : Char} (hd : ¬Digit c) (hdot : c ≠ '.') :
     ¬ppNumber.first.Mem c := fun hm =>
   have : CharSet.Mem [('0', '9'), ('.', '.')] c :=
     Eq.subst (motive := (CharSet.Mem · c)) (by decide : ppNumber.first = _) hm
@@ -150,9 +156,8 @@ theorem beq_fourth {c a b d q : Char} (h : (c == a || c == b || c == d || c == q
 
 /-- **First-character dispatch lexes as the longest match**: `nonOtherRunN` runs as
 `nonOtherSpec`. In each case of `step`, the lexers it skips cannot start with `c`. -/
-theorem nonOtherRunN_eq (s : ρ) (n : Nat) : nonOtherRunN s n = nonOtherSpec.runN s n :=
-  show (match next? s with | none => none | some (c, t) => step s c t n) =
-      nonOtherSpec.runN s n from
+theorem nonOtherRunN_eq (s : ρ) (n : Nat) : nonOtherSpec.runN s n = nonOtherRunN s n :=
+  show nonOtherSpec.runN s n = match next? s with | none => none | some (c, t) => step s c t n from
   match hnext : next? s with
   | none => by
     simp only [longest, runN_eq_none_of_eof identifier rfl hnext,
@@ -224,8 +229,8 @@ theorem nonOtherRunN_eq (s : ρ) (n : Nat) : nonOtherRunN s n = nonOtherSpec.run
       have hsl : ¬stringLiteral.first.Mem c := fun hm =>
         h6 (beq_fourth (hm.singletons fun c => c == 'u' || c == 'U' || c == 'L' || c == '"')
           (Bool.eq_false_of_ne_true h1))
-      have hpunct : (punctuator.trie.next c).bind (fun t' => Trie.runN t' t (n + 1)) =
-          punctuator.runN s n := (Trie.runN_of_next? (by decide) hnext).symm
+      have hpunct : punctuator.runN s n = punctuator.trie.next c >>= Trie.runN t n.succ :=
+        Trie.runN_of_next? (by decide) hnext
       by simp only [step, longest, h1, h2, h3, h4, h5, h6, h7, ↓reduceIte, hpunct,
         no identifier rfl (not_mem_identifier_first h2 fun e => h3 (beq_iff_eq.mpr e)),
         no characterConstant rfl hcc, no stringLiteral rfl hsl,
@@ -234,25 +239,23 @@ theorem nonOtherRunN_eq (s : ρ) (n : Nat) : nonOtherRunN s n = nonOtherSpec.run
 
 /-- `nonOtherSpec`, run by first-character dispatch. -/
 @[inline]
-def nonOther : Lexer NonOther := nonOtherSpec.refineRunN nonOtherRunN fun s n => (nonOtherRunN_eq s n).symm
+def nonOther : Lexer NonOther := nonOtherSpec.refineRunN nonOtherRunN nonOtherRunN_eq
 
 theorem lang_false {w} : (orFallback nonOther OtherChar).Lang w ↔ PreprocessingToken false w where
-  mp h := match w, h with
-    | _, .inl (.inl (.inl h)) => .identifier _ h
-    | _, .inl (.inl (.inr (.inl h))) => .character_constant _ h
-    | _, .inl (.inl (.inr (.inr h))) => .string_literal _ h
-    | _, .inl (.inr (.inl h)) => .pp_number _ h
-    | _, .inl (.inr (.inr h)) => .punctuator _ h
-    | _, .inr ⟨c, h, rfl⟩ => match OtherChar.iff.mp h with
-      | ⟨h₁, h₂, h₃, h₄, h₅, h₆, h₇⟩ => .other c h₁ h₂ h₃ h₄ h₅ h₆ h₇
-  mpr h := match w, h with
-    | _, .identifier _ h => .inl (.inl (.inl h))
-    | _, .character_constant _ h => .inl (.inl (.inr (.inl h)))
-    | _, .string_literal _ h => .inl (.inl (.inr (.inr h)))
-    | _, .pp_number _ h => .inl (.inr (.inl h))
-    | _, .punctuator _ h => .inl (.inr (.inr h))
-    | _, .other c h₁ h₂ h₃ h₄ h₅ h₆ h₇ =>
-      .inr ⟨c, OtherChar.iff.mpr ⟨h₁, h₂, h₃, h₄, h₅, h₆, h₇⟩, rfl⟩
+  mp
+    | .inl $ .inl $ .inl h        => .identifier         w h
+    | .inl $ .inl $ .inr $ .inl h => .character_constant w h
+    | .inl $ .inl $ .inr $ .inr h => .string_literal     w h
+    | .inl $ .inr $ .inl h        => .pp_number          w h
+    | .inl $ .inr $ .inr h        => .punctuator         w h
+    | .inr $ ⟨c, h, e⟩            => e.symm.subst $ .other c $ OtherChar.iff.mp h
+  mpr
+    | .identifier         _ h => .inl $ .inl $ .inl h
+    | .character_constant _ h => .inl $ .inl $ .inr $ .inl h
+    | .string_literal     _ h => .inl $ .inl $ .inr $ .inr h
+    | .pp_number          _ h => .inl $ .inr $ .inl h
+    | .punctuator         _ h => .inl $ .inr $ .inr h
+    | .other              c h => .inr ⟨c, OtherChar.iff.mpr h, rfl⟩
 
 /-- The tokens other than header names: `nonOther`, or else one `OtherChar`. -/
 @[inline]
@@ -260,22 +263,22 @@ def withoutHeader : Lexer (PreprocessingToken false) :=
   (orFallback nonOther OtherChar).subst fun _ => lang_false
 
 theorem lang_true {w} : (longest headerName withoutHeader).Lang w ↔ PreprocessingToken true w where
-  mp h := match w, h with
-    | _, .inl h => .header_name _ rfl h
-    | _, .inr (.identifier _ h) => .identifier _ h
-    | _, .inr (.pp_number _ h) => .pp_number _ h
-    | _, .inr (.character_constant _ h) => .character_constant _ h
-    | _, .inr (.string_literal _ h) => .string_literal _ h
-    | _, .inr (.punctuator _ h) => .punctuator _ h
-    | _, .inr (.other c h₁ h₂ h₃ h₄ h₅ h₆ h₇) => .other c h₁ h₂ h₃ h₄ h₅ h₆ h₇
-  mpr h := match w, h with
-    | _, .header_name _ _ h => .inl h
-    | _, .identifier _ h => .inr (.identifier _ h)
-    | _, .pp_number _ h => .inr (.pp_number _ h)
-    | _, .character_constant _ h => .inr (.character_constant _ h)
-    | _, .string_literal _ h => .inr (.string_literal _ h)
-    | _, .punctuator _ h => .inr (.punctuator _ h)
-    | _, .other c h₁ h₂ h₃ h₄ h₅ h₆ h₇ => .inr (.other c h₁ h₂ h₃ h₄ h₅ h₆ h₇)
+  mp
+    | .inl h                         => .header_name        w h rfl
+    | .inr $ .identifier         w h => .identifier         w h
+    | .inr $ .pp_number          w h => .pp_number          w h
+    | .inr $ .character_constant w h => .character_constant w h
+    | .inr $ .string_literal     w h => .string_literal     w h
+    | .inr $ .punctuator         w h => .punctuator         w h
+    | .inr $ .other              c h => .other              c h
+  mpr
+    | .header_name      _ h _ => .inl h
+    | .identifier         w h => .inr $ .identifier w h
+    | .pp_number          w h => .inr $ .pp_number w h
+    | .character_constant w h => .inr $ .character_constant w h
+    | .string_literal     w h => .inr $ .string_literal w h
+    | .punctuator         w h => .inr $ .punctuator w h
+    | .other              c h => .inr $ .other c h
 
 /-- Header names and the other tokens, by longest match.
 

@@ -291,13 +291,13 @@ private theorem elim_cons {a v} {P : Prop} (h : PreprocessingToken header (a :: 
     (hp : a ∈ punctuatorHeads → Punctuator (a :: v) → P)
     (ho : v = [] → ¬Punctuator [a] → P) : P :=
   match h with
-  | .header_name _ hb h => hh hb (match h.head with | ⟨_, rfl, h'⟩ => h') h
+  | .header_name _ h hb => hh hb (match h.head with | ⟨_, rfl, h'⟩ => h') h
   | .identifier _ h => hi (match h.head with | ⟨_, rfl, h'⟩ => h') h
   | .pp_number _ h => hn (match h.head with | ⟨_, rfl, h'⟩ => h'.imp_right (·.1)) h
   | .character_constant _ h => hc (match h.head with | ⟨_, rfl, h'⟩ => h') h
   | .string_literal _ h => hs (match h.head with | ⟨_, rfl, h'⟩ => h') h
   | .punctuator _ h => hp (h.head a rfl) h
-  | .other _ _ _ _ _ _ _ np => ho rfl np
+  | .other _ ⟨_, _, _, _, _, _, np⟩ => ho rfl np
 
 /-- **An identifier ends** before a character that continues no identifier and is no quote (a quote
 could make it an encoding prefix). -/

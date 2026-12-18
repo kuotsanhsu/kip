@@ -170,14 +170,14 @@ variable {ρ : Type} [FiniteStream ρ Char]
 /-- The longest prefix of `s` in `t`, adding the characters read to `n`. Not tail recursive: meant
 for short words. -/
 @[specialize]
-def runN (t : Trie) (s : ρ) (n : Nat) : Option (ρ × Nat) :=
-  let a := t.accept
+def runN (s : ρ) (n : Nat) (t : Trie) : Option (ρ × Nat) :=
+  letI o := bif t.accept then some (s, n) else none
   match t.children with
-  | [] => bif a then some (s, n) else none
-  | cs => suffices Option (ρ × Nat) from this.or $ bif a then some (s, n) else none
+  | [] => o
+  | cs => suffices Option (ρ × Nat) from this.or $ o
     match _h : next? s with
     | none => none
-    | some (c, s) => (cs.lookup c).bind (runN · s n.succ)
+    | some (c, s) => cs.lookup c >>= runN s n.succ
 termination_by (toList s).length
 decreasing_by exact length_lt _h
 
@@ -190,19 +190,19 @@ theorem map_or_bif {a : Bool} {s : ρ} {n : Nat} : ∀ o : Option (ρ × Nat),
   | false => fun | none | some _ => rfl
 
 theorem munch_runN (t : Trie) (s : ρ) (n : Nat) :
-    MaxMunch (t.contains · = true) (toList s) ((runN t s n).map fun p => toList p.1) := by
-  fun_induction runN t s n with
-  | case1 t s _ _ hcs ha => exact {
+    MaxMunch (t.contains · = true) (toList s) ((runN s n t).map fun p => toList p.1) := by
+  fun_induction runN s n t with
+  | case1 t s _ hcs ha => exact {
       sound | _, rfl => ⟨[], ha, rfl⟩
       max | [], _, _, e => ⟨_, rfl, [], e⟩
           | _ :: _, _, h, _ => by simp [Trie.contains, Trie.next, hcs] at h
     }
-  | case2 t s _ _ hcs ha => exact {
+  | case2 t s _ hcs ha => exact {
       sound := nofun
       max | [], _, h, _ => nomatch h.symm.trans ha
           | _ :: _, _, h, _ => by simp [Trie.contains, Trie.next, hcs] at h
     }
-  | case3 t s n _ _ body ih =>
+  | case3 s n t _ body ih =>
     rw [map_or_bif]
     dsimp only [body]
     split
@@ -217,11 +217,11 @@ theorem munch_runN (t : Trie) (s : ρ) (n : Nat) :
 
 /-- From a trie without the empty word, the run is its child's at the first character. -/
 theorem runN_of_next? {t : Trie} (ha : t.accept = false) {s s' : ρ} {c : Char} {n : Nat}
-    (h : next? s = some (c, s')) : runN t s n = (t.next c).bind fun t' => runN t' s' (n + 1) := by
-  fun_cases runN t s n with
-  | case1 _ _ ha' => nomatch ha.symm.trans ha'
-  | case2 _ hcs _ => simp [Trie.next, hcs]
-  | case3 a _ body =>
+    (h : next? s = some (c, s')) : runN s n t = t.next c >>= runN s' n.succ := by
+  fun_cases runN s n t with
+  | case1 _ ha' => nomatch ha.symm.trans ha'
+  | case2 hcs _ => simp [Trie.next, hcs]
+  | case3 a body =>
     dsimp only [a, body]
     split
     next h' => nomatch h'.symm.trans h
@@ -233,21 +233,19 @@ theorem runN_of_next? {t : Trie} (ha : t.accept = false) {s s' : ρ} {c : Char} 
 private
 theorem steps_cond {a : Bool} {s u : ρ} {n m : Nat} :
     (bif a then some (s, n) else none) = some (u, m) → StepRel s n u m :=
-  match a with
-  | false => nofun
-  | true => fun h => match Option.some.inj h with | rfl => StepRel.refl
+  a.rec nofun fun | rfl => StepRel.refl
 
 theorem steps_runN (t : Trie) (s : ρ) (n : Nat) {u m} :
-    runN t s n = some (u, m) → StepRel s n u m := by
-  fun_induction runN t s n with
+    runN s n t = some (u, m) → StepRel s n u m := by
+  fun_induction runN s n t with
   | case1 => exact fun h => match Option.some.inj h with | rfl => StepRel.refl
   | case2 => nofun
-  | case3 t s n _ _ body ih =>
+  | case3 s n t _ body ih =>
     dsimp only [body]
     split
     next => exact steps_cond
     next c s' h =>
-      match ho : (t.children.lookup c).bind (runN · s' n.succ) with
+      match ho : t.children.lookup c >>= runN s' n.succ with
       | none => exact steps_cond
       | some p =>
         intro hr
@@ -286,7 +284,7 @@ def run (f : Lexer L) {ρ : Type} [FiniteStream ρ Char] (s : ρ) : Option ρ :=
   (f.runN s 0).map Prod.fst
 
 theorem not_nil (f : Lexer L) (hn : f.nullable = false) : ¬L [] :=
-  fun h => nomatch hn.symm.trans (f.nullable_ok h)
+  Bool.noConfusion ∘ hn.symm.trans ∘ f.nullable_ok
 
 /-- A lexer that cannot match the empty word moves forward. -/
 theorem shorter (f : Lexer L) (hn : f.nullable = false) {ρ} [FiniteStream ρ Char] {s t : ρ}
@@ -330,9 +328,7 @@ def sat (p : Char → Prop) [DecidablePred p] [CharClass p] : Lexer (Single p) w
   first := CharClass.ranges p
   follow := []
   nullable_ok := nofun
-  first_ok
-    | ⟨_, hd, e⟩ =>
-      Eq.mp (congrArg (CharClass.ranges p).Mem (List.cons.inj e).1.symm) (CharClass.mem _ hd)
+  first_ok {c v} h := match c, v, h with | _, [], ⟨w, hd, rfl⟩ => CharClass.mem w hd
   follow_ok | _, _, _, ⟨_, _, rfl⟩, ⟨_, _, e⟩ => nomatch e
 
 /-- The empty word. -/
@@ -346,7 +342,7 @@ def eps : Lexer (· = []) where
   follow := []
   nullable_ok _ := rfl
   first_ok := nofun
-  follow_ok | _, _, _, rfl => nofun
+  follow_ok := nofun
 
 /-- `f`, or else `g`. Longest match is kept when `f` cannot match the empty word and no
 character can start both. -/
@@ -427,24 +423,26 @@ start one. -/
 @[inline]
 def many (f : Lexer L) (hn : f.nullable = false := by decide)
     (hd : f.follow.Disjoint f.first := by decide) : Lexer (Star L) where
-  runN s n := some (iterateN f.runN (fun _ _ _ _ => f.shorter hn) s n)
-  munch s n := iterateN.induct_unfolding f.runN (fun _ _ _ _ => f.shorter hn)
-    (fun s _ r => MaxMunch (Star L) (toList s) (some (toList r.1)))
-    (fun s n _ _ e ih => (Eq.subst (motive := fun o => MaxMunch L _ (o.map fun p => toList p.1)) e
-      (f.munch s n)).star (f.follow_star hn hd) ih)
-    (fun s n e => (Eq.subst (motive := fun o => MaxMunch L _ (o.map fun p => toList p.1)) e
-      (f.munch s n)).star_none) s n
-  steps s n := fun {_ _} he =>
-    Eq.subst (motive := fun p => StepRel s n p.1 p.2) (Option.some.inj he) <|
-      iterateN.induct_unfolding f.runN (fun _ _ _ _ => f.shorter hn)
-        (fun s n r => StepRel s n r.1 r.2)
-        (fun s n _ _ e ih => (f.steps s n e).trans ih) (fun _ _ _ => StepRel.refl) s n
+  runN s n := some $ iterateN f.runN (fun _ _ _ _ => f.shorter hn) s n
+  munch s m := iterateN.induct_unfolding f.runN (fun _ _ _ _ => f.shorter hn)
+    (fun s _ (t, _) => MaxMunch (Star L) (toList s) (some (toList t)))
+    (fun s m _ _ e => let motive := MaxMunch L _ ∘ Option.map (toList ∘ Prod.fst)
+      e.subst (motive := motive) (f.munch s m) |>.star (f.follow_star hn hd))
+    (fun s m e => let motive := MaxMunch L _ ∘ Option.map (toList ∘ Prod.fst)
+      e.subst (motive := motive) (f.munch s m) |>.star_none)
+    s m
+  steps s m _ _ he := (Option.some.inj he).subst (motive := fun (t, n) => StepRel s m t n) $
+    iterateN.induct_unfolding f.runN (fun _ _ _ _ => f.shorter hn)
+      (fun s m (t, n) => StepRel s m t n)
+      (fun s m _ _ e => (f.steps s m e).trans)
+      (fun _ _ _ => StepRel.refl)
+      s m
   nullable := true
   first := f.first
   follow := f.follow ++ f.first
   nullable_ok _ := rfl
   first_ok h := match h.head (f.not_nil hn) with | ⟨_, _, hc, _⟩ => f.first_ok hc
-  follow_ok _ _ _ h h' := CharSet.mem_append.mpr <|
+  follow_ok _ _ _ h h' := CharSet.mem_append.mpr $
     Star.follow (f.not_nil hn) (f.follow_star hn hd) f.follow_ok (fun _ _ => f.first_ok) h h'
 
 /-- The language `f` lexes. -/
@@ -470,7 +468,7 @@ abbrev refineRunN (f : Lexer L)
   { f with
     runN := r
     munch s n := (heq s n).rec (f.munch s n)
-    steps {_} _ s n := f.steps s n ∘ (heq s n).trans
+    steps s n := f.steps s n ∘ (heq s n).trans
   }
 
 section Loops
@@ -705,7 +703,7 @@ top-level constant for `t`, so the trie is built once. -/
 @[inline]
 def oneOf (ws : List (List Char)) (t : Trie := .ofList ws) (ht : t = .ofList ws := by rfl) :
     Lexer ws.Mem where
-  runN := Trie.runN t
+  runN s n := Trie.runN s n t
   munch s n :=
     suffices (t.contains · = true) = ws.Mem from this.rec (Trie.munch_runN t s n)
     funext fun w => suffices t.contains w = true ↔ w ∈ ws from propext this
