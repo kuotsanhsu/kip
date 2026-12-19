@@ -220,56 +220,27 @@ where
     · exact Nat.sub_lt_of_eq_add hlt c.utf8Size_pos
         (toNat_add_of_le hs (ByteArray.le_size_of_utf8DecodeChar?_eq_some hd))
 
-section
-variable {a : ByteArray} {hs : a.size < USize.size} {i : USize} {hi : i.toNat ≤ a.size}
-
-theorem loop_ascii (h : i < a.usize) (hb : a.uget i ((ByteArray.lt_usize_iff hs).mp h) < 0x80)
-    {hi' : (i + 1).toNat ≤ a.size} :
-    firstErrorFast.loop a hs i hi = firstErrorFast.loop a hs (i + 1) hi' :=
-  (firstErrorFast.loop.eq_1 ..).trans ((dite_eq_left h).trans (ite_eq_left hb))
-
-theorem loop_none (h : i < a.usize) (hb : ¬a.uget i ((ByteArray.lt_usize_iff hs).mp h) < 0x80)
-    (hd : a.utf8DecodeChar? i.toNat = none) : firstErrorFast.loop a hs i hi = some i.toNat :=
-  (firstErrorFast.loop.eq_1 ..).trans
-    ((dite_eq_left h).trans ((ite_eq_right hb).trans (Option.casesEq_none hd)))
-
-theorem loop_some {c : Char} (h : i < a.usize)
-    (hb : ¬a.uget i ((ByteArray.lt_usize_iff hs).mp h) < 0x80)
-    (hd : a.utf8DecodeChar? i.toNat = some c) {hi' : (i + c.utf8Size.toUSize).toNat ≤ a.size} :
-    firstErrorFast.loop a hs i hi = firstErrorFast.loop a hs (i + c.utf8Size.toUSize) hi' :=
-  (firstErrorFast.loop.eq_1 ..).trans
-    ((dite_eq_left h).trans ((ite_eq_right hb).trans (Option.casesEq_some hd)))
-
-theorem loop_ge (h : ¬i < a.usize) : firstErrorFast.loop a hs i hi = none :=
-  (firstErrorFast.loop.eq_1 ..).trans (dite_eq_right h)
-
-end
-
 /-- The refinement scans as the model does. -/
-theorem loop_eq {a : ByteArray} {hs : a.size < USize.size} {i : USize} {hi : i.toNat ≤ a.size} :
-    firstErrorFast.loop a hs i hi = firstError?.go a i.toNat hi :=
-  firstErrorFast.loop.induct a hs
-    (motive := fun i hi => firstErrorFast.loop a hs i hi = firstError?.go a i.toNat hi)
-    (fun i _ h hlt hb ih => (loop_ascii h hb).trans <| ih.trans <|
-      (go_congr ((toNat_succ_of_lt hs hlt).trans
-        (congrArg (i.toNat + ·) (utf8Size_ofUInt8 hb).symm))).trans
-      (go_of_some hlt (utf8DecodeChar?_of_lt hlt hb)).symm)
-    (fun i _ h hlt hb ih => match hd : a.utf8DecodeChar? i.toNat with
-      | none => (loop_none h hb hd).trans (go_of_none hlt hd).symm
-      | some c => (loop_some h hb hd).trans <| (ih c hd).trans <|
-          (go_congr (toNat_add_of_le hs (ByteArray.le_size_of_utf8DecodeChar?_eq_some hd))).trans
-          (go_of_some hlt hd).symm)
-    (fun _ _ h => (loop_ge h).trans
-      (go_of_ge fun hlt => h ((ByteArray.lt_usize_iff hs).mpr hlt)).symm)
-    i hi
+theorem loop_eq {a : ByteArray} {hs : a.size < USize.size} :
+    ∀ (i : USize) (hi : i.toNat ≤ a.size),
+      firstError?.go a i.toNat hi = firstErrorFast.loop a hs i hi :=
+  firstErrorFast.loop.induct_unfolding a hs
+    (motive := fun i hi r => firstError?.go a i.toNat hi = r)
+    (fun i _ _ hlt hb ih =>
+      (go_of_some hlt (utf8DecodeChar?_of_lt hlt hb)).trans $
+        (go_congr $ (congrArg (i.toNat + ·) (utf8Size_ofUInt8 hb)).trans
+          (toNat_succ_of_lt hs hlt).symm).trans ih)
+    (fun i _ _ hlt _ ih => (a.utf8DecodeChar? i.toNat).casesEq rfl
+      (fun hd => (Option.casesEq_none hd).symm.subst (motive := (_ = ·)) (go_of_none hlt hd))
+      (fun c hd =>
+        (go_of_some hlt hd).trans $
+          (go_congr (toNat_add_of_le hs (ByteArray.le_size_of_utf8DecodeChar?_eq_some hd)).symm).trans $
+          (Option.casesEq_some hd).symm.subst (motive := (_ = ·)) (ih c hd)))
+    (fun _ _ h => go_of_ge fun hlt => h ((ByteArray.lt_usize_iff hs).mpr hlt))
 
 @[csimp]
 theorem firstError?_eq_firstErrorFast : @firstError? = @firstErrorFast := funext fun a =>
-  show firstError?.go a 0 (Nat.zero_le _) = (if hs : a.size < USize.size then
-      firstErrorFast.loop a hs 0 (Nat.zero_le _) else firstError?.go a 0 (Nat.zero_le _)) from
-  if hs : a.size < USize.size then
-    (loop_eq (hs := hs) (i := 0)).symm.trans (Eq.symm (dite_eq_left hs))
-  else Eq.symm (dite_eq_right hs)
+  firstErrorFast.fun_cases_unfolding a (firstError? a = ·) (fun _ => loop_eq 0 _) (fun _ => rfl)
 
 /-! ## Validated sources -/
 
@@ -340,8 +311,8 @@ namespace Cursor
 
 variable {s : Source}
 
-theorem ext {c d : Cursor s} (h : c.pos = d.pos) : c = d := by
-  cases c; cases d; subst h; rfl
+theorem ext : ∀ {c d : Cursor s}, c.pos = d.pos → c = d
+  | ⟨_, _, _⟩, ⟨_, _, _⟩, rfl => rfl
 
 /-- The cursor at the first character. -/
 @[inline]
@@ -420,13 +391,11 @@ theorem next?_ascii (c : Cursor s) (h : c.pos.toNat < s.bytes.size)
   (dite_eq_left (s.lt_iff.mpr h)).trans (congrArg some (step_of_lt c h hb))
 
 @[csimp]
-theorem next?_eq_nextFast? : @next? = @nextFast? := funext fun s => funext fun c =>
-  if h : c.pos < s.usize then
-    have hlt := c.lt_of_lt_usize h
-    if hb : s.bytes.uget c.pos hlt < 0x80 then
-      (c.next?_ascii hlt hb).trans (Eq.symm ((dite_eq_left h).trans (dite_eq_left hb)))
-    else (dite_eq_left h).trans (Eq.symm ((dite_eq_left h).trans (dite_eq_right hb)))
-  else (dite_eq_right h).trans (Eq.symm (dite_eq_right h))
+theorem next?_eq_nextFast? : @next? = @nextFast? := funext fun _ => funext fun c =>
+  nextFast?.fun_cases_unfolding c (c.next? = ·)
+    (fun _ hlt hb => c.next?_ascii hlt hb)
+    (fun h _ _ => dite_eq_left h)
+    (fun h => dite_eq_right h)
 
 /-- What `next?` reads is the character decoded at the cursor, and it moves past its bytes. -/
 theorem next?_eq_some {c d : Cursor s} {ch : Char} (h : c.next? = some (ch, d)) :

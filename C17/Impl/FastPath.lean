@@ -132,8 +132,7 @@ theorem Span.toOffset {c d : Utf8.Cursor s} {w : List Char} (h : Span c d w) :
   offset := n
   offset_le := match h with | ⟨_, hs, hn⟩ => by simp [hn, hs.toList_eq]
   drop_offset := match h with | ⟨_, hs, hn⟩ => by simp [hn, hs.toList_eq]
-  after_eq := match h with
-    | ⟨_, hs, hn⟩ => Eq.subst (motive := (ofCursor d = drop p ·)) hn.symm hs.drop_eq.symm
+  after_eq := match n, h with | _, ⟨_, hs, rfl⟩ => hs.drop_eq.symm
   longest := hm
 
 /-- A word of `L` read from `c` to `d` is the longest, if `d` is the end, or a plain byte through
@@ -229,9 +228,8 @@ theorem space_munch (c : Utf8.Cursor s)
       (some (toList (ofCursor (skip Plain.isSpace Plain.plain_of_space c)))) :=
   match skip_spec Plain.isSpace Plain.plain_of_space c with
   | ⟨_, hs, hw⟩ =>
-    munch_of_stop hs (fun x hx => match hw x hx with
-        | ⟨b, hb, e⟩ => Eq.subst (motive := WhiteSpace) e.symm
-            ((Plain.space_iff b (Plain.plain_of_space b hb)).mp hb))
+    munch_of_stop hs (fun x hx => match x, hw x hx with
+        | _, ⟨b, hb, rfl⟩ => (Plain.space_iff b (Plain.plain_of_space b hb)).mp hb)
       (h.imp id fun ⟨hlt, hb⟩ => ⟨hlt, hb, fun _ hx =>
         Bool.false_ne_true ((skip_stop Plain.isSpace Plain.plain_of_space c hlt).symm.trans
           ((Plain.space_iff _ hb).mpr (hx _ (List.mem_append_right _ (.head _)))))⟩)
@@ -295,15 +293,11 @@ theorem ident_munch {header} (c : Utf8.Cursor s) (hlt : c.pos.toNat < s.bytes.si
   run_munch _ _ Plain.identStop Plain.identStop_plain c hlt (Plain.ident_of_nondigit _ ha).2
     (fun _ hw => .identifier _ (Identifier.append
       (.nondigit _ (.inl ⟨_, fa.1.1, rfl⟩))
-      fun y hy => match hw y hy with
-        | ⟨b, hb, e⟩ =>
-          Eq.subst (motive := fun x => Nondigit x ∨ Digit x) e.symm (Plain.ident b hb)))
+      fun y hy => match y, hw y hy with | _, ⟨b, hb, rfl⟩ => Plain.ident b hb))
     (fun _ b _ hw hb hq =>
       let ⟨h1, h2⟩ := Bool.and_eq_true_iff.mp hb
       PreprocessingToken.identifier_stop fa.1
-        (fun y hy => match hw y hy with
-          | ⟨b, hb, e⟩ =>
-            Eq.subst (motive := fun x => Nondigit x ∨ Digit x) e.symm (Plain.ident b hb))
+        (fun y hy => match y, hw y hy with | _, ⟨b, hb, rfl⟩ => Plain.ident b hb)
         (Plain.not_ident b h1 (by simp [hq]) h2)) h
 
 /-- **A preprocessing number of plain bytes** is the longest preprocessing token, if the byte
@@ -320,9 +314,7 @@ theorem number_munch {header} (c : Utf8.Cursor s) (hlt : c.pos.toNat < s.bytes.s
   have fa := Plain.digit _ ha
   run_munch _ _ Plain.numberStop Plain.numberStop_plain c hlt (Plain.number_of_digit _ ha)
     (fun _ hw => .pp_number _ (PPNumber.append (.digit _ fa.1.1)
-      fun y hy => match hw y hy with
-        | ⟨b, hb, e⟩ =>
-          Eq.subst (motive := fun x => Nondigit x ∨ Digit x ∨ x = '.') e.symm (Plain.number b hb)))
+      fun y hy => match y, hw y hy with | _, ⟨b, hb, rfl⟩ => Plain.number b hb))
     (fun _ b _ _ hb hq =>
       let ⟨h12, h3⟩ := Bool.and_eq_true_iff.mp hb
       let ⟨h1, h2⟩ := Bool.and_eq_true_iff.mp h12
@@ -427,8 +419,7 @@ theorem lineComment_munch (c : Utf8.Cursor s) (hlt : c.pos.toNat < s.bytes.size)
       ((c.ascii hlt (Plain.lt_of_plain _ ha')).ascii h1 (Plain.lt_of_plain _ hb')) with
   | ⟨w, hs, hw⟩ =>
     munch_of_stop ((Span.ofEq₂ c hlt ha' h1 hb' (x := '/') (y := '/') ha hb).trans hs)
-      ⟨w, rfl, fun y hy => match hw y hy with
-        | ⟨b, hb, e⟩ => Eq.subst (motive := (· ≠ '\n')) e.symm (Plain.lineChar b hb).2⟩
+      ⟨w, rfl, fun y hy => match y, hw y hy with | _, ⟨b, hb, rfl⟩ => (Plain.lineChar b hb).2⟩
       (hstop.imp id fun ⟨hd, hnl⟩ =>
         ⟨hd, Plain.plain_of_eq (beq_iff_eq.mp hnl), fun _ ⟨_, hv, hno⟩ =>
           hno '\n' (Eq.subst (motive := ('\n' ∈ ·)) (List.cons.inj (List.cons.inj hv).2).2
@@ -561,19 +552,19 @@ theorem skipBlock_spec (star : Bool) (c : Utf8.Cursor s) {d : Utf8.Cursor s}
     (hp : Plain.isPlain (byte p.inner.inner hlt))
     (hne : Char.ofUInt8 (byte p.inner.inner hlt) ≠ '/' ∧
       Char.ofUInt8 (byte p.inner.inner hlt) ≠ '\'' ∧ Char.ofUInt8 (byte p.inner.inner hlt) ≠ '"')
-    (t : Lexeme (PreprocessingToken header) p) : {x // x = element? header p} :=
-  ⟨some (.ppToken t), (element?_of_ppToken t (toList_plain p.inner.inner hlt hp) hne).symm⟩
+    (t : Lexeme (PreprocessingToken header) p) : {x // element? header p = x} :=
+  ⟨some (.ppToken t), element?_of_ppToken t (toList_plain p.inner.inner hlt hp) hne⟩
 
 /-- The comment or preprocessing token at `p`, each branch with its proof that it is `element?`:
 comments, identifiers, numbers, literals and punctuators of plain bytes are read here, by their
 first byte, and the rest by the verified lexers.
-The type is the specification: `{x // x = element? header p}` has one inhabitant.
+The type is the specification: `{x // element? header p = x}` has one inhabitant.
 
 Every branch ends in `k`, given the branch's `Route` and its result: a tracepoint. `elementSub`
 passes `fun _ x => x`, and specializing `elementSubK` to it erases the routes, so the program runs
 the same code as without them; `c17bench profile` passes a `k` that keeps the route. -/
 @[specialize] def elementSubK {α : Type} (header : Bool) (p : Phase2 s)
-    (k : Route → {x // x = element? header p} → α) : α :=
+    (k : Route → {x // element? header p = x} → α) : α :=
   let c := p.inner.inner
   if h : c.pos < s.usize then
     have hlt := c.lt_of_lt_usize h
@@ -608,13 +599,11 @@ the same code as without them; `c17bench profile` passes a `k` that keeps the ro
           let t := lexemeSpan p d' (d'.pos - c.pos).toNat hq.1 <|
             quoted_munch _ _ 0x22 '"' (by decide) c hlt ha hp hdlt he he' fun w hw _ =>
               have hw' : ∀ y ∈ w, y ≠ '"' ∧ y ≠ '\\' ∧ y ≠ '\n' := fun y hy =>
-                match hw y hy with
-                | ⟨b, hb, e⟩ => Eq.subst (motive := fun x => x ≠ '"' ∧ x ≠ '\\' ∧ x ≠ '\n') e.symm
-                    (Plain.schar b hb).2
+                match y, hw y hy with | _, ⟨b, hb, rfl⟩ => (Plain.schar b hb).2
               ⟨.string_literal _ (StringLiteral.of_chars hw'),
                 fun _ _ => PreprocessingToken.string_stop hw'⟩
-          k .string ⟨some (.ppToken t), (element?_of_ppToken_long t (toList_plain c hlt hp)
-            (Eq.subst (motive := fun b => Char.ofUInt8 b ≠ '/') ha.symm (by decide)) hq.2).symm⟩
+          k .string ⟨some (.ppToken t), element?_of_ppToken_long t (toList_plain c hlt hp)
+            (Eq.subst (motive := fun b => Char.ofUInt8 b ≠ '/') ha.symm (by decide)) hq.2⟩
         else k .stringModel ⟨element? header p, rfl⟩
       else k .stringModel ⟨element? header p, rfl⟩
     -- A character constant, to the next `'`, not right after the first.
@@ -631,15 +620,13 @@ the same code as without them; `c17bench profile` passes a `k` that keeps the ro
           let t := lexemeSpan p d' (d'.pos - c.pos).toNat hq.1 <|
             quoted_munch _ _ 0x27 '\'' (by decide) c hlt ha hp hdlt he.1 he' fun w hw hpos =>
               have hw' : ∀ y ∈ w, y ≠ '\'' ∧ y ≠ '\\' ∧ y ≠ '\n' := fun y hy =>
-                match hw y hy with
-                | ⟨b, hb, e⟩ => Eq.subst (motive := fun x => x ≠ '\'' ∧ x ≠ '\\' ∧ x ≠ '\n') e.symm
-                    (Plain.cchar b hb).2
+                match y, hw y hy with | _, ⟨b, hb, rfl⟩ => (Plain.cchar b hb).2
               have hne : w ≠ [] := fun h =>
                 he.2 (USize.toNat_inj.mp (hpos.trans (congrArg (fun l => _ + List.length l) h)))
               ⟨.character_constant _ (CharacterConstant.of_chars hw' hne),
                 fun _ _ => PreprocessingToken.char_stop hw'⟩
-          k .char ⟨some (.ppToken t), (element?_of_ppToken_long t (toList_plain c hlt hp)
-            (Eq.subst (motive := fun b => Char.ofUInt8 b ≠ '/') ha.symm (by decide)) hq.2).symm⟩
+          k .char ⟨some (.ppToken t), element?_of_ppToken_long t (toList_plain c hlt hp)
+            (Eq.subst (motive := fun b => Char.ofUInt8 b ≠ '/') ha.symm (by decide)) hq.2⟩
         else k .charModel ⟨element? header p, rfl⟩
       else k .charModel ⟨element? header p, rfl⟩
     -- A punctuator that no punctuator continues.
@@ -689,7 +676,7 @@ the same code as without them; `c17bench profile` passes a `k` that keeps the ro
             (fun hs =>
               let t := lexemeSpan p d (d.pos - c.pos).toNat hoff
                 (lineComment_munch c hlt ha hp h1lt hb hb' hs)
-              k .lineComment ⟨some (.lineComment t), (element?_of_lineComment t hll).symm⟩)
+              k .lineComment ⟨some (.lineComment t), element?_of_lineComment t hll⟩)
             (fun _ => k .lineCommentModel ⟨element? header p, rfl⟩)
         else if hb : s.bytes.uget c₁.pos h1lt = 0x2A then
           have hb' : Plain.isPlain (s.bytes.uget c₁.pos h1lt) := Plain.plain_of_eq hb
@@ -709,7 +696,7 @@ the same code as without them; `c17bench profile` passes a `k` that keeps the ro
                 (Eq.subst (motive := MaxMunch BlockComment _) hspec.2
                   (BlockComment.munch_afterClose (toList (ofCursor c₂))))
             let t := lexemeSpan p d (d.pos - c.pos).toNat hoff hm
-            k .blockComment ⟨some (.blockComment t), (element?_of_blockComment t hbc).symm⟩
+            k .blockComment ⟨some (.blockComment t), element?_of_blockComment t hbc⟩
           | none => k .blockCommentModel ⟨element? header p, rfl⟩
         else k .slashModel ⟨element? header p, rfl⟩
       else k .slashModel ⟨element? header p, rfl⟩
@@ -760,7 +747,7 @@ the same code as without them; `c17bench profile` passes a `k` that keeps the ro
   else k .model ⟨element? header p, rfl⟩
 
 /-- `elementSubK` without its tracepoints: what runs for `element?`. -/
-def elementSub (header : Bool) (p : Phase2 s) : {x // x = element? header p} :=
+def elementSub (header : Bool) (p : Phase2 s) : {x // element? header p = x} :=
   elementSubK header p fun _ x => x
 
 /-- What runs for `element?`. -/
@@ -773,7 +760,7 @@ def elementSub (header : Bool) (p : Phase2 s) : {x // x = element? header p} :=
 
 /-- **Each branch of `elementSub` carries its proof.** -/
 @[csimp] theorem element?_eq_elementFast? : @element? = @elementFast? :=
-  funext fun _ => funext fun header => funext fun p => (elementSub header p).property.symm
+  funext fun _ => funext fun header => funext fun p => (elementSub header p).property
 
 /-- Phase 3 over phases 1 and 2 is the specification, which runs as the fast path. -/
 instance : Phase3 (Phase2 s) where

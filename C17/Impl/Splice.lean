@@ -67,24 +67,20 @@ theorem next?_of_ne {s : Splices ρ} {c : Char} {t : ρ}
     (h : FiniteStream.next? s.inner = some (c, t)) (hc : c ≠ '\\') : s.next? = some (c, ⟨t⟩) := by
   simp [next?, h, hc]
 
-theorem backslash_eq (t : ρ) :
-    (backslash t).elim [] (fun p => p.1 :: splices (toList p.2.inner)) =
-      splices ('\\' :: toList t) :=
+theorem backslash_eq : ∀ (t : ρ),
+    splices ('\\' :: toList t) =
+      (backslash t).elim [] (fun p => p.1 :: splices (toList p.2.inner)) :=
+  let f l := splices ('\\' :: l)
+  let m l := splices ('\\' :: l) = '\\' :: splices l
   backslash.induct_unfolding (motive := fun t r =>
-      r.elim [] (fun p : Char × Splices ρ => p.1 :: splices (toList p.2.inner)) =
-        splices ('\\' :: toList t))
-    (fun _ _ hu hx => Eq.subst (motive := fun l => [] = splices ('\\' :: l))
-      (toList_of_next? hx).symm
-      (Eq.subst (motive := fun l => [] = splices ('\\' :: '\n' :: l))
-        (next?_eq_none.mp hu).symm rfl))
-    (fun _ _ _ hx hu ih => ih.trans (by simp [toList_of_next? hx, toList_of_next? hu, splices]))
+      f (toList t) = r.elim [] (fun p : Char × Splices ρ => p.1 :: splices (toList p.2.inner)))
+    (fun _ _ hu hx => (congrArg f (toList_of_next? hx)).trans $
+      congrArg (fun l => splices ('\\' :: '\n' :: l)) (next?_eq_none.mp hu))
+    (fun _ _ _ hx hu ih => by simp [f, toList_of_next? hx, toList_of_next? hu, splices, ih])
     (fun _ _ _ _ hu hc hx => by
-      simp [toList_of_next? hx, toList_of_next? hu, splices, splices_of_ne hc])
-    (fun _ _ _ hx hd => Eq.subst (motive := fun l => '\\' :: splices l = splices ('\\' :: l))
-      (toList_of_next? hx).symm (splices_bs_of_ne hd).symm)
-    (fun _ hx => Eq.subst (motive := fun l => '\\' :: splices l = splices ('\\' :: l))
-      (next?_eq_none.mp hx).symm rfl)
-    t
+      simp [f, toList_of_next? hx, toList_of_next? hu, splices, splices_of_ne hc])
+    (fun _ _ _ hx hd => (toList_of_next? hx).symm.subst (motive := m) (splices_bs_of_ne hd))
+    (fun _ hx => (next?_eq_none.mp hx).symm.subst (motive := m) rfl)
 
 instance : FiniteStream (Splices ρ) Char where
   next?

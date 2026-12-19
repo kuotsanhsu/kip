@@ -35,38 +35,31 @@ variable {ρ : Type} [FiniteStream ρ Char]
 termination_by (toList s).length
 decreasing_by exact length_lt ‹_›
 
-theorem close_eq (star : Bool) (s : ρ) (n : Nat) :
-    (close star s n).map (fun p => toList p.1) =
-      BlockComment.afterClose ((if star then ['*'] else []) ++ toList s) :=
-  close.induct_unfolding (motive := fun star s _ r => r.map (fun p : ρ × Nat => toList p.1) =
-      BlockComment.afterClose ((if star then ['*'] else []) ++ toList s))
-    (fun star _ _ h => Eq.subst (motive := fun l =>
-        none = BlockComment.afterClose ((if star then ['*'] else []) ++ l))
-      (next?_eq_none.mp h).symm (match star with | true | false => rfl))
-    (fun star _ _ _ t h hc => Eq.subst (motive := fun l =>
-        some (toList t) = BlockComment.afterClose ((if star then ['*'] else []) ++ l))
-      (toList_of_next? h).symm (match star, Bool.and_eq_true_iff.mp hc with
-        | _, ⟨rfl, hc⟩ => Eq.subst (motive := fun d =>
-            some (toList t) = BlockComment.afterClose (['*'] ++ d :: toList t))
-          (eq_of_beq hc).symm rfl))
-    (fun star _ _ _ _ h hc ih => ih.trans (Eq.subst (motive := fun l =>
-        _ = BlockComment.afterClose ((if star then ['*'] else []) ++ l))
-      (toList_of_next? h).symm (BlockComment.afterClose_step hc).symm))
-    star s n
+theorem close_eq : ∀ (star : Bool) (s : ρ) (n : Nat),
+    BlockComment.afterClose ((if star then ['*'] else []) ++ toList s) =
+      (close star s n).map (toList ∘ Prod.fst) :=
+  let pre (star : Bool) l := BlockComment.afterClose ((if star then ['*'] else []) ++ l)
+  close.induct_unfolding (motive := fun star s _ r => pre star (toList s) = r.map (toList ∘ Prod.fst))
+    (fun star _ _ h => (congrArg (pre star) (next?_eq_none.mp h)).trans $
+      match star with | true | false => rfl)
+    (fun star _ _ _ t h hc => (congrArg (pre star) (toList_of_next? h)).trans $
+      match star, Bool.and_eq_true_iff.mp hc with
+      | _, ⟨rfl, hc⟩ => congrArg (fun d => BlockComment.afterClose ('*' :: d :: toList t)) (eq_of_beq hc))
+    (fun star _ _ _ _ h hc ih =>
+      (congrArg (pre star) (toList_of_next? h)).trans $ (BlockComment.afterClose_step hc).trans ih)
 
-theorem steps_close (star : Bool) (s : ρ) (n : Nat) {u m} :
+theorem steps_close : ∀ (star : Bool) (s : ρ) (n : Nat) {u m},
     close star s n = some (u, m) → StepRel s n u m :=
   close.induct_unfolding (motive := fun _ s n r => ∀ {u m}, r = some (u, m) → StepRel s n u m)
     (fun _ _ _ _ => nofun)
-    (fun _ s n _ _ h _ _ _ hr => Eq.subst (motive := fun q : ρ × Nat => StepRel s n q.1 q.2)
-      (Option.some.inj hr) (StepRel.step h n))
+    (fun _ s n _ _ h _ _ _ hr => (Option.some.inj hr).subst (motive := (StepRel s n).uncurry) (StepRel.step h n))
     (fun _ _ n _ _ h _ ih _ _ hr => (StepRel.step h n).trans (ih hr))
-    star s n
 
 /-- The rest of a block comment, after its `/*`. -/
-@[inline] def tail : Lexer BlockComment.Tail where
+@[inline]
+def tail : Lexer BlockComment.Tail where
   runN := close false
-  munch s n := Eq.subst (motive := MaxMunch _ _) (close_eq false s n).symm
+  munch s n := (close_eq false s n).subst (motive := MaxMunch _ _)
     (BlockComment.munch_afterClose_tail (toList s))
   steps := steps_close false
   nullable := false

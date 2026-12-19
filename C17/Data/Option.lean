@@ -7,7 +7,7 @@ namespace Option
 abbrev cases.{v, u} {α : Type u} {motive : Option α → Sort v} (none : motive none)
   (some : ∀ a, motive (some a)) (t : Option α) : motive t := casesOn t none some
 
-variable {α β : Type _}
+variable {α : Type _} {β : Sort _}
 
 /-- Cases on `o`, with the equation `x = o` kept in each case: once `x` is known, the cases reduce
 (`casesEq_none`, `casesEq_some`), where a `match h : x` would not. -/

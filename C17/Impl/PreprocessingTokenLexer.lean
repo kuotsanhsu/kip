@@ -364,12 +364,12 @@ def accepts (header : Bool) (s : ρ) : Bool :=
 
 variable (header : Bool) (s : ρ)
 
-theorem accepts_eq : accepts header s = (FiniteStream.Lexer.preprocessingToken header).accepts s :=
+theorem accepts_eq : (FiniteStream.Lexer.preprocessingToken header).accepts s = accepts header s :=
   header.rec rfl rfl
 
 instance : Decidable (PreprocessingToken header (FiniteStream.toList s)) :=
   decidable_of_iff (accepts header s)
-  $ (accepts_eq header s).symm.subst (motive := (· = true ↔ _))
+  $ (accepts_eq header s).subst (motive := (· = true ↔ _))
   $ (preprocessingToken header).accepts_iff s
 
 instance : DecidablePred (PreprocessingToken header) :=
