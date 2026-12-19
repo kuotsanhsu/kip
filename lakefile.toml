@@ -52,6 +52,12 @@ name = "C17Bench"
 roots = ["Bench.Main"]
 globs = ["Bench.+"]
 
+# Lean language and toolchain quirks, regressions, and standalone reproducers.
+[[lean_lib]]
+name = "Quirks"
+roots = ["Quirks.Lean.ListConsAppend", "Quirks.Toolchain.Regression"]
+globs = ["Quirks.+"]
+
 [[lean_exe]]
 name = "c17scan"
 root = "Main"

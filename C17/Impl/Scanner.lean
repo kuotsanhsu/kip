@@ -168,8 +168,9 @@ def headerNameUndefined (w : List Char) : Bool :=
   | some '<', s => s.contains '\'' || s.contains '\\' || s.contains '"' || comment s
   | some '"', s => s.contains '\'' || s.contains '\\' || comment s
   | _, _ => false
-where comment (s : List Char) : Bool :=
-  (s.zip s.tail).any fun (a, b) => a == '/' && (b == '/' || b == '*')
+where comment : List Char → Bool
+  | a :: b :: rest => (a == '/' && (b == '/' || b == '*')) || comment (b :: rest)
+  | _ => false
 
 /-- Whether `w` is a header name that `headerNameUndefined` makes undefined. Kept a call: header
 names are rare, and the scan loops that ask, one copy for each stream type, stay small without a

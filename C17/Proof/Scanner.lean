@@ -149,8 +149,16 @@ end
 
 /-! ## Header names with undefined behavior -/
 
-/-- Whether `x` and then a character satisfying `p` occur together in `s`, as
-`Element.headerNameUndefined.comment` tests them. -/
+/-- `Element.headerNameUndefined.comment` computes the same predicate as zipping with `tail`. -/
+theorem comment_eq_any_zip_tail : ∀ s : List Char,
+    Element.headerNameUndefined.comment s =
+      (s.zip s.tail).any fun (a, b) => a == '/' && (b == '/' || b == '*')
+  | [] => rfl
+  | [_] => rfl
+  | a :: b :: t => by
+    simp [Element.headerNameUndefined.comment, comment_eq_any_zip_tail (b :: t)]
+
+/-- Whether `x` and then a character satisfying `p` occur together in `s`. -/
 theorem any_zip_tail (x : Char) (p : Char → Bool) : ∀ s : List Char,
     (s.zip s.tail).any (fun (a, b) => a == x && p b) = true ↔ ∃ y, p y ∧ [x, y] <:+: s
   | [] => by simp
@@ -173,7 +181,7 @@ theorem any_zip_tail (x : Char) (p : Char → Bool) : ∀ s : List Char,
 /-- `comment` finds `//` or `/*`. -/
 theorem comment_iff (s : List Char) :
     Element.headerNameUndefined.comment s = true ↔ ['/', '/'] <:+: s ∨ ['/', '*'] <:+: s :=
-  (any_zip_tail '/' (fun b => b == '/' || b == '*') s).trans
+  (comment_eq_any_zip_tail s ▸ any_zip_tail '/' (fun b => b == '/' || b == '*') s).trans
     ⟨fun ⟨_, hy, h⟩ => ((Bool.or_eq_true ..).mp hy).elim
        (fun e => .inl (Eq.subst (motive := fun c => ['/', c] <:+: s) (beq_iff_eq.mp e) h))
        (fun e => .inr (Eq.subst (motive := fun c => ['/', c] <:+: s) (beq_iff_eq.mp e) h)),
