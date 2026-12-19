@@ -13,9 +13,22 @@ relaxedAutoImplicit = false
 # imports them: see `C17.Impl.Model` for why they are not modules.
 [[lean_lib]]
 name = "C17"
-roots = ["C17.Spec", "C17.Decidable", "C17.Theory", "C17.Impl", "C17.Proof"]
-globs = ["C17.Spec", "C17.Spec.+", "C17.Decidable", "C17.Decidable.+", "C17.Theory", "C17.Theory.+",
-  "C17.Impl", "C17.Impl.+", "C17.Proof", "C17.Proof.+"]
+roots = [
+  "C17.Spec",
+  "C17.Decidable",
+  "C17.Theory",
+  "C17.Impl",
+  "C17.Proof",
+  "C17.Data",
+]
+globs = [
+  "C17.Spec", "C17.Spec.+",
+  "C17.Decidable", "C17.Decidable.+",
+  "C17.Theory", "C17.Theory.+",
+  "C17.Impl", "C17.Impl.+",
+  "C17.Proof", "C17.Proof.+",
+  "C17.Data.+",
+]
 
 # The examples, checked by `lake test`. Nothing imports them, and `lake build` skips them. They are
 # not modules, so their `#guard`s can run the code they import.

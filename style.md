@@ -1,0 +1,5 @@
+- Put attribute lists on a separate line.
+- Put access modifiers (`public`, `protected`, `private`) on a separate line.
+- Prefer `$` over `<|`.
+- Prefer `<|>` over `Option.or`.
+- Prefer `r.uncurry` over `fun p => r p.1 p.2` for `r : ρ → Nat → ρ × Nat`.

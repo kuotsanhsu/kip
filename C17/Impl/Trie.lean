@@ -1,9 +1,8 @@
 module
 
-@[expose] public section
+public import C17.Data.Option
 
-abbrev Option.cases.{v, u} {α : Type u} {motive : Option α → Sort v} (none : motive none)
-  (some : ∀ a, motive (some a)) (t : Option α) : motive t := casesOn t none some
+@[expose] public section
 
 /-! # Tries
 

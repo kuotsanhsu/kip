@@ -143,21 +143,19 @@ def iterateN (f : ρ → Nat → Option (ρ × Nat))
     (hf : ∀ s n t m, f s n = some (t, m) → (toList t).length < (toList s).length)
     (s : ρ) (n : Nat) : ρ × Nat :=
   match _h : f s n with
-  | some (t, m) => iterateN f hf t m
   | none => (s, n)
+  | some (t, m) => iterateN f hf t m
 termination_by (toList s).length
 decreasing_by exact hf s n t m _h
 
 /-- **A loop is its unfolding**: a function that unfolds as `iterateN f` does is `iterateN f`. This
 is how a hand-written loop is shown to run as a composition of combinators. -/
 theorem iterateN_unique {f : ρ → Nat → Option (ρ × Nat)} {hf} (r : ρ → Nat → ρ × Nat)
-    (h : ∀ s n, r s n = (f s n).elim (s, n) fun p => r p.1 p.2) (s : ρ) (n : Nat) :
-    r s n = iterateN f hf s n :=
-  iterateN.induct_unfolding f hf (fun s n x => r s n = x)
-    (fun s n _ _ e ih => (h s n).trans <| (congrArg
-      (fun o : Option (ρ × Nat) => o.elim (s, n) fun p => r p.1 p.2) e).trans ih)
-    (fun s n e => (h s n).trans
-      (congrArg (fun o : Option (ρ × Nat) => o.elim (s, n) fun p => r p.1 p.2) e)) s n
+    (h : ∀ s n, (f s n).elim (s, n) r.uncurry = r s n) : ∀ s n, iterateN f hf s n = r s n :=
+  let g s n (o : Option (ρ × Nat)) := o.elim (s, n) r.uncurry
+  iterateN.induct_unfolding f hf (fun s n x => x = r s n)
+    (fun s n e => congrArg (g s n) e.symm |>.trans (h s n))
+    (fun s n _ _ e ih => ih.trans $ congrArg (g s n) e.symm |>.trans (h s n))
 
 end
 
@@ -413,25 +411,27 @@ theorem follow_star (f : Lexer L) (hn : f.nullable = false) (hd : f.follow.Disjo
   match h₃.head (f.not_nil hn) with
   | ⟨_, _, hc, _⟩ => CharSet.Disjoint.elim hd (f.follow_ok w c x h₁ h₂) (f.first_ok hc)
 
+abbrev short (f : Lexer L) (hn : f.nullable = false) {ρ} [FiniteStream ρ Char] : ρ → Nat → ρ × Nat :=
+  iterateN f.runN (fun _ _ _ _ => f.shorter hn)
+
 /-- Zero or more words of `f`, read greedily, in a loop that carries the count. Longest match is
 kept when `f` cannot match the empty word and no character that can continue a word of `f` can
 start one. -/
 @[inline]
 def many (f : Lexer L) (hn : f.nullable = false := by decide)
     (hd : f.follow.Disjoint f.first := by decide) : Lexer (Star L) where
-  runN s n := some $ iterateN f.runN (fun _ _ _ _ => f.shorter hn) s n
-  munch s m := iterateN.induct_unfolding f.runN (fun _ _ _ _ => f.shorter hn)
-    (fun s _ (t, _) => MaxMunch (Star L) (toList s) (some (toList t)))
-    (fun s m _ _ e => let motive := MaxMunch L _ ∘ Option.map (toList ∘ Prod.fst)
-      e.subst (motive := motive) (f.munch s m) |>.star (f.follow_star hn hd))
-    (fun s m e => let motive := MaxMunch L _ ∘ Option.map (toList ∘ Prod.fst)
-      e.subst (motive := motive) (f.munch s m) |>.star_none)
-    s m
-  steps s m _ _ he := (Option.some.inj he).subst (motive := fun (t, n) => StepRel s m t n) $
+  runN s n := some $ short f hn s n
+  munch {ρ} :=
+    let motive s (o : Option (ρ × Nat)) := MaxMunch L (toList s) $ o.map (toList ∘ Prod.fst)
     iterateN.induct_unfolding f.runN (fun _ _ _ _ => f.shorter hn)
-      (fun s m (t, n) => StepRel s m t n)
-      (fun s m _ _ e => (f.steps s m e).trans)
+      (fun s _ (t, _) => MaxMunch (Star L) (toList s) (some (toList t)))
+      (fun s m e => e.subst (motive := motive s) (f.munch s m) |>.star_none)
+      (fun s m _ _ e => e.subst (motive := motive s) (f.munch s m) |>.star (f.follow_star hn hd))
+  steps s m _ _ he := (Option.some.inj he).subst $
+    iterateN.induct_unfolding f.runN (fun _ _ _ _ => f.shorter hn)
+      (fun s m => (StepRel s m).uncurry)
       (fun _ _ _ => StepRel.refl)
+      (fun s m _ _ e => (f.steps s m e).trans)
       s m
   nullable := true
   first := f.first
@@ -482,24 +482,20 @@ termination_by (toList s).length
 decreasing_by exact length_lt _h
 
 /-- `scanSat` is `many (sat p)`: it unfolds as `iterateN (sat p).runN` does. -/
-theorem scanSat_eq (p : Char → Prop) [DecidablePred p] [CharClass p] (s : ρ) (n : Nat) :
-    scanSat p s n = iterateN (sat p).runN (fun _ _ _ _ => (sat p).shorter rfl) s n :=
-  iterateN_unique (scanSat p) (fun s n => scanSat.fun_cases_unfolding p s n
-    (fun x => x = ((sat p).runN s n).elim (s, n) fun q => scanSat p q.1 q.2)
-    (fun c t h hc =>
-      (congrArg (fun o : Option (ρ × Nat) => o.elim (s, n) fun q => scanSat p q.1 q.2)
-        (by simp [sat, h, hc] : (sat p).runN s n = some (t, n + 1))).symm)
-    (fun c t h hc =>
-      (congrArg (fun o : Option (ρ × Nat) => o.elim (s, n) fun q => scanSat p q.1 q.2)
-        (by simp [sat, h, hc] : (sat p).runN s n = none)).symm)
-    (fun h => (congrArg (fun o : Option (ρ × Nat) => o.elim (s, n) fun q => scanSat p q.1 q.2)
-      (by simp [sat, h] : (sat p).runN s n = none)).symm)) s n
+theorem scanSat_eq (p : Char → Prop) [DecidablePred p] [CharClass p] :
+    ∀ (s : ρ) n, short (sat p) rfl s n = scanSat p s n :=
+  iterateN_unique (scanSat p) fun s n =>
+  let g (o : Option (ρ × Nat)) := o.elim (s, n) (scanSat p).uncurry
+  scanSat.fun_cases_unfolding p s n (g ((sat p).runN s n) = ·)
+    (fun c t h hc => congrArg g $ show (sat p).runN s n = some (t, n + 1) by simp [sat, h, hc])
+    (fun c t h hc => congrArg g $ show (sat p).runN s n = none            by simp [sat, h, hc])
+    (fun     h    => congrArg g $ show (sat p).runN s n = none            by simp [sat, h    ])
 
 /-- The longest run of characters satisfying `p`, using the unboxed `scanSat` loop. -/
 @[inline] def star (p : Char → Prop) [DecidablePred p] [CharClass p] :
     Lexer fun w => ∀ c ∈ w, p c :=
   ((many (sat p) rfl rfl).refineRunN (fun s n => some (scanSat p s n))
-    fun s n => congrArg some (scanSat_eq p s n).symm).subst fun _ => Star.single_iff
+    fun s n => congrArg some (scanSat_eq p s n)).subst fun _ => Star.single_iff
 
 /-- A run of the lexer `g`, as a plain function: what `scanSatOr` calls. A `Lexer` passed as a value
 would carry its `runN`, a function of the stream's instance, which the compiler lifts out of a
@@ -555,28 +551,20 @@ of `g` starts with: it unfolds as `iterateN` of that lexer does. -/
 theorem scanSatOr_eq (p : Char → Prop) [DecidablePred p] [CharClass p] {L₂} (gFirst : Char → Bool)
     (g : Lexer L₂) (hn : g.nullable = false) (hgf : ∀ c, g.first.Mem c → gFirst c = true)
     (hd : (sat p).first.Disjoint g.first) (gRun : ρ → Nat → Option (ρ × Nat))
-    (hr : ∀ s n, gRun s n = g.runN s n) (s : ρ) (n : Nat) :
-    scanSatOr p gFirst gRun ⟨g, hn, hr⟩ s n =
-      iterateN ((sat p).orElse g rfl hd).runN
-        (fun _ _ _ _ => ((sat p).orElse g rfl hd).shorter hn) s n :=
-  iterateN_unique (scanSatOr p gFirst gRun ⟨g, hn, hr⟩) (fun s n =>
-    have unfold {r : Option (ρ × Nat)} (e : ((sat p).orElse g rfl hd).runN s n = r) :
-        r.elim (s, n) (fun q => scanSatOr p gFirst gRun ⟨g, hn, hr⟩ q.1 q.2) =
-          (((sat p).orElse g rfl hd).runN s n).elim (s, n)
-            fun q => scanSatOr p gFirst gRun ⟨g, hn, hr⟩ q.1 q.2 :=
-      (congrArg (fun o : Option (ρ × Nat) =>
-        o.elim (s, n) fun q => scanSatOr p gFirst gRun ⟨g, hn, hr⟩ q.1 q.2) e).symm
+    (hr : ∀ s n, gRun s n = g.runN s n) :
+      ∀ s n, short ((sat p).orElse g rfl hd) hn s n = scanSatOr p gFirst gRun ⟨g, hn, hr⟩ s n :=
+  let f := scanSatOr p gFirst gRun ⟨g, hn, hr⟩
+  iterateN_unique f fun s n =>
+    let k (o : Option (ρ × Nat)) := o.elim (s, n) f.uncurry
+    have unfold (o : Option (ρ × Nat)) (e : ((sat p).orElse g rfl hd).runN s n = o) := congrArg k e
     scanSatOr.fun_cases_unfolding p gFirst gRun ⟨g, hn, hr⟩ s n
-      (fun x => x = (((sat p).orElse g rfl hd).runN s n).elim (s, n)
-        fun q => scanSatOr p gFirst gRun ⟨g, hn, hr⟩ q.1 q.2)
-      (fun c t h hc => unfold (r := some (t, n + 1)) (by simp [orElse, sat, h, hc]))
-      (fun c t h hc _ t' m' hg =>
-        unfold (r := some (t', m')) (by simpa [orElse, sat, h, hc, runNCold, hr] using hg))
-      (fun c t h hc _ hg =>
-        unfold (r := none) (by simpa [orElse, sat, h, hc, runNCold, hr] using hg))
-      (fun c t h hc hf => unfold (r := none) (by
-        simp [orElse, sat, h, hc, runN_eq_none_of_not_first g hn h (fun hm => hf (hgf c hm))]))
-      (fun h => unfold (r := none) (by simp [orElse, sat, h, runN_eq_none_of_eof g hn h]))) s n
+      (k (((sat p).orElse g rfl hd).runN s n) = ·)
+      (fun c t h hc => unfold (t, n + 1) $ by simp [orElse, sat, h, hc])
+      (fun c t h hc _ t' m' e => unfold (t', m') $ by simpa [orElse, sat, h, hc, runNCold, hr] using e)
+      (fun c t h hc _ e => unfold none $ by simpa [orElse, sat, h, hc, runNCold, hr] using e)
+      (fun c t h hc hf => unfold none $ by
+        simp [orElse, sat, h, hc, runN_eq_none_of_not_first g hn h (hf ∘ hgf c)])
+      (fun h => unfold none $ by simp [orElse, sat, h, runN_eq_none_of_eof g hn h])
 
 end Loops
 
@@ -595,7 +583,7 @@ by default `g.runN`, but a lexer used in several places is better given as a def
     Lexer (Star fun w => Single p w ∨ L₂ w) :=
   (many ((sat p).orElse g rfl hd) hn hff).refineRunN
     (fun s n => some (scanSatOr p gFirst (gRun · ·) ⟨g, hn, hr⟩ s n))
-    fun s n => congrArg some (scanSatOr_eq p gFirst g hn hgFirst hd _ hr s n).symm
+    fun s n => congrArg some (scanSatOr_eq p gFirst g hn hgFirst hd _ hr s n)
 
 abbrev opt (f : Lexer L) (hn : f.nullable = false := by decide) :=
   f.orElse eps hn (List.all_eq_true.mpr fun _ _ => rfl)
