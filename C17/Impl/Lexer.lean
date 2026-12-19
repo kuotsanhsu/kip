@@ -552,7 +552,7 @@ theorem scanSatOr_eq (p : Char → Prop) [DecidablePred p] [CharClass p] {L₂} 
     (g : Lexer L₂) (hn : g.nullable = false) (hgf : ∀ c, g.first.Mem c → gFirst c = true)
     (hd : (sat p).first.Disjoint g.first) (gRun : ρ → Nat → Option (ρ × Nat))
     (hr : ∀ s n, gRun s n = g.runN s n) :
-      ∀ s n, short ((sat p).orElse g rfl hd) hn s n = scanSatOr p gFirst gRun ⟨g, hn, hr⟩ s n :=
+    ∀ s n, short ((sat p).orElse g rfl hd) hn s n = scanSatOr p gFirst gRun ⟨g, hn, hr⟩ s n :=
   let f := scanSatOr p gFirst gRun ⟨g, hn, hr⟩
   iterateN_unique f fun s n =>
     let k (o : Option (ρ × Nat)) := o.elim (s, n) f.uncurry
@@ -571,19 +571,18 @@ end Loops
 /-- Zero or more of `sat p` or `g`, using the guarded unboxed `scanSatOr` loop. `gRun` runs `g`:
 by default `g.runN`, but a lexer used in several places is better given as a definition of its own
 (`escapeRunN`), which the compiler specializes once per stream type for all of them. -/
-@[inline] def starOr (p : Char → Prop) [DecidablePred p] [CharClass p] {L₂} (gFirst : Char → Bool)
-    (g : Lexer L₂)
-    (hn : g.nullable = false := by decide) (hgFirst : ∀ c, g.first.Mem c → gFirst c = true)
+@[inline]
+def starOr (p : Char → Prop) [DecidablePred p] [CharClass p] {L₂}
+    (g : Lexer L₂) (hn : g.nullable = false := by decide)
+    (gFirst : Char → Bool) (hgFirst : ∀ c, g.first.Mem c → gFirst c = true)
     (hd : (sat p).first.Disjoint g.first := by decide)
-    (hff : ((sat p).orElse g rfl hd).follow.Disjoint ((sat p).orElse g rfl hd).first := by
-      decide)
-    (gRun : ∀ {ρ : Type} [FiniteStream ρ Char], ρ → Nat → Option (ρ × Nat) := fun s n => g.runN s n)
-    (hr : ∀ {ρ : Type} [FiniteStream ρ Char] (s : ρ) n, gRun s n = g.runN s n := by
-      intros; rfl) :
+    (hff : ((sat p).orElse g rfl hd).follow.Disjoint ((sat p).orElse g rfl hd).first := by decide)
+    (gRun : ∀ {ρ : Type} [FiniteStream ρ Char], ρ → Nat → Option (ρ × Nat) := g.runN)
+    (hr : ∀ {ρ : Type} [FiniteStream ρ Char] (s : ρ) n, gRun s n = g.runN s n := by intros; rfl) :
     Lexer (Star fun w => Single p w ∨ L₂ w) :=
   (many ((sat p).orElse g rfl hd) hn hff).refineRunN
-    (fun s n => some (scanSatOr p gFirst (gRun · ·) ⟨g, hn, hr⟩ s n))
-    fun s n => congrArg some (scanSatOr_eq p gFirst g hn hgFirst hd _ hr s n)
+    (fun s n => some $ scanSatOr p gFirst (gRun · ·) ⟨g, hn, hr⟩ s n)
+    (fun s n => congrArg some $ scanSatOr_eq p gFirst g hn hgFirst hd _ hr s n)
 
 abbrev opt (f : Lexer L) (hn : f.nullable = false := by decide) :=
   f.orElse eps hn (List.all_eq_true.mpr fun _ _ => rfl)

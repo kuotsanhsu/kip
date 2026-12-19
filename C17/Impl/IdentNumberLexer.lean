@@ -41,7 +41,7 @@ theorem identifier.star_iff {w} :
 /-- Identifiers: an *identifier-nondigit*, then ASCII characters, with a universal character name
 read only where a backslash comes. -/
 @[inline] def identifier : Lexer Identifier :=
-  (identifierNondigit.seq ((starOr identifier.Ascii (· == '\\') universalCharacterName rfl
+  (identifierNondigit.seq ((starOr identifier.Ascii universalCharacterName rfl (· == '\\')
     (fun _ hc => hc.singletons (· == '\\')) (gRun := universalCharacterNameRunN)).subst
       fun _ => identifier.star_iff)).subst
     fun _ => Identifier.iff_concat.symm
@@ -100,7 +100,7 @@ abbrev ppNumber.isExtra (c : Char) : Bool :=
 /-- Preprocessing numbers: `ppNumber.head`, then plain characters, with `ppNumber.extra` read only
 where `ppNumber.isExtra` says. -/
 @[inline] def ppNumber : Lexer PPNumber :=
-  (ppNumber.head.seq (starOr ppNumber.Plain ppNumber.isExtra ppNumber.extra rfl
+  (ppNumber.head.seq (starOr ppNumber.Plain ppNumber.extra rfl ppNumber.isExtra
     (fun _ hc => hc.singletons ppNumber.isExtra) (gRun := ppNumber.extraRunN))).subst
     fun _ => ppNumber.iff_concat.symm
 

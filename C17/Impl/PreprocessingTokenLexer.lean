@@ -14,7 +14,8 @@ them is a token of the last kind. -/
 
 /-! ## Each non-white-space character that cannot be one of the above (6.4) -/
 
-private theorem mem_filterMap_singleton {c : Char} {ws : List (List Char)} :
+private
+theorem mem_filterMap_singleton {c : Char} {ws : List (List Char)} :
     [c] ∈ ws ↔ c ∈ ws.filterMap fun | [d] => some d | _ => none where
   mp h := List.mem_filterMap.mpr ⟨[c], h, rfl⟩
   mpr h := match List.mem_filterMap.mp h with
@@ -48,6 +49,7 @@ private theorem append_cons_append_ne_singleton {p q : List Char} {a b c : Char}
 
 theorem CharacterConstant.not_singleton {c} : ¬CharacterConstant [c] := (go · rfl)
 where go {w} : CharacterConstant w → w ≠ [c] | .mk .. => append_cons_append_ne_singleton
+
 theorem StringLiteral.not_singleton {c} : ¬StringLiteral [c] := (go · rfl)
 where go {w} : StringLiteral w → w ≠ [c] | .mk .. => append_cons_append_ne_singleton
 
@@ -72,7 +74,8 @@ abbrev NonOther (w : List Char) : Prop :=
   (Identifier w ∨ CharacterConstant w ∨ StringLiteral w) ∨ (PPNumber w ∨ Punctuator w)
 
 /-- `NonOther` by longest match: the specification of `nonOtherRunN`. -/
-@[inline] abbrev nonOtherSpec : Lexer NonOther :=
+@[inline]
+abbrev nonOtherSpec : Lexer NonOther :=
   longest (longest identifier (longest characterConstant stringLiteral))
     (longest ppNumber punctuator)
 
