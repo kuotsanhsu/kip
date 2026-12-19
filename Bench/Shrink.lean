@@ -61,4 +61,41 @@ def lines (b : ByteArray) : Array ByteArray := Id.run do
 
 def joinBytes (xs : Array ByteArray) : ByteArray := xs.foldl (· ++ ·) .empty
 
+/-- Split `b` into coarse lexeme/splice units so `ddmin` keeps `\\\n`, `??/\n`, and `??X` intact
+and shrinks tokens/white-space runs faster than byte-by-byte removal. -/
+def tokenChunks (b : ByteArray) : Array ByteArray := Id.run do
+  let mut out := #[]
+  let mut i := 0
+  let isWord (c : UInt8) :=
+    (c >= 0x30 && c <= 0x39) || (c >= 0x41 && c <= 0x5A) ||
+    (c >= 0x61 && c <= 0x7A) || c == 0x5F
+  let isWs (c : UInt8) := c == 0x20 || (c >= 0x09 && c <= 0x0D)
+  while i < b.size do
+    let start := i
+    let c := b[i]!
+    if c == 0x5C && i + 1 < b.size && b[i + 1]! == 0x0A then
+      i := i + 2
+    else if c == 0x3F && i + 3 < b.size && b[i + 1]! == 0x3F &&
+        b[i + 2]! == 0x2F && b[i + 3]! == 0x0A then
+      i := i + 4
+    else if c == 0x3F && i + 2 < b.size && b[i + 1]! == 0x3F then
+      i := i + 3
+    else if isWord c then
+      while i < b.size && isWord b[i]! do i := i + 1
+    else if isWs c then
+      while i < b.size && isWs b[i]! do i := i + 1
+    else
+      i := i + 1
+    out := out.push (b.extract start i)
+  return out
+
+/-- Wrap `f` with a `Std.HashMap` cache so repeated subsets in `ddmin` are not re-tested. -/
+def memoizeBytes (f : ByteArray → IO Bool) : IO (ByteArray → IO Bool) := do
+  let cache ← IO.mkRef (∅ : Std.HashMap ByteArray Bool)
+  return fun bs => do
+    if let some r := (← cache.get)[bs]? then return r
+    let r ← f bs
+    cache.modify (·.insert bs r)
+    return r
+
 end Bench

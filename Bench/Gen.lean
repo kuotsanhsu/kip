@@ -272,15 +272,78 @@ def families : Array Family := #[
   ⟨"utf8_3", "three-byte characters", fun n => fill n do
     rep (← between 1 8) (emitChar (← cjkChar)); emitChar ' '⟩,
   ⟨"utf8_4", "four-byte characters", fun n => fill n do
-    rep (← between 1 8) (emitChar (Char.ofNat (0x10000 + (← below 0xF0000)))); emitChar ' '⟩
+    rep (← between 1 8) (emitChar (Char.ofNat (0x10000 + (← below 0xF0000)))); emitChar ' '⟩,
+  -- Missing fast-path & bailout route isolations.
+  ⟨"fast_slash", "`/` and `/=` outside comments", fun n => fill n do
+    emit (← pick #["/ ", "/= "])⟩,
+  ⟨"fast_dot", "`.` not followed by a digit or `.`", fun n => fill n do
+    emit ". "⟩,
+  ⟨"fast_lt", "`<`, `<=` and `<<` outside `#include`", fun n => fill n do
+    emit (← pick #["< ", "<= ", "<< "])⟩,
+  ⟨"bail_space", "white-space runs stopped by `?`, `\\` or non-ASCII", fun n => fill n do
+    emit (← randOf " \t\n\x0B\x0C" 1 20)
+    emit (← pick #["é", "?", "\\\n"])⟩,
+  ⟨"bail_char_escape", "character constants with escapes", fun n => fill n do
+    emit (← pick #["'\\n' ", "'\\t' ", "'\\x41' ", "'\\'' ", "'\\\\' ", "'a\\n' "])⟩,
+  ⟨"bail_line_comment", "line comments with a non-plain byte before new-line", fun n => fill n do
+    emit s!"// {← plainText 10 60} {← pick #["é", "?", "\\\ncont"]}\n"⟩,
+  -- Adversarial phase-coupling, longest-match near-misses, directive edges, and long lexemes.
+  ⟨"model_trigraph_splice", "trigraph-formed line splices and `??/` chains", fun n => do
+    fill (n - 4) do
+      match ← below 4 with
+      | 0 => rep (← between 1 8) (emit "??/\n"); emitChar 'y'
+      | 1 => emit "??/??/\n"
+      | 2 => emit s!"{← ident}??/\n{← ident} "
+      | _ => emit "??/x "
+    emit "??/"⟩,
+  ⟨"model_near_miss", "longest-match near-misses: `%:%`, `..`, `u8x`, `e+`/`p-` pp-numbers",
+    fun n => fill n do
+      match ← below 5 with
+      | 0 => emit "%:% "
+      | 1 => emit ".. "
+      | 2 => emit (← pick #["u8x ", "u8'a' ", "Lx ", "u8\"b\" "])
+      | 3 =>
+        emitChar '1'
+        for k in [0:← between 2 8] do emit (if k % 2 == 0 then "e+" else "p-")
+        emit "0 "
+      | _ => emit "1e+p-e-p+2 "⟩,
+  ⟨"model_directive_edge", "directive state-machine edges for `#include`", fun n => fill n do
+    match ← below 5 with
+    | 0 => emit s!"#include \"{← ident}/{← ident}.h\"\n"
+    | 1 => emit s!"??=include <{← ident}/{← ident}.h>\n"
+    | 2 => emit s!"#include /* c */ <{← ident}/{← ident}.h>\n"
+    | 3 => emit s!"#include \\\n <{← ident}/{← ident}.h>\n"
+    | _ => emit s!"x include <{← ident}>\n"⟩,
+  ⟨"edge_long_string", "one string literal as long as the file", fun n => do
+    emitChar '"'; fill (n - 3) (emit (← plainText 20 80)); emit "\"\n"⟩,
+  ⟨"edge_long_number", "one pp-number as long as the file", fun n => do
+    emitChar '1'; fill (n - 2) (emit "0123456789abcdef.e+p-"); emitChar '\n'⟩,
+  ⟨"edge_long_splice_line", "one logical line joined by splices", fun n => do
+    fill (n - 2) (emit s!"{← ident}\\\n"); emitChar 'x'; emitChar '\n'⟩,
+  ⟨"edge_bad_utf8_overlong", "valid text, then overlong 2-byte sequence (C0 AF)", fun n => do
+    fill (n - 3) (emit s!"{← ident} = {← mixNumber};\n")⟩,
+  ⟨"edge_bad_utf8_surrogate", "valid text, then UTF-16 surrogate (ED A0 80)", fun n => do
+    fill (n - 4) (emit s!"{← ident} = {← mixNumber};\n")⟩,
+  ⟨"edge_bad_utf8_truncated", "valid text, then truncated 3-byte sequence at EOF (E4 B8)",
+    fun n => do fill (n - 2) (emit s!"{← ident} = {← mixNumber};\n")⟩,
+  ⟨"edge_bad_utf8_early", "short valid prefix, invalid byte (80), then valid text", fun n => do
+    fill (n - 12) (emit s!"{← ident} = {← mixNumber};\n")⟩
 ]
+
+/-- Families that intentionally emit invalid UTF-8 bytes. -/
+def isBadUtf8 (name : String) : Bool := name.startsWith "edge_bad_utf8"
 
 /-- The bytes of a case: its family's text, from a seed taken from its name. -/
 def generate (f : Family) (size : Nat) : ByteArray :=
   let seed := f.name.foldl (fun h c => h * 31 + c.toNat.toUInt64) 17
   let text := ((f.gen size).run ⟨⟨seed⟩, ""⟩).2.out
   let bytes := text.toUTF8
-  -- `edge_bad_utf8` ends in a continuation byte, which no character starts with.
-  if f.name == "edge_bad_utf8" then bytes.push 0x80 |>.push 0x0A else bytes
+  match f.name with
+  | "edge_bad_utf8"           => bytes.push 0x80 |>.push 0x0A
+  | "edge_bad_utf8_overlong"  => bytes.push 0xC0 |>.push 0xAF |>.push 0x0A
+  | "edge_bad_utf8_surrogate" => bytes.push 0xED |>.push 0xA0 |>.push 0x80 |>.push 0x0A
+  | "edge_bad_utf8_truncated" => bytes.push 0xE4 |>.push 0xB8
+  | "edge_bad_utf8_early"     => ("int x = 1;\n".toUTF8.push 0x80 |>.push 0x0A) ++ bytes
+  | _ => bytes
 
 end Bench

@@ -13,4 +13,5 @@ def main (args : List String) : IO UInt32 :=
       ⟨Bench.profileCmd, Bench.profileRun⟩, ⟨Bench.instrCmd, Bench.instr⟩,
       ⟨Bench.wallCmd, Bench.wall⟩, ⟨Bench.dumpCmd, Bench.dumpRun⟩,
       ⟨Bench.buildCmd, Bench.build⟩, ⟨Bench.shrinkCmd, Bench.shrink⟩, ⟨Bench.irCmd, Bench.ir⟩,
-      ⟨Bench.readsCmd, Bench.readsRun⟩, ⟨Bench.elabCmd, Bench.elabRun⟩] } args
+      ⟨Bench.readsCmd, Bench.readsRun⟩, ⟨Bench.elabCmd, Bench.elabRun⟩,
+      ⟨Bench.fuzzCmd, Bench.fuzzRun⟩] } args

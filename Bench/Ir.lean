@@ -97,10 +97,12 @@ def cFunctions (module text : String) : Array CFun := Id.run do
         if open_ > 0 then opened := true
         j := j + 1
       let body := "\n".intercalate (ls.extract i j).toList
-      if cname.startsWith "lp_c17_" then
+      let stripped? := ["lp_kip_", "lp_c17_"].findSome? fun pre =>
+        if cname.startsWith pre then some (cname.drop pre.length).toString else none
+      if let some mangled := stripped? then
         let calls := callees body
         out := out.push {
-          module, name := demangle (cname.drop 7).toString, lines := j - i
+          module, name := demangle mangled, lines := j - i
           allocs := occurrences body "lean_alloc_ctor(" + occurrences body "lean_alloc_closure(" +
             occurrences body "lean_box_usize(" + occurrences body "lean_box_uint64(" +
             occurrences body "lean_box_float("

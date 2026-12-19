@@ -65,6 +65,7 @@ structure Profile where
   lexemes : Array Nat := .replicate Route.all.size 0
   bytes : Array Nat := .replicate Route.all.size 0
   kinds : Array Nat := .replicate 5 0
+  pairs : Array Nat := .replicate (Route.all.size * 5) 0
   undefined : Nat := 0
   deriving Inhabited
 
@@ -91,8 +92,11 @@ def profileLoop {s : Utf8.Source} (d : Directive) (p : Phase2 s) (pr : Profile) 
   | none => pr
   | some x =>
     let j := (byteOffset q).toNat
-    let pr := pr.add (Route.ofFast a header j r) ((byteOffset x.after).toNat - j)
-    let pr := { pr with kinds := pr.kinds.modify (kindIndex x.kind) (· + 1)
+    let r' := Route.ofFast a header j r
+    let k := kindIndex x.kind
+    let pr := pr.add r' ((byteOffset x.after).toNat - j)
+    let pr := { pr with kinds := pr.kinds.modify k (· + 1)
+                        pairs := pr.pairs.modify (r'.index * 5 + k) (· + 1)
                         undefined := pr.undefined + x.undefined.length }
     profileLoop (d.after x) x.after pr
 termination_by (toList p).length
@@ -104,10 +108,13 @@ def profile (bytes : ByteArray) : Except String Profile :=
   | .error .tooLarge => .error "too large"
   | .ok s => .ok (profileLoop .start (Phase2.start s) {})
 
-/-- The share of lexemes (white space apart) that `r` read, in percent. -/
+/-- The share of lexemes (white space apart, unless `rs` holds only white-space routes) that `rs`
+read, in percent. -/
 def Profile.percent (pr : Profile) (rs : List Route) : Nat :=
+  let onlySpace := !rs.isEmpty && rs.all fun r => r == .space || r == .spaceModel
   let total := Route.all.foldl (init := 0) fun n r =>
-    if r == .space || r == .spaceModel then n else n + pr.lexemes[r.index]!
+    let isSpace := r == .space || r == .spaceModel
+    if isSpace == onlySpace then n + pr.lexemes[r.index]! else n
   let hit := rs.foldl (fun n r => n + pr.lexemes[r.index]!) 0
   if total == 0 then 0 else hit * 100 / total
 
@@ -130,6 +137,14 @@ def expectations : List (String × List Route × Nat) :=
    ("edge_quotes", [.charModel, .stringModel, .modelBackslash], 90),
    ("edge_undefined", [.charModel, .stringModel], 99), ("edge_control", [.modelOther], 95),
    ("utf8_1", [.ident], 95), ("utf8_2", [.modelNonAscii], 95), ("utf8_3", [.modelNonAscii], 95),
-   ("utf8_4", [.modelNonAscii], 95)]
+   ("utf8_4", [.modelNonAscii], 95),
+   ("fast_slash", [.slashModel], 95), ("fast_dot", [.dot], 95), ("fast_lt", [.lt], 95),
+   ("bail_space", [.spaceModel], 90), ("bail_char_escape", [.charModel], 95),
+   ("bail_line_comment", [.lineCommentModel], 95),
+   ("model_trigraph_splice", [.modelQuestion, .identModel], 75),
+   ("model_near_miss", [.punctTrie, .dotModel, .ident, .identModel, .numberModel], 65),
+   ("model_directive_edge", [.modelHeader], 8),
+   ("edge_long_string", [.string], 99), ("edge_long_number", [.numberModel], 99),
+   ("edge_long_splice_line", [.identModel], 95)]
 
 end Bench
