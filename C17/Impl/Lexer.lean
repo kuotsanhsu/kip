@@ -680,13 +680,13 @@ def orFallback (f : Lexer L₁) (p : Char → Prop) [DecidablePred p] [CharClass
 /-- The longest of the words `ws`, as in a "one of" rule, read with their trie `t`: pass a
 top-level constant for `t`, so the trie is built once. -/
 @[inline]
-def oneOf (ws : List (List Char)) (t : Trie := .ofList ws) (ht : t = .ofList ws := by rfl) :
+def oneOf (ws : List (List Char)) (t : Trie := .ofList ws) (ht : .ofList ws = t := by rfl) :
     Lexer ws.Mem where
   runN s n := Trie.runN s n t
   munch s n :=
     suffices (t.contains · = true) = ws.Mem from this.rec (Trie.munch_runN t s n)
     funext fun w => suffices t.contains w = true ↔ w ∈ ws from propext this
-    ht.symm.rec Trie.contains_ofList
+    ht.rec Trie.contains_ofList
   steps := Trie.steps_runN t
   nullable := ws.contains []
   first := ws.filterMap fun w => w.head?.map fun c => (c, c)
