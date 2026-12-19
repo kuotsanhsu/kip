@@ -80,10 +80,12 @@ theorem LineCounter.advance_line {a : ByteArray} {c : LineCounter} (h : c.Holds 
 /-! ## New-line bytes are new-line characters -/
 
 /-- A byte `UInt8.ofNat n` is 10 only if `n` is, modulo 256. -/
-private theorem mod_of_ofNat_eq_ten {n : Nat} (e : UInt8.ofNat n = 10) : n % 256 = 10 :=
+private
+theorem mod_of_ofNat_eq_ten {n : Nat} (e : UInt8.ofNat n = 10) : n % 256 = 10 :=
   (UInt8.toNat_ofNat ..).symm.trans (congrArg UInt8.toNat e)
 
-private theorem eq_nl_of_toNat {c : Char} (h : c.val.toNat = 10) : c = '\n' :=
+private
+theorem eq_nl_of_toNat {c : Char} (h : c.val.toNat = 10) : c = '\n' :=
   Char.ext (UInt32.toNat_inj.mp h)
 
 /-- In UTF-8 the byte 10 is `'\n'`, and part of no other character. -/
@@ -101,7 +103,8 @@ theorem count_utf8Encode : ∀ l : List Char, l.utf8Encode.data.toList.count 10 
       (by simp [ih, count_utf8EncodeChar, List.count_cons, Nat.add_comm])
 
 /-- A trigraph sequence neither ends in nor stands for a new-line. -/
-private theorem trigraph?_ne_nl {c d : Char} (h : trigraph? c = some d) : c ≠ '\n' ∧ d ≠ '\n' := by
+private
+theorem trigraph?_ne_nl {c d : Char} (h : trigraph? c = some d) : c ≠ '\n' ∧ d ≠ '\n' := by
   unfold trigraph? at h; split at h <;> first | (cases h; decide) | cases h
 
 /-- Trigraph sequences neither contain nor stand for a new-line. -/

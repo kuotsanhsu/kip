@@ -42,7 +42,8 @@ where go {w} : HeaderName w → w ≠ [c]
     List.append_ne_nil_of_right_ne_nil s (List.cons_ne_nil _ _) (List.cons.inj e).2
 
 /-- Two characters around a middle are no one character. -/
-private theorem append_cons_append_ne_singleton {p q : List Char} {a b c : Char} :
+private
+theorem append_cons_append_ne_singleton {p q : List Char} {a b c : Char} :
     p ++ a :: (q ++ [b]) ≠ [c] :=
   match p with
   | [] | _ :: _ => fun e => nomatch (List.append_eq_nil_iff.mp (List.cons.inj e).2).2
@@ -86,18 +87,25 @@ Each lexer's `runN` gets a name of its own, so that it specializes to the stream
 variable {ρ : Type} [FiniteStream ρ Char]
 
 /-- The rest of an identifier from `t`, after its first character. -/
-@[specialize] def identifierTail (t : ρ) (n : Nat) : ρ × Nat :=
+@[specialize]
+def identifierTail (t : ρ) (n : Nat) : ρ × Nat :=
   scanSatOr identifier.Ascii (· == '\\') (universalCharacterNameRunN · ·)
     ⟨_, rfl, fun _ _ => rfl⟩ t n
 /-- The rest of a pp-number from `t`, after its first digit. -/
-@[specialize] def ppNumberTail (t : ρ) (n : Nat) : ρ × Nat :=
+@[specialize]
+def ppNumberTail (t : ρ) (n : Nat) : ρ × Nat :=
   scanSatOr ppNumber.Plain ppNumber.isExtra (ppNumber.extraRunN · ·) ⟨_, rfl, fun _ _ => rfl⟩ t n
-@[specialize] def identifierRunN (s : ρ) (n : Nat) : Option (ρ × Nat) := identifier.runN s n
-@[specialize] def characterConstantRunN (s : ρ) (n : Nat) : Option (ρ × Nat) :=
+@[specialize]
+def identifierRunN (s : ρ) (n : Nat) : Option (ρ × Nat) := identifier.runN s n
+@[specialize]
+def characterConstantRunN (s : ρ) (n : Nat) : Option (ρ × Nat) :=
   characterConstant.runN s n
-@[specialize] def stringLiteralRunN (s : ρ) (n : Nat) : Option (ρ × Nat) := stringLiteral.runN s n
-@[specialize] def ppNumberRunN (s : ρ) (n : Nat) : Option (ρ × Nat) := ppNumber.runN s n
-@[specialize] def punctuatorRunN (s : ρ) (n : Nat) : Option (ρ × Nat) := punctuator.runN s n
+@[specialize]
+def stringLiteralRunN (s : ρ) (n : Nat) : Option (ρ × Nat) := stringLiteral.runN s n
+@[specialize]
+def ppNumberRunN (s : ρ) (n : Nat) : Option (ρ × Nat) := ppNumber.runN s n
+@[specialize]
+def punctuatorRunN (s : ρ) (n : Nat) : Option (ρ × Nat) := punctuator.runN s n
 
 /-- `nonOtherSpec` at `s`, where the first character `c`, with `t` after it, decides which lexers
 can match: after `u`, `U` and `L`, an identifier, a character constant or a string literal; after

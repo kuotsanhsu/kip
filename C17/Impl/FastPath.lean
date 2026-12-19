@@ -125,7 +125,8 @@ theorem Span.toOffset {c d : Utf8.Cursor s} {w : List Char} (h : Span c d w) :
     (d.pos - c.pos).toNat = w.length := toNat_sub h.pos_eq
 
 /-- The lexeme at `p` that ends at `d`, `n` characters on. -/
-@[inline] def lexemeSpan {L : List Char → Prop} (p : Phase2 s) (d : Utf8.Cursor s) (n : Nat)
+@[inline]
+def lexemeSpan {L : List Char → Prop} (p : Phase2 s) (d : Utf8.Cursor s) (n : Nat)
     (h : ∃ w : List Char, Span p.inner.inner d w ∧ n = w.length)
     (hm : MaxMunch L (toList p) (some (toList (ofCursor d)))) : Lexeme L p where
   after := ofCursor d
@@ -155,7 +156,8 @@ theorem munch_of_longest {L : List Char → Prop} {c d : Utf8.Cursor s} {w : Lis
   Eq.subst (motive := fun x => MaxMunch L x _) hs.toList_eq.symm (MaxMunch.of_longest hw h)
 
 /-- `ok` if `d` is the end or at a byte that satisfies `P`, else `fail`. -/
-@[inline] def withStop {α : Type} (d : Utf8.Cursor s) (P : UInt8 → Bool)
+@[inline]
+def withStop {α : Type} (d : Utf8.Cursor s) (P : UInt8 → Bool)
     (ok : (¬d.pos < s.usize ∨ ∃ hd : d.pos.toNat < s.bytes.size, P (byte d hd)) → α)
     (fail : Unit → α) : α :=
   if hd : d.pos < s.usize then
@@ -166,7 +168,8 @@ theorem munch_of_longest {L : List Char → Prop} {c d : Utf8.Cursor s} {w : Lis
 /-! ### Runs of plain bytes -/
 
 /-- Skip the bytes from `c` on that satisfy `q`, all plain. -/
-@[specialize] def skip (q : UInt8 → Bool) (hq : ∀ b, q b → Plain.isPlain b) (c : Utf8.Cursor s) :
+@[specialize]
+def skip (q : UInt8 → Bool) (hq : ∀ b, q b → Plain.isPlain b) (c : Utf8.Cursor s) :
     Utf8.Cursor s :=
   if h : c.pos < s.usize then
     have hlt := c.lt_of_lt_usize h
@@ -246,7 +249,8 @@ inductive Route where
 
 /-- White space of plain bytes, if the byte after it is plain or the end; `k` is a tracepoint, as in
 `elementSubK`. -/
-@[inline] def spaceFastK {α : Type} (p : Phase2 s) (k : Route → Lexeme WhiteSpaces p → α) : α :=
+@[inline]
+def spaceFastK {α : Type} (p : Phase2 s) (k : Route → Lexeme WhiteSpaces p → α) : α :=
   let c := p.inner.inner
   let d := skip Plain.isSpace Plain.plain_of_space c
   withStop d Plain.isPlain
@@ -257,7 +261,8 @@ inductive Route where
     (fun _ => k .spaceModel (space p))
 
 /-- `spaceFastK` without its tracepoints. -/
-@[inline] def spaceFast (p : Phase2 s) : Lexeme WhiteSpaces p := spaceFastK p fun _ x => x
+@[inline]
+def spaceFast (p : Phase2 s) : Lexeme WhiteSpaces p := spaceFastK p fun _ x => x
 
 /-! ### Comments and preprocessing tokens -/
 
@@ -548,7 +553,8 @@ theorem skipBlock_spec (star : Bool) (c : Utf8.Cursor s) {d : Utf8.Cursor s}
 
 /-- A preprocessing token found at a plain byte that starts no comment and no literal is
 `element?`. -/
-@[inline] def mkPP {header} (p : Phase2 s) (hlt : p.inner.inner.pos.toNat < s.bytes.size)
+@[inline]
+def mkPP {header} (p : Phase2 s) (hlt : p.inner.inner.pos.toNat < s.bytes.size)
     (hp : Plain.isPlain (byte p.inner.inner hlt))
     (hne : Char.ofUInt8 (byte p.inner.inner hlt) ≠ '/' ∧
       Char.ofUInt8 (byte p.inner.inner hlt) ≠ '\'' ∧ Char.ofUInt8 (byte p.inner.inner hlt) ≠ '"')
@@ -563,7 +569,8 @@ The type is the specification: `{x // element? header p = x}` has one inhabitant
 Every branch ends in `k`, given the branch's `Route` and its result: a tracepoint. `elementSub`
 passes `fun _ x => x`, and specializing `elementSubK` to it erases the routes, so the program runs
 the same code as without them; `c17bench profile` passes a `k` that keeps the route. -/
-@[specialize] def elementSubK {α : Type} (header : Bool) (p : Phase2 s)
+@[specialize]
+def elementSubK {α : Type} (header : Bool) (p : Phase2 s)
     (k : Route → {x // element? header p = x} → α) : α :=
   let c := p.inner.inner
   if h : c.pos < s.usize then
@@ -751,15 +758,18 @@ def elementSub (header : Bool) (p : Phase2 s) : {x // element? header p = x} :=
   elementSubK header p fun _ x => x
 
 /-- What runs for `element?`. -/
-@[inline] def elementFast? (header : Bool) (p : Phase2 s) : Option (Element header p) :=
+@[inline]
+def elementFast? (header : Bool) (p : Phase2 s) : Option (Element header p) :=
   (elementSub header p).val
 
 /-- **The white space at a position is unique**, so any code for it is the specification. -/
-@[csimp] theorem space_eq_spaceFast : @space = @spaceFast :=
+@[csimp]
+theorem space_eq_spaceFast : @space = @spaceFast :=
   funext fun _ => funext fun _ => Subsingleton.elim _ _
 
 /-- **Each branch of `elementSub` carries its proof.** -/
-@[csimp] theorem element?_eq_elementFast? : @element? = @elementFast? :=
+@[csimp]
+theorem element?_eq_elementFast? : @element? = @elementFast? :=
   funext fun _ => funext fun header => funext fun p => (elementSub header p).property
 
 /-- Phase 3 over phases 1 and 2 is the specification, which runs as the fast path. -/

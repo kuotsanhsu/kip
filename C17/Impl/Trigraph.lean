@@ -19,7 +19,8 @@ variable {ρ : Type} [FiniteStream ρ Char]
 
 /-- What a `?` reads as, given the stream `t` just past it: a trigraph's character, or `?` itself.
 It looks two characters ahead. -/
-@[inline] def question (t : ρ) : Char × Trigraphs ρ :=
+@[inline]
+def question (t : ρ) : Char × Trigraphs ρ :=
   match FiniteStream.next? t with
   | none => ('?', ⟨t⟩)
   | some (d, u) =>
@@ -35,10 +36,12 @@ It looks two characters ahead. -/
 /-- The character of `question`. `question` is cut in two halves that are not inlined: every lexer
 reads its characters through `next?`, and a copy of the lookahead in each of those reads made most
 of the code compiled for the verified lexers; each half returns a scalar, so neither allocates. -/
-@[specialize] def questionChar (t : ρ) : Char := (question t).1
+@[specialize]
+def questionChar (t : ρ) : Char := (question t).1
 
 /-- The stream after `question`: see `questionChar`. -/
-@[specialize] def questionRest (t : ρ) : Trigraphs ρ := (question t).2
+@[specialize]
+def questionRest (t : ρ) : Trigraphs ρ := (question t).2
 
 /-- The next character: one comparison, unless it is a `?`. -/
 @[inline]

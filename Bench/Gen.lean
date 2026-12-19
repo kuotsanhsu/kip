@@ -33,7 +33,8 @@ namespace Bench
 structure Rng where
   state : UInt64
 
-@[inline] def Rng.next (r : Rng) : UInt64 × Rng :=
+@[inline]
+def Rng.next (r : Rng) : UInt64 × Rng :=
   let s := r.state + 0x9E3779B97F4A7C15
   let z := (s ^^^ (s >>> 30)) * 0xBF58476D1CE4E5B9
   let z := (z ^^^ (z >>> 27)) * 0x94D049BB133111EB
@@ -47,23 +48,30 @@ structure GenState where
 abbrev Gen := StateM GenState
 
 /-- A number below `n` (which must be positive). -/
-@[inline] def below (n : Nat) : Gen Nat :=
+@[inline]
+def below (n : Nat) : Gen Nat :=
   modifyGet fun st => let (x, r) := st.rng.next; (x.toNat % n, { st with rng := r })
 
 /-- A number from `lo` to `hi`, both included. -/
-@[inline] def between (lo hi : Nat) : Gen Nat := return lo + (← below (hi - lo + 1))
+@[inline]
+def between (lo hi : Nat) : Gen Nat := return lo + (← below (hi - lo + 1))
 
 /-- True `percent` times out of 100. -/
-@[inline] def chance (percent : Nat) : Gen Bool := return (← below 100) < percent
+@[inline]
+def chance (percent : Nat) : Gen Bool := return (← below 100) < percent
 
-@[inline] def emit (s : String) : Gen Unit := modify fun st => { st with out := st.out ++ s }
+@[inline]
+def emit (s : String) : Gen Unit := modify fun st => { st with out := st.out ++ s }
 
-@[inline] def emitChar (c : Char) : Gen Unit := modify fun st => { st with out := st.out.push c }
+@[inline]
+def emitChar (c : Char) : Gen Unit := modify fun st => { st with out := st.out.push c }
 
-@[inline] def pick {α} [Inhabited α] (xs : Array α) : Gen α := return xs[← below xs.size]!
+@[inline]
+def pick {α} [Inhabited α] (xs : Array α) : Gen α := return xs[← below xs.size]!
 
 /-- `piece`, `n` times. -/
-@[inline] def rep (n : Nat) (piece : Gen Unit) : Gen Unit := do
+@[inline]
+def rep (n : Nat) (piece : Gen Unit) : Gen Unit := do
   for _ in [0:n] do piece
 
 /-- `piece` until the text has `size` bytes. A piece that writes nothing ends it after `size`
@@ -106,7 +114,8 @@ def randWord (chars : Array Char) (lo hi : Nat) : Gen String := do
   return s
 
 /-- `randWord` over the characters of a string literal. -/
-@[inline] def randOf (chars : String) (lo hi : Nat) : Gen String :=
+@[inline]
+def randOf (chars : String) (lo hi : Nat) : Gen String :=
   randWord chars.toList.toArray lo hi
 
 def ident : Gen String := do

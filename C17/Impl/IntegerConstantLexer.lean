@@ -116,7 +116,8 @@ where
 end FiniteStream.Lexer.integerConstant
 
 /-- The verified lexer for integer constants. -/
-@[inline] def FiniteStream.Lexer.integerConstant : Lexer IntegerConstant :=
+@[inline]
+def FiniteStream.Lexer.integerConstant : Lexer IntegerConstant :=
   (integerConstant.number.seq integerConstant.suffix).subst integerConstant.lang
 
 /-! ## Decision procedures -/
@@ -126,7 +127,8 @@ variable {ρ : Type} [FiniteStream ρ Char]
 
 /-- Whether all of `s` is an integer constant. Instances call this rather than
 `integerConstant.accepts` because the compiler does not specialize inside an instance body. -/
-@[specialize] def IntegerConstant.accepts (s : ρ) : Bool :=
+@[specialize]
+def IntegerConstant.accepts (s : ρ) : Bool :=
   FiniteStream.Lexer.integerConstant.accepts s
 
 instance (s : ρ) : Decidable (IntegerConstant (FiniteStream.toList s)) :=

@@ -199,7 +199,8 @@ theorem toNat_succ_of_lt {a : ByteArray} (hs : a.size < USize.size) {i : USize}
 
 /-- **Refinement of `firstError?`.** The same scan with `USize` indices, skipping ASCII bytes
 without decoding them; `firstError?_eq_firstErrorFast` lets the compiler use it instead. -/
-@[inline] def firstErrorFast (a : ByteArray) : Option Nat :=
+@[inline]
+def firstErrorFast (a : ByteArray) : Option Nat :=
   if hs : a.size < USize.size then loop a hs 0 (by simp) else firstError?.go a 0 (Nat.zero_le _)
 where
   loop (a : ByteArray) (hs : a.size < USize.size) (i : USize) (hi : i.toNat ≤ a.size) :

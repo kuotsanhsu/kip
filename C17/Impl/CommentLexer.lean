@@ -28,7 +28,8 @@ namespace blockComment
 variable {ρ : Type} [FiniteStream ρ Char]
 
 /-- Read up to the first `*/`, where `star` says whether the last character read was `*`. -/
-@[specialize] def close (star : Bool) (s : ρ) (n : Nat) : Option (ρ × Nat) :=
+@[specialize]
+def close (star : Bool) (s : ρ) (n : Nat) : Option (ρ × Nat) :=
   match _h : next? s with
   | none => none
   | some (c, t) => if star && c == '/' then some (t, n + 1) else close (c == '*') t (n + 1)
@@ -72,11 +73,13 @@ def tail : Lexer BlockComment.Tail where
 end blockComment
 
 /-- A block comment: `/`, `*`, then the rest. -/
-@[inline] def blockComment : Lexer BlockComment :=
+@[inline]
+def blockComment : Lexer BlockComment :=
   ((eq '/').seq ((eq '*').seq blockComment.tail)).subst fun w => (BlockComment.iff_tail w).symm
 
 /-- A line comment. -/
-@[inline] def lineComment : Lexer LineComment :=
+@[inline]
+def lineComment : Lexer LineComment :=
   ((eq '/').seq ((eq '/').seq (star NotNewLine))).subst fun w =>
     { mp h := match w, h with
         | _, ⟨_, _, ⟨_, rfl, rfl⟩, ⟨_, s, ⟨_, rfl, rfl⟩, hs, rfl⟩, rfl⟩ => ⟨s, rfl, hs⟩
@@ -84,6 +87,7 @@ end blockComment
         | _, ⟨s, rfl, hs⟩ => ⟨_, _, ⟨_, rfl, rfl⟩, ⟨_, s, ⟨_, rfl, rfl⟩, hs, rfl⟩, rfl⟩ }
 
 /-- White space, as much as there is. -/
-@[inline] def whiteSpaces : Lexer WhiteSpaces := star WhiteSpace
+@[inline]
+def whiteSpaces : Lexer WhiteSpaces := star WhiteSpace
 
 end FiniteStream.Lexer

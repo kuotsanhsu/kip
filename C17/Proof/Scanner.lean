@@ -18,7 +18,8 @@ variable {ρ : Type} [FiniteStream ρ Char]
 /-! ## What `step` reads -/
 
 /-- No preprocessing token starts with white space. -/
-private theorem first_disjoint_whiteSpace : ∀ header,
+private
+theorem first_disjoint_whiteSpace : ∀ header,
     CharSet.Disjoint (Lexer.preprocessingToken header).first (CharClass.ranges WhiteSpace)
   | false => by decide
   | true => by decide

@@ -16,7 +16,8 @@ namespace FiniteStream.Lexer
 /-! ## Identifiers (6.4.2.1) -/
 
 /-- §6.4.2.1p1  *identifier-nondigit*: a *nondigit* or a universal character name. -/
-@[inline] def identifierNondigit : Lexer IdentifierNondigit :=
+@[inline]
+def identifierNondigit : Lexer IdentifierNondigit :=
   (sat Nondigit).orElse universalCharacterName
 
 /-- The ASCII characters that continue an identifier: a *nondigit* or a *digit*. -/
@@ -40,7 +41,8 @@ theorem identifier.star_iff {w} :
 
 /-- Identifiers: an *identifier-nondigit*, then ASCII characters, with a universal character name
 read only where a backslash comes. -/
-@[inline] def identifier : Lexer Identifier :=
+@[inline]
+def identifier : Lexer Identifier :=
   (identifierNondigit.seq ((starOr identifier.Ascii universalCharacterName rfl (· == '\\')
     (gRun := universalCharacterNameRunN)).subst
       fun _ => identifier.star_iff)).subst
@@ -63,7 +65,8 @@ or `e` and its kin, which start `e` *sign* or else are an *identifier-nondigit*.
 abbrev ppNumber.extra := universalCharacterName.orElse ((sat ExponentChar).seq (sat Sign).opt)
 
 /-- `ppNumber.extra.runN`, named so that it specializes once per stream type. -/
-@[specialize] def ppNumber.extraRunN {ρ : Type} [FiniteStream ρ Char] (s : ρ) (n : Nat) :
+@[specialize]
+def ppNumber.extraRunN {ρ : Type} [FiniteStream ρ Char] (s : ρ) (n : Nat) :
     Option (ρ × Nat) :=
   ppNumber.extra.runN s n
 
@@ -99,7 +102,8 @@ abbrev ppNumber.isExtra (c : Char) : Bool :=
   c == '\\' || c == 'e' || c == 'E' || c == 'p' || c == 'P'
 /-- Preprocessing numbers: `ppNumber.head`, then plain characters, with `ppNumber.extra` read only
 where `ppNumber.isExtra` says. -/
-@[inline] def ppNumber : Lexer PPNumber :=
+@[inline]
+def ppNumber : Lexer PPNumber :=
   (ppNumber.head.seq (starOr ppNumber.Plain ppNumber.extra rfl ppNumber.isExtra
     (gRun := ppNumber.extraRunN))).subst
     fun _ => ppNumber.iff_concat.symm
@@ -107,14 +111,17 @@ where `ppNumber.isExtra` says. -/
 /-! ## Punctuators (6.4.6) and header names (6.4.7) -/
 
 /-- The trie of the punctuators, built once. -/
-@[inline] def punctuator.trie : _root_.Trie := .ofList punctuatorWords
+@[inline]
+def punctuator.trie : _root_.Trie := .ofList punctuatorWords
 /-- Punctuators, by the trie. Its words are spelled in characters, so that `decide` reads its first
 characters without decoding strings. -/
-@[inline] def punctuator : Lexer Punctuator :=
+@[inline]
+def punctuator : Lexer Punctuator :=
   (oneOf punctuatorWords punctuator.trie).subst fun _ => Punctuator.iff_mem.symm
 
 /-- Header names, in either form. -/
-@[inline] def headerName : Lexer HeaderName :=
+@[inline]
+def headerName : Lexer HeaderName :=
   (((eq '<').seq ((plus HChar).seq (eq '>'))).orElse
     ((eq '"').seq ((plus QChar).seq (eq '"')))).subst fun w =>
     { mp h := match w, h with

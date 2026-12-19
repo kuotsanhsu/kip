@@ -5,7 +5,7 @@
 - Prefer `>>=` over `Option.bind` to eliminate parentheses.
 - Prefer `Option.cases` over `Option.casesOn`/`Option.elim` in point-free functions (e.g. `Option.cases d f ∘ g` or `let g := Option.cases d f`), while keeping direct `match` on `next?` in hot stream loops to avoid boxing.
 - Prefer `Or.imp` when transforming branches of a disjunction (e.g. `CharSet.mem_append.mpr ∘ Or.imp f g`).
-- Prefer point-free function application when it saves characters, especially parentheses, and let it guide definition parameter order and implicit binders (e.g. `Trie.runN s n t`, implicit `{w}` in `Star.mono`/`Star.congr`).
+- Prefer point-free function application and eta-reduction when they save characters, especially parentheses, and let them guide data-last parameter order and implicit binders (e.g. `Trie.next`/`contains`/`insert`, `Trie.runN s n t`, implicit `{w}` in `Star.mono`/`Star.congr`; dot notation still resolves to the first parameter of that type).
 - Prefer generalized field notation, especially for the `Function` namespace (e.g. `r.uncurry` over `fun p => r p.1 p.2`, `f.curry` over `fun a b => f (a, b)`).
 - Align theorem equation orientations with their consumers to avoid `Eq.symm` artifacts, and omit `Eq.subst` motives when Lean infers them.
 - Extract generic standard-type utilities (e.g. `Option.cases`, `Option.casesEq`, `Prod.map₂`) into `C17.Data`.

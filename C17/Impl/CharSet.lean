@@ -22,7 +22,8 @@ theorem toNat_maxChar : maxChar.toNat = 0x10FFFF := by decide
 def Mem (s : CharSet) (c : Char) : Prop := ∃ r ∈ s, r.1 ≤ c ∧ c ≤ r.2
 
 /-- Decidable membership in `s`. -/
-@[inline] def contains (s : CharSet) (c : Char) : Bool :=
+@[inline]
+def contains (s : CharSet) (c : Char) : Bool :=
   s.any fun r => decide (r.1 ≤ c ∧ c ≤ r.2)
 
 theorem contains_iff {s : CharSet} {c : Char} : s.contains c = true ↔ s.Mem c :=
@@ -39,13 +40,16 @@ def univ : CharSet := [('\x00', maxChar)]
 
 variable {s t : CharSet} {c : Char}
 
-@[simp] theorem mem_nil : ¬Mem [] c := fun ⟨_, h, _⟩ => nomatch h
+@[simp]
+theorem mem_nil : ¬Mem [] c := fun ⟨_, h, _⟩ => nomatch h
 
-@[simp] theorem mem_cons {r} : Mem (r :: s) c ↔ (r.1 ≤ c ∧ c ≤ r.2) ∨ Mem s c where
+@[simp]
+theorem mem_cons {r} : Mem (r :: s) c ↔ (r.1 ≤ c ∧ c ≤ r.2) ∨ Mem s c where
   mp | ⟨_, .head _, h⟩ => .inl h | ⟨r', .tail _ h', h⟩ => .inr ⟨r', h', h⟩
   mpr | .inl h => ⟨r, .head s, h⟩ | .inr ⟨r', h', h⟩ => ⟨r', .tail r h', h⟩
 
-@[simp] theorem mem_append : Mem (s ++ t) c ↔ Mem s c ∨ Mem t c where
+@[simp]
+theorem mem_append : Mem (s ++ t) c ↔ Mem s c ∨ Mem t c where
   mp | ⟨r, hr, h⟩ => (List.mem_append.mp hr).imp (⟨r, ·, h⟩) (⟨r, ·, h⟩)
   mpr
     | .inl ⟨r, hr, h⟩ => ⟨r, List.mem_append_left t hr, h⟩

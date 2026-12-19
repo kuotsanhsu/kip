@@ -131,7 +131,8 @@ namespace FiniteStream.Lexer
 abbrev hexadecimalDigit := sat HexadecimalDigit
 
 /-- *hex-quad*: four hexadecimal digits (§6.4.3p1). -/
-@[inline] def hexQuad : Lexer HexQuad :=
+@[inline]
+def hexQuad : Lexer HexQuad :=
   (hexadecimalDigit.seq (hexadecimalDigit.seq (hexadecimalDigit.seq hexadecimalDigit))).subst
     fun w =>
   { mp h := match w, h with
@@ -144,7 +145,8 @@ abbrev hexadecimalDigit := sat HexadecimalDigit
           ⟨_, _, ⟨b, hb, rfl⟩, ⟨_, _, ⟨c, hc, rfl⟩, ⟨d, hd, rfl⟩, rfl⟩, rfl⟩, rfl⟩ }
 
 /-- A universal character name after its backslash. -/
-@[inline] def universalCharacterName.tail : Lexer fun w => UniversalCharacterName ('\\' :: w) :=
+@[inline]
+def universalCharacterName.tail : Lexer fun w => UniversalCharacterName ('\\' :: w) :=
   (((eq 'u').seq hexQuad).orElse ((eq 'U').seq (hexQuad.seq hexQuad))).subst fun w =>
     { mp h := match w, h with
         | _, .inl ⟨_, q, ⟨_, rfl, rfl⟩, hq, rfl⟩ => .u q hq
@@ -154,7 +156,8 @@ abbrev hexadecimalDigit := sat HexadecimalDigit
         | _, .U q₁ q₂ h₁ h₂ => .inr ⟨_, _, ⟨_, rfl, rfl⟩, ⟨q₁, q₂, h₁, h₂, rfl⟩, rfl⟩ }
 
 /-- A universal character name (§6.4.3p1). -/
-@[inline] def universalCharacterName : Lexer UniversalCharacterName :=
+@[inline]
+def universalCharacterName : Lexer UniversalCharacterName :=
   ((eq '\\').seq universalCharacterName.tail).subst fun w =>
   { mp h := match w, h with | _, ⟨_, _, ⟨_, rfl, rfl⟩, h, rfl⟩ => h
     mpr h := match w, h with
@@ -163,7 +166,8 @@ abbrev hexadecimalDigit := sat HexadecimalDigit
 
 /-- `universalCharacterName.runN`, named so that it specializes once per stream type for every
 lexer that reads universal character names. -/
-@[specialize] def universalCharacterNameRunN {ρ : Type} [FiniteStream ρ Char] (s : ρ) (n : Nat) :
+@[specialize]
+def universalCharacterNameRunN {ρ : Type} [FiniteStream ρ Char] (s : ρ) (n : Nat) :
     Option (ρ × Nat) :=
   universalCharacterName.runN s n
 

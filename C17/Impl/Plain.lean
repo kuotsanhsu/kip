@@ -15,48 +15,63 @@ proofs alongside the lexers. -/
 namespace Plain
 
 /-- ASCII, not `?`, not `\`. -/
-@[inline] def isPlain (b : UInt8) : Bool := b < 0x80 && b != 0x3F && b != 0x5C
+@[inline]
+def isPlain (b : UInt8) : Bool := b < 0x80 && b != 0x3F && b != 0x5C
 /-- Space, horizontal tab, new-line, vertical tab, form feed. -/
-@[inline] def isSpace (b : UInt8) : Bool := b == 0x20 || b - 9 < 4
+@[inline]
+def isSpace (b : UInt8) : Bool := b == 0x20 || b - 9 < 4
 /-- A letter or `_`. -/
-@[inline] def isNondigit (b : UInt8) : Bool := (b ||| 0x20) - 0x61 < 26 || b == 0x5F
+@[inline]
+def isNondigit (b : UInt8) : Bool := (b ||| 0x20) - 0x61 < 26 || b == 0x5F
 /-- A decimal digit. -/
-@[inline] def isDigit (b : UInt8) : Bool := b - 0x30 < 10
+@[inline]
+def isDigit (b : UInt8) : Bool := b - 0x30 < 10
 /-- What continues an identifier of plain bytes. -/
-@[inline] def isIdent (b : UInt8) : Bool := isNondigit b || isDigit b
+@[inline]
+def isIdent (b : UInt8) : Bool := isNondigit b || isDigit b
 /-- What continues a preprocessing number of plain bytes, but for a sign. -/
-@[inline] def isNumber (b : UInt8) : Bool := isIdent b || b == 0x2E
+@[inline]
+def isNumber (b : UInt8) : Bool := isIdent b || b == 0x2E
 /-- A quote. -/
-@[inline] def isQuote (b : UInt8) : Bool := b == 0x27 || b == 0x22
+@[inline]
+def isQuote (b : UInt8) : Bool := b == 0x27 || b == 0x22
 /-- Where an identifier may stop: at a plain byte, but not a quote. -/
-@[inline] def identStop (b : UInt8) : Bool := isPlain b && !isQuote b
+@[inline]
+def identStop (b : UInt8) : Bool := isPlain b && !isQuote b
 /-- Where a preprocessing number may stop: at a plain byte, but not a sign. -/
-@[inline] def numberStop (b : UInt8) : Bool := isPlain b && b != 0x2B && b != 0x2D
+@[inline]
+def numberStop (b : UInt8) : Bool := isPlain b && b != 0x2B && b != 0x2D
 
 /-- A punctuator's first byte, from which only punctuators start: not `.` (which may start a
 number), not `<` (which may start a header name), not `/` (which may start a comment), not `?`. -/
-@[inline] def isPunct (b : UInt8) : Bool :=
+@[inline]
+def isPunct (b : UInt8) : Bool :=
   match b with
   | 0x5B | 0x5D | 0x28 | 0x29 | 0x7B | 0x7D | 0x2D | 0x2B | 0x26 | 0x2A | 0x7E | 0x21 | 0x25
   | 0x3E | 0x5E | 0x7C | 0x3A | 0x3B | 0x3D | 0x2C | 0x23 => true
   | _ => false
 
 /-- A punctuator that no punctuator continues: `[ ] ( ) { } ~ , ;`. -/
-@[inline] def isSolo (b : UInt8) : Bool :=
+@[inline]
+def isSolo (b : UInt8) : Bool :=
   match b with
   | 0x5B | 0x5D | 0x28 | 0x29 | 0x7B | 0x7D | 0x7E | 0x2C | 0x3B => true
   | _ => false
 
 /-- A character of a string literal that needs no escape, and is plain: not `"`, not new-line. -/
-@[inline] def isSChar (b : UInt8) : Bool := isPlain b && b != 0x22 && b != 0x0A
+@[inline]
+def isSChar (b : UInt8) : Bool := isPlain b && b != 0x22 && b != 0x0A
 /-- A character of a character constant that needs no escape, and is plain: not `'`, not
 new-line. -/
-@[inline] def isCChar (b : UInt8) : Bool := isPlain b && b != 0x27 && b != 0x0A
+@[inline]
+def isCChar (b : UInt8) : Bool := isPlain b && b != 0x27 && b != 0x0A
 /-- A character of a line comment, and plain: not new-line. -/
-@[inline] def isLineChar (b : UInt8) : Bool := isPlain b && b != 0x0A
+@[inline]
+def isLineChar (b : UInt8) : Bool := isPlain b && b != 0x0A
 
 /-- What may continue a punctuator: each second character of one, and a few more. -/
-@[inline] def isPunctCont (b : UInt8) : Bool :=
+@[inline]
+def isPunctCont (b : UInt8) : Bool :=
   match b with
   | 0x2D | 0x3E | 0x2B | 0x26 | 0x3D | 0x2A | 0x2F | 0x25 | 0x3C | 0x5E | 0x7C | 0x3A | 0x23
   | 0x2E => true
@@ -178,17 +193,21 @@ theorem Punct2MaxWords.spec {a b : UInt8} : Punct2MaxWords a b → Punct2Max a b
   | ⟨hb, hw, hl⟩ => ⟨hb, Punctuator.iff_mem.mpr hw, fun _ hp => hl _ (Punctuator.toList_mem hp)⟩
 
 /-- The bytes `a` of the punctuators `a=` that no punctuator continues. -/
-@[inline] def isEqMax (a : UInt8) : Bool :=
+@[inline]
+def isEqMax (a : UInt8) : Bool :=
   a == 0x3E || a == 0x3D || a == 0x21 || a == 0x2A || a == 0x25 || a == 0x2B || a == 0x2D ||
     a == 0x26 || a == 0x5E || a == 0x7C
 /-- The bytes `a` of the punctuators `a>` that no punctuator continues. -/
-@[inline] def isGtMax (a : UInt8) : Bool := a == 0x2D || a == 0x3A || a == 0x25
+@[inline]
+def isGtMax (a : UInt8) : Bool := a == 0x2D || a == 0x3A || a == 0x25
 /-- The bytes `a` of the punctuators `aa` that no punctuator continues. -/
-@[inline] def isTwiceMax (a : UInt8) : Bool :=
+@[inline]
+def isTwiceMax (a : UInt8) : Bool :=
   a == 0x2B || a == 0x2D || a == 0x26 || a == 0x7C || a == 0x23
 
 /-- The punctuators `a b` of two characters that no punctuator continues. -/
-@[inline] def isPunct2Max (a b : UInt8) : Bool :=
+@[inline]
+def isPunct2Max (a b : UInt8) : Bool :=
   (b == 0x3D && isEqMax a) || (b == 0x3E && isGtMax a) || (a == b && isTwiceMax a)
 
 theorem punct2Max_spec {a b : UInt8} (h : isPunct2Max a b) : Punct2Max a b :=

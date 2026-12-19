@@ -68,12 +68,14 @@ theorem star_iff {w} : Star (fun w => Single P w ∨ EscapeSequence w) w ↔
 end escape
 
 /-- `escape.runN`, named so that it specializes once per stream type for every literal. -/
-@[specialize] def escapeRunN {ρ : Type} [FiniteStream ρ Char] (s : ρ) (n : Nat) :
+@[specialize]
+def escapeRunN {ρ : Type} [FiniteStream ρ Char] (s : ρ) (n : Nat) :
     Option (ρ × Nat) :=
   escape.runN s n
 
 /-- *c-char-sequence* and *s-char-sequence*, for the characters `P` that need no escape. -/
-@[inline] def escapedSequence (P : Char → Prop) [DecidablePred P] [CharClass P]
+@[inline]
+def escapedSequence (P : Char → Prop) [DecidablePred P] [CharClass P]
     (hP : ∀ c, HexadecimalDigit c → P c) (hd : (sat P).first.Disjoint escape.first := by decide) :
     Lexer (Plus fun w => Single P w ∨ EscapeSequence w) :=
   let x := (sat P).orElse escape rfl hd
@@ -85,12 +87,15 @@ end escape
 /-! ## Character constants (6.4.4.4) and string literals (6.4.5) -/
 
 /-- §6.4.4.4p1  *c-char-sequence*. -/
-@[inline] def cCharSequence : Lexer (Plus CChar) := escapedSequence CPlain fun _ h => h.cPlain
+@[inline]
+def cCharSequence : Lexer (Plus CChar) := escapedSequence CPlain fun _ h => h.cPlain
 /-- §6.4.5p1  *s-char-sequence*. -/
-@[inline] def sCharSequence : Lexer (Plus SChar) := escapedSequence SPlain fun _ h => h.sPlain
+@[inline]
+def sCharSequence : Lexer (Plus SChar) := escapedSequence SPlain fun _ h => h.sPlain
 
 /-- Character constants. -/
-@[inline] def characterConstant : Lexer CharacterConstant :=
+@[inline]
+def characterConstant : Lexer CharacterConstant :=
   ((sat CharPrefix).opt.seq ((eq '\'').seq (cCharSequence.seq (eq '\'')))).subst fun w =>
     { mp h := match w, h with
         | _, ⟨u, _, hu, ⟨_, _, ⟨_, rfl, rfl⟩, ⟨s, _, hs, ⟨_, rfl, rfl⟩, rfl⟩, rfl⟩, rfl⟩ =>
@@ -101,7 +106,8 @@ end escape
             rfl⟩ }
 
 /-- §6.4.5p1  *encoding-prefix*: `u8`, `u`, `U` or `L`. -/
-@[inline] def encodingPrefix : Lexer EncodingPrefix :=
+@[inline]
+def encodingPrefix : Lexer EncodingPrefix :=
   (((eq 'u').seq (eq '8').opt).orElse (sat UOrL)).subst fun w =>
     { mp h := match w, h with
         | _, .inl ⟨_, _, ⟨_, rfl, rfl⟩, .inl ⟨_, rfl, rfl⟩, rfl⟩ => .u8
@@ -115,7 +121,8 @@ end escape
         | _, .L => .inr ⟨_, .inr rfl, rfl⟩ }
 
 /-- String literals. -/
-@[inline] def stringLiteral : Lexer StringLiteral :=
+@[inline]
+def stringLiteral : Lexer StringLiteral :=
   (encodingPrefix.opt.seq ((eq '"').seq (sCharSequence.opt.seq (eq '"')))).subst fun w =>
     { mp h := match w, h with
         | _, ⟨u, _, hu, ⟨_, _, ⟨_, rfl, rfl⟩, ⟨v, _, hv, ⟨_, rfl, rfl⟩, rfl⟩, rfl⟩, rfl⟩ =>

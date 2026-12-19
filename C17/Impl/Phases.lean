@@ -64,7 +64,8 @@ namespace FiniteStream
 /-- Phases 1 and 2 over a validated source. -/
 abbrev Phase2 (s : Utf8.Source) := Splices (Trigraphs (Utf8.Cursor s))
 
-@[inline] def Phase2.start (s : Utf8.Source) : Phase2 s := ⟨⟨.start s⟩⟩
+@[inline]
+def Phase2.start (s : Utf8.Source) : Phase2 s := ⟨⟨.start s⟩⟩
 
 theorem Phase2.toList_start (s : Utf8.Source) :
     toList (Phase2.start s) = splices (trigraphs (toList (Utf8.Cursor.start s))) := rfl

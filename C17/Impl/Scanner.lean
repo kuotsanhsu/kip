@@ -65,12 +65,14 @@ theorem char_iff {p : Char → Prop} {w} : (Single p w ∨ escape.Lang w) ↔ Lo
     | _, .inr ⟨c, hc, rfl⟩ => .inr ⟨_, _, ⟨_, rfl, rfl⟩, ⟨c, hc, rfl⟩, rfl⟩
 
 /-- `escape.runN`, named so that it specializes once per stream type for both quotes. -/
-@[specialize] def escapeRunN {ρ : Type} [FiniteStream ρ Char] (s : ρ) (n : Nat) :
+@[specialize]
+def escapeRunN {ρ : Type} [FiniteStream ρ Char] (s : ρ) (n : Nat) :
     Option (ρ × Nat) :=
   escape.runN s n
 
 /-- `Loose q p`, its characters read by `starOr`. -/
-@[inline] def loose (q : Char) (p : Char → Prop) [DecidablePred p] [CharClass p]
+@[inline]
+def loose (q : Char) (p : Char → Prop) [DecidablePred p] [CharClass p]
     (hd : (sat p).first.Disjoint escape.first := by decide)
     (hff : ((sat p).orElse escape rfl hd).follow.Disjoint
       ((sat p).orElse escape rfl hd).first := by decide)
@@ -92,11 +94,13 @@ theorem char_iff {p : Char → Prop} {w} : (Single p w ∨ escape.Lang w) ↔ Lo
 end looseLiteral
 
 /-- Literals read loosely. -/
-@[inline] def looseLiteral : Lexer LooseLiteral :=
+@[inline]
+def looseLiteral : Lexer LooseLiteral :=
   (looseLiteral.loose '\'' CPlain).orElse (looseLiteral.loose '"' SPlain)
 
 /-- Everything to the end. -/
-@[inline] def rest : Lexer fun w => ∀ c ∈ w, AnyChar c := star AnyChar
+@[inline]
+def rest : Lexer fun w => ∀ c ∈ w, AnyChar c := star AnyChar
 
 end FiniteStream.Lexer
 
@@ -128,7 +132,8 @@ inductive Kind where
 
 variable {header : Bool} {origin : ρ}
 
-@[inline] def kind : Element header origin → Kind
+@[inline]
+def kind : Element header origin → Kind
   | blockComment _ => .blockComment | lineComment _ => .lineComment
   | partialComment _ => .partialComment | ppToken _ => .ppToken | looseLiteral _ => .looseLiteral
 
@@ -141,7 +146,8 @@ def Kind.name : Kind → String
 def Kind.isPPToken : Kind → Bool | .ppToken | .looseLiteral => true | _ => false
 
 /-- Just past the lexeme, at an offset from `origin` that is its length. -/
-@[inline] def toPos : Element header origin → Pos origin
+@[inline]
+def toPos : Element header origin → Pos origin
   | blockComment t | lineComment t | partialComment t | ppToken t | looseLiteral t => t.toPos
 
 abbrev after (x : Element header origin) : ρ := x.toPos.after
@@ -152,7 +158,8 @@ theorem text_append : (x : Element header origin) → x.text ++ toList x.after =
   | blockComment t | lineComment t | partialComment t | ppToken t | looseLiteral t => t.text_append
 
 /-- The characters of the lexeme, read from `origin` again. -/
-@[inline] def read (x : Element header origin) : List Char := FiniteStream.read origin x.length
+@[inline]
+def read (x : Element header origin) : List Char := FiniteStream.read origin x.length
 
 /-- Whether a header name has a character or comment start that makes it undefined: **UB 6.4.7p3**
 `Behavior.headerNameCharacters`. -/
@@ -167,12 +174,14 @@ where comment (s : List Char) : Bool :=
 /-- Whether `w` is a header name that `headerNameUndefined` makes undefined. Kept a call: header
 names are rare, and the scan loops that ask, one copy for each stream type, stay small without a
 copy of the header-name lexer in each. -/
-@[noinline] def headerNameCharacters (w : List Char) : Bool :=
+@[noinline]
+def headerNameCharacters (w : List Char) : Bool :=
   Lexer.headerName.accepts w && headerNameUndefined w
 
 /-- The undefined behavior a lexeme shows by itself. Not `Behavior.nonBasicCharacter`, which
 depends on phase 7, nor `Behavior.ucnInIdentifier`, which needs Annex D. -/
-@[inline] def undefined (x : Element header origin) : List Behavior :=
+@[inline]
+def undefined (x : Element header origin) : List Behavior :=
   match x with
   | partialComment _ => [.partialComment]
   | looseLiteral _ => [.quoteOther]
@@ -183,7 +192,8 @@ depends on phase 7, nor `Behavior.ucnInIdentifier`, which needs Annex D. -/
 end Element
 
 /-- A partial comment, if `origin` is one: everything to the end. -/
-@[specialize] def partialComment (origin : ρ) (h : PartialComment (toList origin)) :
+@[specialize]
+def partialComment (origin : ρ) (h : PartialComment (toList origin)) :
     Lexeme PartialComment origin :=
   let t := Lexer.rest.lexemeOfEmpty nofun origin
   have e : toList t.after = [] :=
@@ -192,7 +202,8 @@ end Element
     Eq.subst (motive := fun r => MaxMunch PartialComment _ (some r)) e.symm (MaxMunch.whole h)⟩
 
 /-- Whether `s` starts with a quote. -/
-@[inline] def quote? (s : ρ) : Bool :=
+@[inline]
+def quote? (s : ρ) : Bool :=
   match next? s with
   | some (c, _) => c == '\'' || c == '"'
   | none => false
@@ -200,7 +211,8 @@ end Element
 /-- The preprocessing token at `s`, but a quote of the last kind is read with what follows it as a
 `LooseLiteral`: **UB 6.4p3** `Behavior.quoteOther`. (A token of one character that starts with a
 quote is of the last kind: character constants and string literals take two at least.) -/
-@[specialize] def ppToken? (header : Bool) (s : ρ) : Option (Element header s) :=
+@[specialize]
+def ppToken? (header : Bool) (s : ρ) : Option (Element header s) :=
   match Lexer.preprocessingToken.lexeme? header s with
   | none => none
   | some t => some $
@@ -210,14 +222,17 @@ quote is of the last kind: character constants and string literals take two at l
 
 /-- `looseLiteral.lexeme?`, kept a call: loose literals are rare, and the loop that calls this stays
 small without a copy of the lexer inside it. -/
-@[noinline, specialize] def looseLiteralCold (s : ρ) : Option (Lexeme LooseLiteral s) :=
+@[noinline, specialize]
+def looseLiteralCold (s : ρ) : Option (Lexeme LooseLiteral s) :=
   Lexer.looseLiteral.lexeme? s
 /-- `lineComment.lexeme?`, kept a call, for the same reason. -/
-@[noinline, specialize] def lineCommentCold (s : ρ) : Option (Lexeme LineComment s) :=
+@[noinline, specialize]
+def lineCommentCold (s : ρ) : Option (Lexeme LineComment s) :=
   Lexer.lineComment.lexeme? s
 
 /-- `ppToken?` for a caller that has read the first character, `c`, with `t` after it. -/
-@[specialize] def ppTokenFrom? (header : Bool) (s : ρ) (c : Char) (t : ρ)
+@[specialize]
+def ppTokenFrom? (header : Bool) (s : ρ) (c : Char) (t : ρ)
     (hnext : next? s = some (c, t)) : Option (Element header s) :=
   match Lexer.preprocessingToken.lexemeFrom? header s c t hnext with
   | none => none
@@ -232,7 +247,8 @@ theorem ppTokenFrom?_eq (header : Bool) (s : ρ) (c : Char) (t : ρ)
     hnext]
 
 /-- What `/*` at `s` starts: a block comment, or else a partial comment. -/
-@[specialize] def blockOrPartial (header : Bool) (s u : ρ)
+@[specialize]
+def blockOrPartial (header : Bool) (s u : ρ)
     (e : toList s = '/' :: '*' :: toList u) : Option (Element header s) :=
   (Lexer.blockComment.lexeme? s).casesEq rfl
     (fun hb => some (.partialComment (partialComment s (Eq.subst (motive := PartialComment) e.symm
@@ -241,7 +257,8 @@ theorem ppTokenFrom?_eq (header : Bool) (s : ρ) (c : Char) (t : ρ)
     fun b _ => some (.blockComment b)
 
 /-- The comment or preprocessing token at `s`, which starts `/` with `t` after it. -/
-@[specialize] def slash? (header : Bool) (s t : ρ) (h : next? s = some ('/', t)) :
+@[specialize]
+def slash? (header : Bool) (s t : ρ) (h : next? s = some ('/', t)) :
     Option (Element header s) :=
   (next? t).casesEq rfl (fun _ => ppTokenFrom? header s '/' t h) fun p h' => match p, h' with
     | (d, u), h' =>
@@ -253,7 +270,8 @@ theorem ppTokenFrom?_eq (header : Bool) (s : ρ) (c : Char) (t : ρ)
 
 /-- The comment or preprocessing token at `s`, recognizing header names if `header`: `none` at the
 end, and before white space. -/
-@[specialize] def element? (header : Bool) (s : ρ) : Option (Element header s) :=
+@[specialize]
+def element? (header : Bool) (s : ρ) : Option (Element header s) :=
   (next? s).casesEq rfl (fun _ => none) fun p h => match p, h with
     | (c, t), h =>
       if hc : c = '/' then
@@ -311,7 +329,8 @@ theorem element?_eq_ppToken? {c w} (h : toList s = c :: w)
     else by simp [element?, Option.casesEq_some ht, hc, ppTokenFrom?_eq]
 
 /-- A preprocessing token that is no quote of the last kind is what `ppToken?` reads. -/
-private theorem ppToken?_of_lexeme (t : Lexeme (PreprocessingToken header) s)
+private
+theorem ppToken?_of_lexeme (t : Lexeme (PreprocessingToken header) s)
     (h : (t.offset == 1 && quote? s) = false) : ppToken? header s = some (.ppToken t) :=
   match (Lexer.preprocessingToken header).lexeme?_longest t.offset_le t.take_offset with
   | ⟨t', ht', _⟩ =>

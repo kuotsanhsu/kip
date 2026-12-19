@@ -55,11 +55,13 @@ theorem text_append (t : Lexeme L origin) : t.text ++ toList t.after = toList or
   Eq.subst (motive := fun l => t.text ++ l = toList origin) t.drop_offset (List.take_append_drop ..)
 
 /-- The characters of the lexeme, read from `origin` again. -/
-@[inline] def read (t : Lexeme L origin) : List γ := FiniteStream.read origin t.offset
+@[inline]
+def read (t : Lexeme L origin) : List γ := FiniteStream.read origin t.offset
 theorem read_eq (t : Lexeme L origin) : t.read = t.text := FiniteStream.read_eq origin t.offset
 
 /-- Whether a character of the lexeme satisfies `f`, read from `origin` again, nothing built. -/
-@[inline] def any (t : Lexeme L origin) (f : γ → Bool) : Bool :=
+@[inline]
+def any (t : Lexeme L origin) (f : γ → Bool) : Bool :=
   FiniteStream.any origin f t.offset
 theorem any_eq (t : Lexeme L origin) (f : γ → Bool) : t.any f = t.text.any f :=
   (FiniteStream.any_eq origin f t.offset).trans (congrArg (List.any · f) (FiniteStream.read_eq ..))
@@ -487,7 +489,8 @@ theorem scanSat_eq (p : Char → Prop) [DecidablePred p] [CharClass p] :
     (fun     h    => congrArg g $ show (sat p).runN s n = none            by simp [sat, h    ])
 
 /-- The longest run of characters satisfying `p`, using the unboxed `scanSat` loop. -/
-@[inline] def star (p : Char → Prop) [DecidablePred p] [CharClass p] :
+@[inline]
+def star (p : Char → Prop) [DecidablePred p] [CharClass p] :
     Lexer fun w => ∀ c ∈ w, p c :=
   ((many (sat p) rfl rfl).refineRunN (fun s n => some (scanSat p s n))
     fun s n => congrArg some (scanSat_eq p s n)).subst fun _ => Star.single_iff
@@ -501,13 +504,15 @@ abbrev RunOf (L₂ : List Char → Prop) (gRun : ρ → Nat → Option (ρ × Na
 
 /-- `gRun`, kept a call: the loop that calls it on a rare branch is specialized without a copy of
 `gRun` inside it, which keeps the code the compiler emits small. -/
-@[noinline, specialize] def runNCold (gRun : ρ → Nat → Option (ρ × Nat)) (s : ρ) (n : Nat) :
+@[noinline, specialize]
+def runNCold (gRun : ρ → Nat → Option (ρ × Nat)) (s : ρ) (n : Nat) :
     Option (ρ × Nat) :=
   gRun s n
 
 /-- `(sat p).orElse g`, repeated, in a loop that builds no `Option` per character: a character of
 `p` costs one test, and `g`, run as `gRun`, runs only at a character that satisfies `gFirst`. -/
-@[specialize] def scanSatOr (p : Char → Prop) [DecidablePred p] {L₂} (gFirst : Char → Bool)
+@[specialize]
+def scanSatOr (p : Char → Prop) [DecidablePred p] {L₂} (gFirst : Char → Bool)
     (gRun : ρ → Nat → Option (ρ × Nat)) (hg : RunOf L₂ gRun) (s : ρ) (n : Nat) : ρ × Nat :=
   match _h : next? s with
   | some (c, t) =>

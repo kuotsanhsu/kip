@@ -6,7 +6,8 @@ public import C17.Spec.Splice
 
 /-! # Equations of `splices` -/
 
-@[simp] theorem splices_nil : splices [] = [] := splices.eq_3
+@[simp]
+theorem splices_nil : splices [] = [] := splices.eq_3
 
 theorem splices_of_ne {c : Char} {w : List Char} (h : c ≠ '\\') :
     splices (c :: w) = c :: splices w :=

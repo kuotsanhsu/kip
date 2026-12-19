@@ -20,18 +20,22 @@ open FiniteStream
 /-- The reads counted so far, one counter per layer. -/
 initialize readCounts : IO.Ref (Array Nat) ← IO.mkRef #[0, 0, 0]
 
-@[noinline] unsafe def tickImpl {α : Type} (k : Nat) (x : α) : α :=
+@[noinline]
+unsafe def tickImpl {α : Type} (k : Nat) (x : α) : α :=
   unsafeBaseIO do readCounts.modify (·.modify k (· + 1)); return x
 
 /-- `x`; when it is computed, one more read is counted at layer `k`. -/
-@[implemented_by tickImpl] def tick {α : Type} (k : Nat) (x : α) : α := x
+@[implemented_by tickImpl]
+def tick {α : Type} (k : Nat) (x : α) : α := x
 
-@[noinline] unsafe def snapshotImpl {α : Type} (x : α) : α × Array Nat :=
+@[noinline]
+unsafe def snapshotImpl {α : Type} (x : α) : α × Array Nat :=
   unsafeBaseIO do return (x, ← readCounts.get)
 
 /-- `x`, and the counts as they stand once `x` is computed: `x` is the argument, so it is computed
 before the counts are read, and what uses `x` afterwards uses this call's result. -/
-@[implemented_by snapshotImpl] def snapshot {α : Type} (x : α) : α × Array Nat := (x, #[])
+@[implemented_by snapshotImpl]
+def snapshot {α : Type} (x : α) : α × Array Nat := (x, #[])
 
 /-- `ρ`, with each `next?` counted at layer `k`. -/
 structure Counted (k : Nat) (ρ : Type) where
@@ -39,7 +43,8 @@ structure Counted (k : Nat) (ρ : Type) where
 
 variable {ρ : Type} [FiniteStream ρ Char] {k : Nat}
 
-@[inline] def Counted.next? (s : Counted k ρ) : Option (Char × Counted k ρ) :=
+@[inline]
+def Counted.next? (s : Counted k ρ) : Option (Char × Counted k ρ) :=
   tick k (match FiniteStream.next? s.inner with
     | none => none
     | some (c, t) => some (c, ⟨t⟩))

@@ -6,7 +6,8 @@ public import C17.Spec.Trigraph
 
 /-! # Equations of `trigraphs` -/
 
-@[simp] theorem trigraphs_nil : trigraphs [] = [] := trigraphs.eq_3
+@[simp]
+theorem trigraphs_nil : trigraphs [] = [] := trigraphs.eq_3
 
 variable {c : Char} {w : List Char}
 

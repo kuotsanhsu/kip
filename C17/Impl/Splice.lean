@@ -18,7 +18,8 @@ namespace Splices
 variable {ρ : Type} [FiniteStream ρ Char]
 
 /-- What follows a backslash, given the stream `t` just past it: rare, so not inlined. -/
-@[specialize] def backslash (t : ρ) : Option (Char × Splices ρ) :=
+@[specialize]
+def backslash (t : ρ) : Option (Char × Splices ρ) :=
   match _h : FiniteStream.next? t with
   | some (d, u) =>
     if d = '\n' then
@@ -33,7 +34,8 @@ decreasing_by exact Nat.lt_trans (length_lt _h') (length_lt _h)
 /-- Whether the stream `t`, just past a backslash, goes on with a new-line: whether the backslash
 starts a splice. Not inlined, and it returns a `Bool`, so nothing is allocated: most backslashes
 start escape sequences, and `backslash`'s pair would be allocated at each. -/
-@[specialize] def startsSplice (t : ρ) : Bool :=
+@[specialize]
+def startsSplice (t : ρ) : Bool :=
   match FiniteStream.next? t with
   | some (d, _) => d == '\n'
   | none => false
@@ -45,7 +47,8 @@ theorem backslash_of_not_splice {t : ρ} (h : startsSplice t = false) :
 
 /-- The next character: one comparison, unless it is a backslash; then one call, and `backslash`
 only where a splice starts. -/
-@[inline] def next? (s : Splices ρ) : Option (Char × Splices ρ) :=
+@[inline]
+def next? (s : Splices ρ) : Option (Char × Splices ρ) :=
   match FiniteStream.next? s.inner with
   | none => none
   | some (c, t) =>

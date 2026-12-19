@@ -12,7 +12,8 @@ variable {α γ} [Iterator α Id γ]
 
 /-- One step of the iterator, unrolled so that it inlines into callers: a `yield` (the common
 case) then costs no call and no allocation. Only a `skip` reaches the out-of-line `loop`. -/
-@[inline] def next? [Iterators.Finite α Id] (it : @Iter α γ) : Option (γ × @Iter α γ) :=
+@[inline]
+def next? [Iterators.Finite α Id] (it : @Iter α γ) : Option (γ × @Iter α γ) :=
   match it.step with
   | .yield it c _ => some (c, it)
   | .skip it _ => go it

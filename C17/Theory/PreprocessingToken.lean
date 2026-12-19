@@ -101,7 +101,8 @@ end StringLiteral
 namespace PPNumber
 
 /-- How a pp-number starts, kept when more is appended. -/
-private theorem head_append {s t : List Char} :
+private
+theorem head_append {s t : List Char} :
     (∃ c ∈ s.head?, Digit c ∨ (c = '.' ∧ ∃ d ∈ s.tail.head?, Digit d)) →
       ∃ c ∈ (s ++ t).head?, Digit c ∨ (c = '.' ∧ ∃ d ∈ (s ++ t).tail.head?, Digit d)
   | ⟨c, hc, h⟩ => match s, hc with
@@ -269,7 +270,8 @@ variable {header : Bool}
 
 /-- A word `v ++ e :: x`, all of `v` in `P`, and `e` neither in `P` nor `q`, is not `p ++ q :: r`
 with all of `p` in `P`: the first `q` is not where it would have to be. -/
-private theorem split_absurd {P : Char → Prop} {v e x p q r} (hv : ∀ y ∈ v, P y) (he : ¬P e)
+private
+theorem split_absurd {P : Char → Prop} {v e x p q r} (hv : ∀ y ∈ v, P y) (he : ¬P e)
     (heq : e ≠ q) (hq : ¬P q) (hp : ∀ y ∈ p, P y) (h : v ++ e :: x = p ++ q :: r) : False :=
   match List.append_eq_append_iff.mp h with
   | .inl ⟨[], _, e₂⟩ => heq (List.cons.inj e₂).1
@@ -282,7 +284,8 @@ private theorem split_absurd {P : Char → Prop} {v e x p q r} (hv : ∀ y ∈ v
 /-- Cases on a preprocessing token by its first character `a`: one hypothesis for each kind of
 token, given what that kind tells about `a`. The proofs below that a token ends rule out each kind
 in turn. -/
-private theorem elim_cons {a v} {P : Prop} (h : PreprocessingToken header (a :: v))
+private
+theorem elim_cons {a v} {P : Prop} (h : PreprocessingToken header (a :: v))
     (hh : header → a = '<' ∨ a = '"' → HeaderName (a :: v) → P)
     (hi : Nondigit a ∨ a = '\\' → Identifier (a :: v) → P)
     (hn : Digit a ∨ a = '.' → PPNumber (a :: v) → P)
@@ -356,7 +359,8 @@ quote follows a backslash. -/
 
 /-- The quote that ends `s` and then `q`: if `s ++ [q]` is `w ++ q :: c :: x`, that `q` is in
 `s`. -/
-private theorem split_quote {s w x : List Char} {q c} (e : s ++ [q] = w ++ q :: c :: x) :
+private
+theorem split_quote {s w x : List Char} {q c} (e : s ++ [q] = w ++ q :: c :: x) :
     ∃ b, s = w ++ q :: b :=
   match List.append_eq_append_iff.mp e with
   | .inl ⟨[], _, e₂⟩ => nomatch (List.cons.inj e₂).2

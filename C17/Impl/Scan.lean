@@ -98,7 +98,8 @@ theorem Phase3.step_shorter [Phase3 ρ] {p : ρ} {hdr : Bool}
 
 /-- Phase 3, counted: white-space runs, preprocessing tokens and comments. The line counter moves
 only to where a lexeme shows undefined behavior, and to the end. -/
-@[specialize] def scanPure [ByteOffset ρ] [Phase3 ρ] (a : ByteArray) (hs : a.size < USize.size)
+@[specialize]
+def scanPure [ByteOffset ρ] [Phase3 ρ] (a : ByteArray) (hs : a.size < USize.size)
     (d : Directive) (lc : LineCounter) (p : ρ)
     (spaces tokens comments : Nat) (ubs : Array (Nat × Nat × Behavior)) : Stats :=
   let space := Phase3.space p
@@ -154,7 +155,8 @@ def Behavior.names : Thunk (Array String) := .mk fun _ =>
   (List.range ((Behavior.ofNat (Nat.succ 0x1000)).ctorIdx + 1)).toArray.map $ reprStr ∘ Behavior.ofNat
 
 /-- `reprStr b`, from `Behavior.names`. -/
-@[inline] def Behavior.name (b : Behavior) : String := Behavior.names.get[b.ctorIdx]!
+@[inline]
+def Behavior.name (b : Behavior) : String := Behavior.names.get[b.ctorIdx]!
 
 /-- **UB 5.1.1.2p1, phase 2** `Behavior.sourceFileEnd`: a nonempty file must end in a new-line that
 no backslash (or `??/`) precedes. -/
