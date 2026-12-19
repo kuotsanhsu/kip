@@ -1,11 +1,9 @@
 module
 
 public import C17.Decidable.IntegerConstant
-public import C17.Theory.IntegerConstant
+import C17.Theory.IntegerConstant
 public import C17.Impl.CharactersLexer
 public import C17.Impl.Lexer
-
-@[expose] public section
 
 /-! # Lexing integer constants (6.4.4.1)
 
@@ -13,21 +11,31 @@ The grammar of §6.4.4.1p1, read by combinators: a decimal, octal or hexadecimal
 optional suffix. Each rule's left recursion (*decimal-constant digit*, …) is read as a first
 character and then a run, by the `iff_run` theorems of `C17.Theory.IntegerConstant`. -/
 
+public
 instance : CharClass NonzeroDigit := ⟨[('1', '9')], fun _ h => ⟨_, .head [], h⟩⟩
+public
 instance : CharClass IsX := .two 'x' 'X'
+public
 instance : CharClass UnsignedSuffix := .two 'u' 'U'
 
 namespace FiniteStream.Lexer.integerConstant
 
+public
 abbrev decimal := (sat NonzeroDigit).seq (star Digit)
+public
 abbrev octal := star OctalDigit
+public
 abbrev hexadecimal := (sat IsX).seq (plus HexadecimalDigit)
 /-- A decimal, octal or hexadecimal constant: after `0`, the `x` of a hexadecimal one or the digits
 of an octal one. -/
+public
 abbrev number := ((eq '0').seq (hexadecimal.orElse octal)).orElse decimal
 
+public
 abbrev unsigned := sat UnsignedSuffix
+public
 abbrev long := ((eq 'l').seq (eq 'l').opt).orElse ((eq 'L').seq (eq 'L').opt)
+public
 abbrev suffix := (unsigned.seq long.opt).orElse (long.seq unsigned.opt).opt
 
 theorem number_iff {n : List Char} : number.Lang n ↔
@@ -117,6 +125,7 @@ end FiniteStream.Lexer.integerConstant
 
 /-- The verified lexer for integer constants. -/
 @[inline]
+public
 def FiniteStream.Lexer.integerConstant : Lexer IntegerConstant :=
   (integerConstant.number.seq integerConstant.suffix).subst integerConstant.lang
 
@@ -127,12 +136,15 @@ variable {ρ : Type} [FiniteStream ρ Char]
 
 /-- Whether all of `s` is an integer constant. Instances call this rather than
 `integerConstant.accepts` because the compiler does not specialize inside an instance body. -/
-@[specialize]
+@[expose, specialize]
+public
 def IntegerConstant.accepts (s : ρ) : Bool :=
   FiniteStream.Lexer.integerConstant.accepts s
 
+public
 instance (s : ρ) : Decidable (IntegerConstant (FiniteStream.toList s)) :=
   decidable_of_iff (IntegerConstant.accepts s) (FiniteStream.Lexer.integerConstant.accepts_iff s)
+public
 instance : DecidablePred IntegerConstant := fun l =>
   decidable_of_iff (IntegerConstant.accepts l) (FiniteStream.Lexer.integerConstant.accepts_iff l)
 

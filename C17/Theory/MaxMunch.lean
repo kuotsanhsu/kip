@@ -3,8 +3,6 @@ module
 public import C17.Spec.MaxMunch
 public import C17.Theory.Grammar
 
-@[expose] public section
-
 /-! # Facts about longest matches
 
 How longest matches (§6.4p4) of languages combine: of a single word, of a choice between two
@@ -15,22 +13,28 @@ namespace MaxMunch
 
 variable {γ} {L L' L₁ L₂ : List γ → Prop} {l p r r₁ : List γ}
 
+public
 theorem sound_some (h : MaxMunch L l (some r)) : ∃ p, L p ∧ l = p ++ r := h.sound r rfl
 
+public
 theorem max_some (h : MaxMunch L l (some r)) (hp : L p) {r'} (e : l = p ++ r') : r <:+ r' :=
   match h.max _ _ hp e with | ⟨_, rfl, h⟩ => h
 
+public
 theorem max_none (h : MaxMunch L l none) (hp : L p) (e : l = p ++ r) : False :=
   match h.max _ _ hp e with | ⟨_, h, _⟩ => nomatch h
 
+public
 theorem suffix (h : MaxMunch L l (some r)) : r <:+ l :=
   match h.sound_some with | ⟨p, _, e⟩ => ⟨p, e.symm⟩
 
 /-- All of `l`, if it is a word. -/
+public
 theorem whole (h : L l) : MaxMunch L l (some []) :=
   ⟨fun | _, rfl => ⟨l, h, (List.append_nil l).symm⟩, fun _ _ _ _ => ⟨[], rfl, List.nil_suffix⟩⟩
 
 /-- A word `w` that no word continues past the character `c` after it. -/
+public
 theorem of_stop {w c} (hw : L w) (h : ∀ x, ¬L (w ++ c :: x)) :
     MaxMunch L (w ++ c :: r) (some (c :: r)) where
   sound | _, rfl => ⟨w, hw, rfl⟩
@@ -43,6 +47,7 @@ theorem of_stop {w c} (hw : L w) (h : ∀ x, ¬L (w ++ c :: x)) :
       Eq.subst (motive := (c :: r <:+ ·)) e.symm (List.suffix_append x (c :: r))⟩
 
 /-- A word of one character that no word of `L` continues. -/
+public
 theorem single {c} (hw : L [c]) (h : ∀ v, L (c :: v) → v = []) :
     MaxMunch L (c :: l) (some l) where
   sound | _, rfl => ⟨[c], hw, rfl⟩
@@ -53,6 +58,7 @@ theorem single {c} (hw : L [c]) (h : ∀ v, L (c :: v) → v = []) :
           (Eq.subst (motive := fun u => l = u ++ _) (h v hp) e) (List.suffix_refl l)⟩
 
 /-- A word that no word continues: it is the longest match, whatever follows. -/
+public
 theorem of_longest {w} (hw : L w) (h : ∀ c x, ¬L (w ++ c :: x)) :
     MaxMunch L (w ++ r) (some r) :=
   match r with
@@ -61,15 +67,18 @@ theorem of_longest {w} (hw : L w) (h : ∀ c x, ¬L (w ++ c :: x)) :
 
 /-- A longest match of `L` is one of `L'` where the prefixes in `L'` are in `L`, and `L` is in
 `L'`. -/
+public
 theorem mono {o} (h : MaxMunch L l o) (h₁ : ∀ p r, l = p ++ r → L' p → L p)
     (h₂ : ∀ p, L p → L' p) : MaxMunch L' l o where
   sound r hr := match h.sound r hr with | ⟨p, hp, e⟩ => ⟨p, h₂ p hp, e⟩
   max p r hp e := h.max p r (h₁ p r e hp) e
 
 /-- Nothing matches the empty language. -/
+public
 theorem empty : MaxMunch (fun _ => False) l none := ⟨nofun, nofun⟩
 
 /-- At the end of the input only the empty word can match. -/
+public
 theorem nil {b : Bool} (hb : L [] ↔ b) : MaxMunch L [] (bif b then some [] else none) where
   sound r hr := match b, hb, hr with | true, hb, rfl => ⟨[], hb.mpr rfl, rfl⟩
   max
@@ -79,6 +88,7 @@ theorem nil {b : Bool} (hb : L [] ↔ b) : MaxMunch L [] (bif b then some [] els
     | _ :: _, _, _, e => nomatch e
 
 /-- Read `c`, then lex `L'`: a longest match of `L'` after `c` gives one of `L` from `c`. -/
+public
 theorem cons {c} {b : Bool} {o : Option (List γ)} (h : MaxMunch L' l o)
     (hc : ∀ w, L (c :: w) ↔ L' w) (hb : L [] ↔ b) :
     MaxMunch L (c :: l) (o.or (bif b then some (c :: l) else none)) where
@@ -96,6 +106,7 @@ theorem cons {c} {b : Bool} {o : Option (List γ)} (h : MaxMunch L' l o)
       | ⟨rfl, e⟩ => match o, h.max p r ((hc p).mp hp) e with | some _, ⟨_, rfl, hs⟩ => ⟨_, rfl, hs⟩
 
 /-- Either language, by the longest of the two matches. -/
+public
 theorem or {o₁ o₂ o : Option (List γ)} (h₁ : MaxMunch L₁ l o₁) (h₂ : MaxMunch L₂ l o₂)
     (hs : ∀ r ∈ o, r ∈ o₁ ∨ r ∈ o₂) (hm₁ : ∀ r ∈ o₁, ∃ r' ∈ o, r' <:+ r)
     (hm₂ : ∀ r ∈ o₂, ∃ r' ∈ o, r' <:+ r) :
@@ -109,6 +120,7 @@ theorem or {o₁ o₂ o : Option (List γ)} (h₁ : MaxMunch L₁ l o₁) (h₂ 
       | ⟨r₂, h, hs⟩ => (hm₂ r₂ h).imp fun _ ⟨h', hs'⟩ => ⟨h', hs'.trans hs⟩
 
 /-- `L₁` matched first wins, if no word of `L₁` is empty and none starts like a word of `L₂`. -/
+public
 theorem orElse {σ} (m : σ → List γ) {o₁ o₂ : Option σ}
     (h₁ : MaxMunch L₁ l (o₁.map m)) (h₂ : MaxMunch L₂ l (o₂.map m)) (hn : ¬L₁ [])
     (hd : ∀ c w w', L₁ (c :: w) → L₂ (c :: w') → False) :
@@ -134,6 +146,7 @@ include hd
 /-- **The key step.** Lex `L₁` greedily from `l = u ++ v ++ r`, where `u` is in `L₁` and `v` is
 in `L₂`. Under `hd`, the greedy match either stops exactly after `u`, or goes past it only when
 `v` is empty. -/
+public
 theorem split {u v r} (h : MaxMunch L₁ l (some r₁)) (hu : L₁ u) (hv : L₂ v)
     (e : l = u ++ (v ++ r)) : r₁ = v ++ r ∨ (v = [] ∧ r₁ <:+ r) :=
   match h.sound_some, h.max_some hu e with
@@ -148,6 +161,7 @@ theorem split {u v r} (h : MaxMunch L₁ l (some r₁)) (hu : L₁ u) (hv : L₂
         (Eq.subst (motive := fun d => L₂ (d :: v)) (List.cons.inj ht).1.symm hv)).elim
 
 /-- Lexing `L₁` and then `L₂` keeps longest match. -/
+public
 theorem seq {σ τ} (m : σ → List γ) (m' : τ → List γ) {o : Option σ} {k : σ → Option τ}
     (h₁ : MaxMunch L₁ l (o.map m)) (h₂ : ∀ s, MaxMunch L₂ (m s) ((k s).map m')) :
     MaxMunch (fun w => ∃ u v, L₁ u ∧ L₂ v ∧ w = u ++ v) l ((o >>= k).map m') :=
@@ -173,6 +187,7 @@ end Seq
 /-! ### Repetition -/
 
 /-- Where no word of `L` matches, `Star L` matches the empty word. -/
+public
 theorem star_none (h : MaxMunch L l none) : MaxMunch (Star L) l (some l) where
   sound | _, rfl => ⟨[], .nil, rfl⟩
   max
@@ -181,6 +196,7 @@ theorem star_none (h : MaxMunch L l none) : MaxMunch (Star L) l (some l) where
 
 /-- A word of `L`, then the longest match of `Star L`, is the longest match of `Star L`, if no
 character that continues a word of `L` starts a word of `Star L`. -/
+public
 theorem star {m} (hd : ∀ w c x w', L w → L (w ++ c :: x) → Star L (c :: w') → False)
     (h₁ : MaxMunch L l (some m)) (h₂ : MaxMunch (Star L) m (some r)) :
     MaxMunch (Star L) l (some r) :=

@@ -4,8 +4,6 @@ public import C17.Theory.Comment
 public import C17.Impl.CharactersLexer
 public import C17.Impl.Lexer
 
-@[expose] public section
-
 /-! # Lexing comments (6.4.9) and white space
 
 A block comment is read to the first `*/` (§6.4.9p1), a line comment to the next new-line
@@ -13,10 +11,14 @@ A block comment is read to the first `*/` (§6.4.9p1), a line comment to the nex
 the languages of `C17.Spec.Comment`. -/
 
 /-- What a line comment holds: anything but a new-line. -/
+@[expose]
+public
 def NotNewLine (c : Char) : Prop := c ≠ '\n'
 
+public
 instance : DecidablePred NotNewLine := fun _ => inferInstanceAs (Decidable (¬_))
 
+public
 instance : CharClass NotNewLine where
   ranges := [('\x00', '\t'), ('\x0B', CharSet.maxChar)]
   mem c h := by char_ranges c [NotNewLine]
@@ -29,6 +31,7 @@ variable {ρ : Type} [FiniteStream ρ Char]
 
 /-- Read up to the first `*/`, where `star` says whether the last character read was `*`. -/
 @[specialize]
+public
 def close (star : Bool) (s : ρ) (n : Nat) : Option (ρ × Nat) :=
   match _h : next? s with
   | none => none
@@ -58,6 +61,7 @@ theorem steps_close : ∀ (star : Bool) (s : ρ) (n : Nat) {u m},
 
 /-- The rest of a block comment, after its `/*`. -/
 @[inline]
+public
 def tail : Lexer BlockComment.Tail where
   runN := close false
   munch s n := (close_eq false s n).subst (motive := MaxMunch _ _)
@@ -74,11 +78,13 @@ end blockComment
 
 /-- A block comment: `/`, `*`, then the rest. -/
 @[inline]
+public
 def blockComment : Lexer BlockComment :=
   ((eq '/').seq ((eq '*').seq blockComment.tail)).subst fun w => (BlockComment.iff_tail w).symm
 
 /-- A line comment. -/
 @[inline]
+public
 def lineComment : Lexer LineComment :=
   ((eq '/').seq ((eq '/').seq (star NotNewLine))).subst fun w =>
     { mp h := match w, h with
@@ -88,6 +94,7 @@ def lineComment : Lexer LineComment :=
 
 /-- White space, as much as there is. -/
 @[inline]
+public
 def whiteSpaces : Lexer WhiteSpaces := star WhiteSpace
 
 end FiniteStream.Lexer

@@ -5,8 +5,6 @@ public import C17.Proof.PreprocessingToken
 public import C17.Proof.Scanner
 public import C17.Proof.Utf8
 
-@[expose] public section
-
 /-! # Correctness proofs
 
 Theorems about the implementation that the code itself does not need: that the UTF-8 cursor reads

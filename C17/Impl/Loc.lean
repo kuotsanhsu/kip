@@ -2,8 +2,6 @@ module
 
 public import C17.Impl.FiniteStream
 
-@[expose] public section
-
 /-! # Locations: positions that count lines
 
 A location in a stream of characters is a position together with the number of new-line characters
@@ -24,6 +22,7 @@ universe u
 variable {ρ : Type u} [FiniteStream ρ Char] {origin : ρ}
 
 /-- A position in `origin`, with the number of new-line characters before it. -/
+public
 structure Loc (origin : ρ) extends Pos origin where
   line : Nat
   line_eq : line = ((toList origin).take offset).count '\n'
@@ -31,6 +30,7 @@ structure Loc (origin : ρ) extends Pos origin where
 namespace Loc
 
 /-- The start, on line 0. -/
+public
 def startLoc (origin : ρ) : Loc origin := ⟨.startPos origin, 0, rfl⟩
 
 theorem line_step (p : Loc origin) {c q} (h : p.toPos.next? = some (c, q)) :
@@ -48,15 +48,18 @@ theorem line_step (p : Loc origin) {c q} (h : p.toPos.next? = some (c, q)) :
     e.symm.subst $ by by_cases h : c = '\n' <;> simp [h]
 
 @[inline]
+public
 def next? (p : Loc origin) : Option (Char × Loc origin) :=
   match h : p.toPos.next? with
   | none => none
   | some (c, q) => some ⟨c, q, if c = '\n' then p.line + 1 else p.line, p.line_step h⟩
 
+public
 theorem map_next? (p : Loc origin) : p.toPos.next? = p.next?.map (Prod.map₂ toPos) :=
   next?.fun_cases_unfolding p (p.toPos.next? = ·.map (Prod.map₂ toPos))
     id (fun _ _ => id)
 
+public
 instance : FiniteStream (Loc origin) Char where
   next?
   toList p := toList p.after

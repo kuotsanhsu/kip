@@ -8,8 +8,6 @@ public import C17.Theory.PreprocessingToken
 public import C17.Theory.Splice
 public import C17.Theory.Trigraph
 
-@[expose] public section
-
 /-! # Facts about the specification
 
 Lemmas about the definitions of `C17.Spec` that the implementation's proofs use: how `Star` and

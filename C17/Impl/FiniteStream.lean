@@ -3,16 +3,16 @@ module
 public import C17.Data.Option
 public import C17.Data.Prod
 
-@[expose] public section
-
 /-! # Finite streams
 
 A `Std.Stream` whose contents are a finite list, and positions in it that count what was read. -/
 
+public
 class FiniteStream.{u, v} (ρ : Type u) (γ : outParam (Type v)) extends Std.Stream ρ γ where
   toList : ρ → List γ
   toList_eq s : toList s = (next? s).elim [] fun p => p.fst :: toList p.snd
 
+public
 instance {γ} : FiniteStream (List γ) γ where
   next? | [] => none | c :: cs => some (c, cs)
   toList := id
@@ -24,17 +24,21 @@ export Std.Stream (next?)
 variable {ρ γ} [FiniteStream ρ γ] {s t : ρ} {c : γ}
 
 /-- What a step reads is the first element. -/
+public
 theorem toList_of_next? (h : next? s = some (c, t)) : toList s = c :: toList t :=
   (toList_eq s).trans (h.symm.rec rfl)
 
 /-- A step shortens the stream. -/
+public
 theorem length_lt (h : next? s = some (c, t)) : (toList t).length < (toList s).length :=
   (toList_of_next? h).symm.rec Nat.le.refl
 
+public
 theorem next?_eq_none : next? s = none ↔ toList s = [] where
   mp h := (toList_eq s).trans (h.symm.rec rfl)
   mpr h := match next? s, (toList_eq s).symm.trans h with | none, _ => rfl
 
+public
 theorem next?_eq_some {w} (h : toList s = c :: w) : ∃ t, next? s = some (c, t) ∧ toList t = w :=
   match next? s, (toList_eq s).symm.trans h with
   | some (_, t), h => match List.cons.inj h with | ⟨rfl, h⟩ => ⟨t, rfl, h⟩
@@ -43,6 +47,7 @@ theorem next?_eq_some {w} (h : toList s = c :: w) : ∃ t, next? s = some (c, t)
 -- the compiler would box the character and the stream in each step.
 
 /-- The first `n` elements of `s`, read one at a time. -/
+public
 def read (s : ρ) : Nat → List γ
   | n + 1 =>
     match next? s with
@@ -52,6 +57,7 @@ def read (s : ρ) : Nat → List γ
 
 /-- Whether one of the first `n` elements of `s` satisfies `f`, read one at a time, nothing
 built. -/
+public
 def any (s : ρ) (f : γ → Bool) : Nat → Bool
   | n + 1 =>
     match next? s with
@@ -59,6 +65,7 @@ def any (s : ρ) (f : γ → Bool) : Nat → Bool
     | none => false
   | 0 => false
 
+public
 theorem any_eq (s : ρ) (f : γ → Bool) : ∀ n, any s f n = (read s n).any f
   | 0 => rfl
   | n + 1 => match (motive := ∀ o : Option (γ × ρ),
@@ -68,6 +75,8 @@ theorem any_eq (s : ρ) (f : γ → Bool) : ∀ n, any s f n = (read s n).any f
     | none => rfl
 
 /-- `s` after `n` steps, or at its end: where a lexer that read `n` elements stands. -/
+@[expose]
+public
 def drop (s : ρ) : Nat → ρ
   | n + 1 =>
     match next? s with
@@ -81,11 +90,13 @@ theorem drop_of_none (h : next? s = none) : ∀ n, drop s n = s
         (match o with | some (_, t) => drop t n | none => s) = s) next? s, h with
     | none, _ => rfl
 
+public
 theorem drop_succ_of_next? (h : next? s = some (c, t)) (n : Nat) : drop s (n + 1) = drop t n :=
   match (motive := ∀ o : Option (γ × ρ), o = some (c, t) →
       (match o with | some (_, t) => drop t n | none => s) = drop t n) next? s, h with
   | _, rfl => rfl
 
+public
 theorem drop_add (s : ρ) : ∀ m n, drop s (m + n) = drop (drop s m) n
   | 0, n => congrArg (drop s) n.zero_add
   | m + 1, n => (congrArg (drop s) (m.add_right_comm 1 n)).trans $
@@ -95,6 +106,7 @@ theorem drop_add (s : ρ) : ∀ m n, drop s (m + n) = drop (drop s m) n
     | some (_, t), _ => drop_add t m n
     | none, h => (drop_of_none h n).symm
 
+public
 theorem drop_succ {n} (h : next? (drop s n) = some (c, t)) : drop s n.succ = t :=
   (drop_add s n 1).trans $
     match (motive := ∀ o : Option (γ × ρ), o = some (c, t) →
@@ -102,6 +114,7 @@ theorem drop_succ {n} (h : next? (drop s n) = some (c, t)) : drop s n.succ = t :
     | _, rfl => rfl
 
 /-- The stream after `k` steps holds what is left of the list after `k`. -/
+public
 theorem toList_drop (s : ρ) : ∀ k, toList (drop s k) = (toList s).drop k
   | 0 => rfl
   | k + 1 => match (motive := ∀ o : Option (γ × ρ), next? s = o →
@@ -112,6 +125,7 @@ theorem toList_drop (s : ρ) : ∀ k, toList (drop s k) = (toList s).drop k
     | none, h =>
       Eq.subst (motive := fun l : List γ => l = l.drop (k + 1)) (next?_eq_none.mp h).symm rfl
 
+public
 theorem read_eq (s : ρ) : ∀ n, read s n = (toList s).take n
   | 0 => rfl
   | n + 1 => (match (motive := ∀ o : Option (γ × ρ),
@@ -123,6 +137,7 @@ theorem read_eq (s : ρ) : ∀ n, read s n = (toList s).take n
 recall String.Slice.Pos
 /-- A position in the stream from `origin`: the stream after it, and the count of elements read to
 get there. -/
+public
 structure Pos (origin : ρ) where
   after : ρ
   offset : Nat
@@ -133,19 +148,24 @@ structure Pos (origin : ρ) where
 
 namespace Pos
 
+@[expose]
+public
 def startPos (origin : ρ) : Pos origin := ⟨origin, 0, Nat.zero_le _, rfl, rfl⟩
 
 variable {origin : ρ}
 
+public
 theorem offset_eq {p q : Pos origin} (e : p.offset = q.offset) : toList p.after = toList q.after :=
   p.drop_offset.symm.trans (e.symm.rec q.drop_offset)
 
 /-- A position is its offset. -/
+public
 theorem ext : ∀ {p q : Pos origin}, p.offset = q.offset → p = q
   | {after_eq := rfl, ..}, {after_eq := rfl, ..}, rfl => rfl
 
 /-- One step from `p`, given what the stream after `p` steps to. -/
 @[inline]
+public
 def nextOf (p : Pos origin) : ∀ o, FiniteStream.next? p.after = o → Option (γ × Pos origin)
   | none, _ => none
   | some (c, s), e =>
@@ -165,6 +185,7 @@ def nextOf (p : Pos origin) : ∀ o, FiniteStream.next? p.after = o → Option (
     }
 
 @[inline]
+public
 def next? (p : Pos origin) : Option (γ × Pos origin) := p.nextOf (FiniteStream.next? p.after) rfl
 
 variable {p : Pos origin}
@@ -172,6 +193,7 @@ variable {p : Pos origin}
 theorem map_nextOf {o e} : (p.nextOf o e).map (Prod.map₂ after) = o :=
   match o with | none | some _ => rfl
 
+public
 theorem map_next? : p.next?.map (Prod.map₂ after) = FiniteStream.next? p.after :=
   map_nextOf
 
@@ -179,10 +201,12 @@ theorem nextOf_eq {c q} : ∀ {o e}, p.nextOf o e = some (c, q) →
     q.offset = p.offset + 1 ∧ FiniteStream.next? p.after = some (c, q.after)
   | some _, e, rfl => ⟨rfl, e⟩
 
+public
 theorem next?_eq {c q} : p.next? = some (c, q) →
     q.offset = p.offset + 1 ∧ FiniteStream.next? p.after = some (c, q.after) :=
   nextOf_eq
 
+public
 instance : FiniteStream (Pos origin) γ where
   next?
   toList p := toList p.after

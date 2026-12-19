@@ -2,9 +2,7 @@ module
 
 public import C17.Impl.FiniteStream
 public import C17.Impl.Small
-public import Std.WP
-
-@[expose] public section
+import Std.WP
 
 /-! # UTF-8 source files
 
@@ -32,6 +30,7 @@ open ByteArray (IsValidUTF8)
 namespace Utf8
 
 /-- Why the bytes are not a source file. -/
+public
 inductive Error where
   /-- No character can be decoded at byte `offset`, although all bytes before it decode. -/
   | malformed (offset : Nat)
@@ -50,17 +49,20 @@ theorem parseFirstByte_of_lt {b : UInt8} (hb : b < 0x80) : parseFirstByte b = .d
   by simp [parseFirstByte, h]
 
 /-- An ASCII byte decodes to itself. -/
+public
 theorem utf8DecodeChar?_of_lt {a : ByteArray} {i : Nat} (h : i < a.size) (hb : a[i] < 0x80) :
     a.utf8DecodeChar? i = some (Char.ofUInt8 a[i]) := by
   rw [ByteArray.utf8DecodeChar?, dite_eq_left h]
   split <;> rename_i e <;> rw [parseFirstByte_of_lt hb] at e <;> first | rfl | cases e
 
 /-- An ASCII character takes one byte. -/
+public
 theorem utf8Size_ofUInt8 {b : UInt8} (hb : b < 0x80) : (Char.ofUInt8 b).utf8Size = 1 :=
   Char.utf8Size_eq_one_iff.mpr $ UInt32.le_iff_toNat_le.mpr $
     Nat.le_of_lt_succ (UInt8.lt_iff_toNat_lt.mp hb)
 
 /-- A decoded character's bytes are its encoding. -/
+public
 theorem extract_of_decode {a : ByteArray} {i : Nat} {c : Char}
     (hd : a.utf8DecodeChar? i = some c) : a.extract i (i + c.utf8Size) = [c].utf8Encode :=
   have hle := ByteArray.le_size_of_utf8DecodeChar?_eq_some hd
@@ -78,6 +80,7 @@ theorem valid_extract_step {a : ByteArray} {i : Nat} {c : Char} (hv : (a.extract
       (hv.append ByteArray.isValidUTF8_utf8Encode))
 
 /-- A valid nonempty rest starts with a character, and what follows it is valid. -/
+public
 theorem decode_of_valid {a : ByteArray} {i : Nat} (hv : (a.extract i a.size).IsValidUTF8)
     (hi : i < a.size) : ∃ c, a.utf8DecodeChar? i = some c ∧
       (a.extract (i + c.utf8Size) a.size).IsValidUTF8 :=
@@ -101,6 +104,8 @@ theorem decode_of_valid {a : ByteArray} {i : Nat} (hv : (a.extract i a.size).IsV
 /-! ## Finding the first error: the model -/
 
 /-- The offset of the first byte at which decoding fails, if any. -/
+@[expose]
+public
 def firstError? (a : ByteArray) : Option Nat := go a 0 (Nat.zero_le _)
 where
   go (a : ByteArray) (i : Nat) (_hi : i ≤ a.size) : Option Nat :=
@@ -189,10 +194,12 @@ theorem firstError?_eq_some {a : ByteArray} {j : Nat} (h : firstError? a = some 
 /-! ## Finding the first error: the refinement -/
 
 /-- Within an array small enough, adding to an index does not wrap. -/
+public
 theorem toNat_add_of_le {a : ByteArray} (hs : a.size < USize.size) {i : USize} {n : Nat}
     (h : i.toNat + n ≤ a.size) : (i + n.toUSize).toNat = i.toNat + n :=
   USize.toNat_add_of_lt (Nat.lt_of_le_of_lt h hs)
 
+public
 theorem toNat_succ_of_lt {a : ByteArray} (hs : a.size < USize.size) {i : USize}
     (h : i.toNat < a.size) : (i + 1).toNat = i.toNat + 1 :=
   USize.toNat_succ_of_lt (Nat.lt_of_le_of_lt h hs)
@@ -200,6 +207,7 @@ theorem toNat_succ_of_lt {a : ByteArray} (hs : a.size < USize.size) {i : USize}
 /-- **Refinement of `firstError?`.** The same scan with `USize` indices, skipping ASCII bytes
 without decoding them; `firstError?_eq_firstErrorFast` lets the compiler use it instead. -/
 @[inline]
+public
 def firstErrorFast (a : ByteArray) : Option Nat :=
   if hs : a.size < USize.size then loop a hs 0 (by simp) else firstError?.go a 0 (Nat.zero_le _)
 where
@@ -240,16 +248,20 @@ theorem loop_eq {a : ByteArray} {hs : a.size < USize.size} :
     (fun _ _ h => go_of_ge $ h ∘ (ByteArray.lt_usize_iff hs).mpr)
 
 @[csimp]
+public
 theorem firstError?_eq_firstErrorFast : @firstError? = @firstErrorFast := funext fun a =>
   firstErrorFast.fun_cases_unfolding a (firstError? a = ·) (fun _ => loop_eq 0 _) (fun _ => rfl)
 
 /-! ## Validated sources -/
 
 /-- The bytes of a source file: valid UTF-8, and small enough to index with `USize`. -/
+public
 structure Source extends ByteArray.Small where
   valid : bytes.IsValidUTF8
 
 /-- What an error says about the bytes. -/
+@[expose]
+public
 def Error.Spec (a : ByteArray) : Error → Prop
   | .malformed i => i < a.size ∧ (a.extract 0 i).IsValidUTF8 ∧ a.utf8DecodeChar? i = none
   | .tooLarge => USize.size ≤ a.size
@@ -259,6 +271,8 @@ set_option experimental.vcgen true in
 /-- **Stop immediately.** Succeeds exactly on valid UTF-8; otherwise fails at the first byte where
 no character can be decoded. `vcgen` proves the contract, error cases included, as `validate.spec`
 (the "exceptions in contracts" of Lean 4.36). -/
+@[expose]
+public
 def validate (a : ByteArray) : Except Error Unit
   ensures _ => a.IsValidUTF8 ∧ a.size < USize.size
   throws (e : Error) => e.Spec a := do
@@ -275,6 +289,7 @@ where finally
 
 open Std.WP in
 /-- `validate.spec` as a plain statement about the result. -/
+public
 theorem validate_spec (bytes : ByteArray) :
     match validate bytes with
     | .ok _ => bytes.IsValidUTF8 ∧ bytes.size < USize.size
@@ -286,7 +301,8 @@ theorem validate_spec (bytes : ByteArray) :
     (Triple.iff.mp (validate.spec bytes) (Lean.Order.top_prop_eq.mpr trivial))
 
 /-- The bytes as a validated source, or why not. -/
-@[inline]
+@[expose, inline]
+public
 def Source.check (bytes : ByteArray) : Except Error Source :=
   match h : validate bytes with
   | .ok () =>
@@ -303,6 +319,7 @@ def Source.check (bytes : ByteArray) : Except Error Source :=
 
 /-- A position in a validated source, at the start of a character. At runtime it is an unboxed
 `USize`. -/
+public
 structure Cursor (s : Source) where
   pos : USize
   pos_le : pos.toNat ≤ s.bytes.size
@@ -312,23 +329,30 @@ namespace Cursor
 
 variable {s : Source}
 
+public
 theorem ext : ∀ {c d : Cursor s}, c.pos = d.pos → c = d
   | ⟨_, _, _⟩, ⟨_, _, _⟩, rfl => rfl
 
 /-- The cursor at the first character. -/
-@[inline]
+@[expose, inline]
+public
 def start (s : Source) : Cursor s :=
   ⟨0, Nat.zero_le _,
     Eq.subst (motive := ByteArray.IsValidUTF8) ByteArray.extract_zero_size.symm s.valid⟩
 
+public
+theorem pos_start (s : Source) : (start s).pos = 0 := rfl
+
 /-- A character starts at a cursor before the end. -/
+public
 theorem isSome_decode (c : Cursor s) (h : c.pos.toNat < s.bytes.size) :
     (s.bytes.utf8DecodeChar? c.pos.toNat).isSome :=
   match decode_of_valid c.rest h with
   | ⟨_, hd, _⟩ => Eq.subst (motive := (Option.isSome · = true)) hd.symm rfl
 
 /-- The character at the cursor, and the cursor after it. -/
-@[inline]
+@[expose, inline]
+public
 def step (c : Cursor s) (h : c.pos.toNat < s.bytes.size) : Char × Cursor s :=
   let ch := s.bytes.utf8DecodeChar c.pos.toNat (c.isSome_decode h)
   have hd : s.bytes.utf8DecodeChar? c.pos.toNat = some ch := by simp [ch, ByteArray.utf8DecodeChar]
@@ -343,16 +367,19 @@ def step (c : Cursor s) (h : c.pos.toNat < s.bytes.size) : Char × Cursor s :=
               (s.bytes.extract (c.pos.toNat + d.utf8Size) s.bytes.size).IsValidUTF8)
             (Option.some.inj (hd'.symm.trans hd)) hv)⟩)
 
+public
 theorem lt_of_lt_usize (c : Cursor s) (h : c.pos < s.usize) : c.pos.toNat < s.bytes.size :=
   s.lt_iff.mp h
 
 /-- The model: decode with core's decoder. -/
-@[inline]
+@[expose, inline]
+public
 def next? (c : Cursor s) : Option (Char × Cursor s) :=
   if h : c.pos < s.usize then some (c.step (c.lt_of_lt_usize h)) else none
 
 /-- The cursor past an ASCII byte. -/
-@[inline]
+@[expose, inline]
+public
 def ascii (c : Cursor s) (h : c.pos.toNat < s.bytes.size) (hb : s.bytes[c.pos.toNat] < 0x80) :
     Cursor s :=
   ⟨c.pos + 1, Eq.subst (motive := (· ≤ s.bytes.size)) (toNat_succ_of_lt s.small h).symm h,
@@ -377,7 +404,8 @@ theorem step_of_lt (c : Cursor s) (h : c.pos.toNat < s.bytes.size)
   Prod.ext e (ext (by simp [step, ascii, e, utf8Size_ofUInt8 hb]))
 
 /-- **Refinement of `next?`.** ASCII is decoded inline. -/
-@[inline]
+@[expose, inline]
+public
 def nextFast? (c : Cursor s) : Option (Char × Cursor s) :=
   if h : c.pos < s.usize then
     have hlt := c.lt_of_lt_usize h
@@ -386,12 +414,14 @@ def nextFast? (c : Cursor s) : Option (Char × Cursor s) :=
     else some (c.step hlt)
   else none
 
+public
 theorem next?_ascii (c : Cursor s) (h : c.pos.toNat < s.bytes.size)
     (hb : s.bytes[c.pos.toNat] < 0x80) :
     c.next? = some (Char.ofUInt8 s.bytes[c.pos.toNat], c.ascii h hb) :=
   (dite_eq_left (s.lt_iff.mpr h)).trans (congrArg some (step_of_lt c h hb))
 
 @[csimp]
+public
 theorem next?_eq_nextFast? : @next? = @nextFast? := funext fun _ => funext fun c =>
   nextFast?.fun_cases_unfolding c (c.next? = ·)
     (fun _ hlt hb => c.next?_ascii hlt hb)
@@ -399,6 +429,7 @@ theorem next?_eq_nextFast? : @next? = @nextFast? := funext fun _ => funext fun c
     (fun h => dite_eq_right h)
 
 /-- What `next?` reads is the character decoded at the cursor, and it moves past its bytes. -/
+public
 theorem next?_eq_some {c d : Cursor s} {ch : Char} (h : c.next? = some (ch, d)) :
     s.bytes.utf8DecodeChar? c.pos.toNat = some ch ∧ d.pos.toNat = c.pos.toNat + ch.utf8Size :=
   if hlt : c.pos < s.usize then
@@ -411,11 +442,13 @@ theorem next?_eq_some {c d : Cursor s} {ch : Char} (h : c.next? = some (ch, d)) 
   else nomatch (dite_eq_right hlt).symm.trans h
 
 /-- `next?` stops only at the end. -/
+public
 theorem next?_eq_none {c : Cursor s} (h : c.next? = none) : s.bytes.size ≤ c.pos.toNat :=
   if hlt : c.pos < s.usize then nomatch (dite_eq_left hlt).symm.trans h
   else Nat.le_of_not_lt (mt s.lt_iff.mpr hlt)
 
 /-- `next?` moves on: the distance to the end shrinks. -/
+public
 theorem sub_lt_of_next? {c d : Cursor s} {ch : Char} (h : c.next? = some (ch, d)) :
     s.bytes.size - d.pos.toNat < s.bytes.size - c.pos.toNat :=
   match next?_eq_some h with
@@ -425,11 +458,14 @@ theorem sub_lt_of_next? {c d : Cursor s} {ch : Char} (h : c.next? = some (ch, d)
       ch.utf8Size_pos e
 
 /-- The characters from the cursor on. -/
+@[expose]
+public
 def toList (c : Cursor s) : List Char :=
   c.next?.pelim [] fun p _h => p.1 :: toList p.2
 termination_by s.bytes.size - c.pos.toNat
 decreasing_by exact sub_lt_of_next? _h
 
+public
 instance : FiniteStream (Cursor s) Char where
   next?
   toList

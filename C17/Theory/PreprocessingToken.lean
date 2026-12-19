@@ -3,8 +3,6 @@ module
 public import C17.Decidable.PreprocessingToken
 public import C17.Theory.Grammar
 
-@[expose] public section
-
 /-! ## What words start and continue with
 
 Which characters each kind of preprocessing token starts with, and which an identifier or a
@@ -12,14 +10,17 @@ preprocessing number can hold: what a reader needs to know where a token must en
 
 namespace HeaderName
 
+public
 theorem head {w} : HeaderName w → ∃ c ∈ w.head?, c = '<' ∨ c = '"'
   | .angle .. => ⟨_, rfl, .inl rfl⟩ | .quote .. => ⟨_, rfl, .inr rfl⟩
 
 end HeaderName
 
+public
 theorem HexQuad.chars {q} : HexQuad q → ∀ y ∈ q, HexadecimalDigit y
   | .mk _ _ _ _ ha hb hc hd => by simp [ha, hb, hc, hd]
 
+public
 theorem UniversalCharacterName.chars {w} :
     UniversalCharacterName w → ∀ y ∈ w, y = '\\' ∨ Nondigit y ∨ HexadecimalDigit y
   | .u _ h => List.forall_mem_cons.mpr ⟨.inl rfl, List.forall_mem_cons.mpr
@@ -28,6 +29,7 @@ theorem UniversalCharacterName.chars {w} :
       ⟨.inr (.inl (by decide)), List.forall_mem_append.mpr
         ⟨fun y hy => .inr (.inr (h₁.chars y hy)), fun y hy => .inr (.inr (h₂.chars y hy))⟩⟩⟩
 
+public
 theorem IdentifierNondigit.chars :
     ∀ {n}, IdentifierNondigit n → ∀ y ∈ n, y = '\\' ∨ Nondigit y ∨ HexadecimalDigit y
   | _, .inl ⟨_, hc, rfl⟩ => List.forall_mem_singleton.mpr (.inr (.inl hc))
@@ -36,6 +38,7 @@ theorem IdentifierNondigit.chars :
 namespace Identifier
 
 /-- The left recursion of *identifier*, read as an *identifier-nondigit* and a run. -/
+public
 theorem iff_concat {w} : Identifier w ↔
     Concat IdentifierNondigit (Star fun v => IdentifierNondigit v ∨ Single Digit v) w where
   mp h := h.rec (fun _ hn => .base hn) (fun _ _ _ hn ih => ih.snoc (.inl hn))
@@ -45,12 +48,14 @@ theorem iff_concat {w} : Identifier w ↔
     | .inr ⟨d, hd, e⟩ => Eq.subst (motive := fun v => Identifier (s ++ v)) e.symm
         (.tail_digit s d hs hd)
 
+public
 theorem chars {w} : Identifier w → ∀ y ∈ w, y = '\\' ∨ Nondigit y ∨ HexadecimalDigit y
   | .nondigit _ h => h.chars
   | .tail_nondigit _ _ hs h => List.forall_mem_append.mpr ⟨hs.chars, h.chars⟩
   | .tail_digit _ _ hs h =>
     List.forall_mem_append.mpr ⟨hs.chars, List.forall_mem_singleton.mpr (.inr (.inr (.digit h)))⟩
 
+public
 theorem head {w} : Identifier w → ∃ c ∈ w.head?, Nondigit c ∨ c = '\\'
   | .nondigit _ (.inl ⟨c, hc, rfl⟩) => ⟨c, rfl, .inl hc⟩
   | .nondigit _ (.inr (.u ..)) | .nondigit _ (.inr (.U ..)) => ⟨_, rfl, .inr rfl⟩
@@ -58,6 +63,7 @@ theorem head {w} : Identifier w → ∃ c ∈ w.head?, Nondigit c ∨ c = '\\'
     match hs.head with | ⟨c, hc, h⟩ => ⟨c, List.mem_head?_append hc, h⟩
 
 /-- Letters, digits and `_` after an identifier extend it. -/
+public
 theorem append {u} : ∀ {w}, Identifier u → (∀ y ∈ w, Nondigit y ∨ Digit y) → Identifier (u ++ w)
   | [], hu, _ => Eq.subst (motive := Identifier) u.append_nil.symm hu
   | y :: w, hu, hw =>
@@ -69,10 +75,12 @@ end Identifier
 
 namespace CharacterConstant
 
+public
 theorem head {w} : CharacterConstant w → ∃ c ∈ w.head?, c = 'L' ∨ c = 'u' ∨ c = 'U' ∨ c = '\''
   | .mk none .. => ⟨_, rfl, .inr (.inr (.inr rfl))⟩
   | .mk (some ⟨c, hc⟩) .. => ⟨c, rfl, hc.imp_right (·.imp_right .inl)⟩
 
+public
 theorem split {w} :
     CharacterConstant w → ∃ p r, (∀ y ∈ p, y = 'L' ∨ y = 'u' ∨ y = 'U') ∧ w = p ++ '\'' :: r
   | .mk none .. => ⟨[], _, nofun, rfl⟩
@@ -82,12 +90,14 @@ end CharacterConstant
 
 namespace StringLiteral
 
+public
 theorem head {w} : StringLiteral w → ∃ c ∈ w.head?, c = 'u' ∨ c = 'U' ∨ c = 'L' ∨ c = '"'
   | .mk none _ => ⟨_, rfl, .inr (.inr (.inr rfl))⟩
   | .mk (some ⟨_, .u8⟩) _ | .mk (some ⟨_, .u⟩) _ => ⟨_, rfl, .inl rfl⟩
   | .mk (some ⟨_, .U⟩) _ => ⟨_, rfl, .inr (.inl rfl)⟩
   | .mk (some ⟨_, .L⟩) _ => ⟨_, rfl, .inr (.inr (.inl rfl))⟩
 
+public
 theorem split {w} :
     StringLiteral w → ∃ p r, (∀ y ∈ p, y = 'u' ∨ y = '8' ∨ y = 'U' ∨ y = 'L') ∧ w = p ++ '"' :: r
   | .mk none _ => ⟨[], _, nofun, rfl⟩
@@ -101,13 +111,13 @@ end StringLiteral
 namespace PPNumber
 
 /-- How a pp-number starts, kept when more is appended. -/
-private
 theorem head_append {s t : List Char} :
     (∃ c ∈ s.head?, Digit c ∨ (c = '.' ∧ ∃ d ∈ s.tail.head?, Digit d)) →
       ∃ c ∈ (s ++ t).head?, Digit c ∨ (c = '.' ∧ ∃ d ∈ (s ++ t).tail.head?, Digit d)
   | ⟨c, hc, h⟩ => match s, hc with
     | _ :: _, hc => ⟨c, hc, h.imp_right fun ⟨e, d, hd, h⟩ => ⟨e, d, List.mem_head?_append hd, h⟩⟩
 
+public
 theorem head {w} :
     PPNumber w → ∃ c ∈ w.head?, Digit c ∨ (c = '.' ∧ ∃ d ∈ w.tail.head?, Digit d)
   | .digit d h => ⟨d, rfl, .inl h⟩
@@ -115,6 +125,7 @@ theorem head {w} :
   | .tail_digit _ _ hs _ | .tail_nondigit _ _ hs _ | .tail_sign _ _ _ hs _ _ | .tail_dot _ hs =>
     head_append hs.head
 
+public
 theorem chars {w} : PPNumber w →
     ∀ y ∈ w, y = '\\' ∨ Nondigit y ∨ HexadecimalDigit y ∨ y = '.' ∨ y = '+' ∨ y = '-'
   | .digit _ h => List.forall_mem_singleton.mpr (.inr (.inr (.inl (.digit h))))
@@ -133,6 +144,7 @@ theorem chars {w} : PPNumber w →
       ⟨hs.chars, List.forall_mem_singleton.mpr (.inr (.inr (.inr (.inl rfl))))⟩
 
 /-- Letters, digits, `_` and `.` after a preprocessing number extend it. -/
+public
 theorem append {u} :
     ∀ {w}, PPNumber u → (∀ y ∈ w, Nondigit y ∨ Digit y ∨ y = '.') → PPNumber (u ++ w)
   | [], hu, _ => Eq.subst (motive := PPNumber) u.append_nil.symm hu
@@ -149,6 +161,8 @@ end PPNumber
 from a string the kernel would decode UTF-8 again in every proof. -/
 
 /-- The punctuators of `punctuators`, as words. -/
+@[expose]
+public
 def punctuatorWords : List (List Char) :=
   [['['], [']'], ['('], [')'], ['{'], ['}'], ['.'], ['-', '>'],
    ['+', '+'], ['-', '-'], ['&'], ['*'], ['+'], ['-'], ['~'], ['!'],
@@ -163,29 +177,38 @@ def punctuatorWords : List (List Char) :=
 theorem punctuators_toList : punctuators.map String.toList = punctuatorWords := by decide +kernel
 
 /-- The characters punctuators start with: each is a punctuator by itself. -/
+@[expose]
+public
 def punctuatorHeads : List Char :=
   ['[', ']', '(', ')', '{', '}', '.', '-', '+', '&', '*', '~', '!', '/', '%', '<', '>', '^', '|',
    '?', ':', ';', '=', ',', '#']
 
 /-- The punctuators that no punctuator continues. -/
+@[expose]
+public
 def soloPunctuators : List Char := ['[', ']', '(', ')', '{', '}', '~', ',', ';']
 
 namespace Punctuator
 
+public
 theorem iff_mem {w} : Punctuator w ↔ w ∈ punctuatorWords :=
   iff_of_eq (congrArg (w ∈ ·) punctuators_toList)
 
 /-- A punctuator of `punctuators`, as a word. -/
+public
 theorem toList_mem {p} (h : p ∈ punctuators) : p.toList ∈ punctuatorWords :=
   iff_mem.mp (List.mem_map_of_mem h)
 
+public
 theorem head {w} (h : Punctuator w) : ∀ c ∈ w.head?, c ∈ punctuatorHeads :=
   (by decide +kernel : ∀ p ∈ punctuatorWords, ∀ c ∈ p.head?, c ∈ punctuatorHeads) _ (iff_mem.mp h)
 
+public
 theorem single {c} (h : c ∈ punctuatorHeads) : Punctuator [c] :=
   iff_mem.mpr ((by decide +kernel : ∀ c ∈ punctuatorHeads, [c] ∈ punctuatorWords) c h)
 
 /-- A punctuator that no punctuator continues: `[ ] ( ) { } ~ , ;`. -/
+public
 theorem solo {c w} (hc : c ∈ soloPunctuators) (h : Punctuator (c :: w)) : w = [] :=
   List.length_eq_zero_iff.mp (Nat.succ.inj ((by decide +kernel : ∀ p ∈ punctuatorWords,
     ∀ c ∈ p.head?, c ∈ soloPunctuators → p.length = 1) _ (iff_mem.mp h) c rfl hc))
@@ -199,12 +222,14 @@ theorem Plus.mem_single {p : Char → Prop} {s} : Plus (Single p) s → ∀ c �
   | .tail _ _ h ⟨_, hc, rfl⟩, d, hd => (List.mem_append.mp hd).elim (h.mem_single d)
       fun hd => Eq.subst (motive := p) (List.eq_of_mem_singleton hd).symm hc
 
+public
 theorem HexadecimalEscapeSequence.backslash {w} : HexadecimalEscapeSequence w → ∃ r, w = '\\' :: r
   | .head .. => ⟨_, rfl⟩
   | .tail _ d h _ => match h.backslash with
     | ⟨r, e⟩ => ⟨r ++ [d], congrArg (· ++ [d]) e⟩
 
 /-- Every escape sequence starts with a backslash. -/
+public
 theorem EscapeSequence.backslash : ∀ {w}, EscapeSequence w → ∃ r, w = '\\' :: r
   | _, .simple _ ⟨_, _, rfl⟩ => ⟨[_], rfl⟩
   | _, .octal _ (.one ..) | _, .octal _ (.two ..) | _, .octal _ (.three ..)
@@ -234,6 +259,7 @@ theorem quote_escaped {P : Char → Prop} {q : Char} (hq : ¬P q) (hb : q ≠ '\
         | ⟨_, e'⟩, v :: _ => hw v (.head _) (List.cons.inj (e'.symm.trans e₁)).1.symm
 
 /-- Characters of `P` alone are words of `Star (Single P ∨ L)`, one character each. -/
+public
 theorem of_chars {P : Char → Prop} {L : List Char → Prop} {w} (h : ∀ c ∈ w, P c) :
     Star (fun u => Single P u ∨ L u) w :=
   match w with
@@ -243,10 +269,12 @@ theorem of_chars {P : Char → Prop} {L : List Char → Prop} {w} (h : ∀ c ∈
 end Star
 
 /-- Neither a plain character nor an escape sequence is empty. -/
+public
 theorem EscapeSequence.not_nil {P : Char → Prop} : ¬(Single P [] ∨ EscapeSequence []) :=
   fun h => h.elim (fun ⟨_, _, e⟩ => nomatch e) fun h => match h.backslash with | ⟨_, e⟩ => nomatch e
 
 /-- A string literal of characters that need no escape. -/
+public
 theorem StringLiteral.of_chars {w} (hw : ∀ c ∈ w, c ≠ '"' ∧ c ≠ '\\' ∧ c ≠ '\n') :
     StringLiteral ('"' :: (w ++ ['"'])) :=
   match w with
@@ -255,6 +283,7 @@ theorem StringLiteral.of_chars {w} (hw : ∀ c ∈ w, c ≠ '"' ∧ c ≠ '\\' �
       (Plus.iff_star' EscapeSequence.not_nil).mpr ⟨Star.of_chars hw, nofun⟩⟩)
 
 /-- A character constant of characters that need no escape, at least one. -/
+public
 theorem CharacterConstant.of_chars {w} (hw : ∀ c ∈ w, c ≠ '\'' ∧ c ≠ '\\' ∧ c ≠ '\n')
     (hn : w ≠ []) : CharacterConstant ('\'' :: (w ++ ['\''])) :=
   .mk none w $ (Plus.iff_star' EscapeSequence.not_nil).mpr ⟨Star.of_chars hw, hn⟩
@@ -270,7 +299,6 @@ variable {header : Bool}
 
 /-- A word `v ++ e :: x`, all of `v` in `P`, and `e` neither in `P` nor `q`, is not `p ++ q :: r`
 with all of `p` in `P`: the first `q` is not where it would have to be. -/
-private
 theorem split_absurd {P : Char → Prop} {v e x p q r} (hv : ∀ y ∈ v, P y) (he : ¬P e)
     (heq : e ≠ q) (hq : ¬P q) (hp : ∀ y ∈ p, P y) (h : v ++ e :: x = p ++ q :: r) : False :=
   match List.append_eq_append_iff.mp h with
@@ -284,7 +312,6 @@ theorem split_absurd {P : Char → Prop} {v e x p q r} (hv : ∀ y ∈ v, P y) (
 /-- Cases on a preprocessing token by its first character `a`: one hypothesis for each kind of
 token, given what that kind tells about `a`. The proofs below that a token ends rule out each kind
 in turn. -/
-private
 theorem elim_cons {a v} {P : Prop} (h : PreprocessingToken header (a :: v))
     (hh : header → a = '<' ∨ a = '"' → HeaderName (a :: v) → P)
     (hi : Nondigit a ∨ a = '\\' → Identifier (a :: v) → P)
@@ -304,6 +331,7 @@ theorem elim_cons {a v} {P : Prop} (h : PreprocessingToken header (a :: v))
 
 /-- **An identifier ends** before a character that continues no identifier and is no quote (a quote
 could make it an encoding prefix). -/
+public
 theorem identifier_stop {a w e x}
     (ha : Nondigit a ∧ ¬Digit a ∧ a ∉ punctuatorHeads ∧ a ≠ '<' ∧ a ≠ '"' ∧ a ≠ '.')
     (hw : ∀ y ∈ w, Nondigit y ∨ Digit y)
@@ -330,6 +358,7 @@ theorem identifier_stop {a w e x}
 
 /-- **A preprocessing number ends** before a character that continues none: no letter, digit,
 `_`, `.`, `\`, or sign. -/
+public
 theorem number_stop {a w e x}
     (ha : Digit a ∧ ¬Nondigit a ∧ a ∉ punctuatorHeads ∧ a ≠ '<' ∧ a ≠ '"' ∧ a ≠ '\'' ∧ a ≠ '\\' ∧
       a ≠ 'L' ∧ a ≠ 'u' ∧ a ≠ 'U')
@@ -342,6 +371,7 @@ theorem number_stop {a w e x}
     (fun h _ => nomatch (List.append_eq_nil_iff.mp h).2)
 
 /-- **From a punctuator's first character, only punctuators start** — but for `<`, `.` and `/`. -/
+public
 theorem punctuator_of {a v}
     (ha : a ∈ punctuatorHeads ∧ ¬Nondigit a ∧ ¬HexadecimalDigit a ∧ a ≠ '<' ∧ a ≠ '"' ∧ a ≠ '\'' ∧
       a ≠ '.' ∧ a ≠ '\\' ∧ a ≠ 'L' ∧ a ≠ 'u' ∧ a ≠ 'U')
@@ -359,7 +389,6 @@ quote follows a backslash. -/
 
 /-- The quote that ends `s` and then `q`: if `s ++ [q]` is `w ++ q :: c :: x`, that `q` is in
 `s`. -/
-private
 theorem split_quote {s w x : List Char} {q c} (e : s ++ [q] = w ++ q :: c :: x) :
     ∃ b, s = w ++ q :: b :=
   match List.append_eq_append_iff.mp e with
@@ -371,6 +400,7 @@ theorem split_quote {s w x : List Char} {q c} (e : s ++ [q] = w ++ q :: c :: x) 
 
 /-- **A string literal ends at its closing quote**, when no backslash comes before it: no
 preprocessing token goes on past it, header names included. -/
+public
 theorem string_stop {w c x} (hw : ∀ y ∈ w, y ≠ '"' ∧ y ≠ '\\' ∧ y ≠ '\n') :
     ¬PreprocessingToken header ('"' :: (w ++ ['"']) ++ c :: x) := fun h =>
   have hb : ∀ y ∈ w, y ≠ '\\' := fun y hy => (hw y hy).2.1
@@ -401,6 +431,7 @@ theorem string_stop {w c x} (hw : ∀ y ∈ w, y ≠ '"' ∧ y ≠ '\\' ∧ y �
     (fun h _ => absurd h (by decide)) (fun h _ => nomatch (List.append_eq_nil_iff.mp h).2)
 
 /-- **A character constant ends at its closing quote**, when no backslash comes before it. -/
+public
 theorem char_stop {w c x} (hw : ∀ y ∈ w, y ≠ '\'' ∧ y ≠ '\\' ∧ y ≠ '\n') :
     ¬PreprocessingToken header ('\'' :: (w ++ ['\'']) ++ c :: x) := fun h =>
   have hb : ∀ y ∈ w, y ≠ '\\' := fun y hy => (hw y hy).2.1
@@ -426,6 +457,7 @@ theorem char_stop {w c x} (hw : ∀ y ∈ w, y ≠ '\'' ∧ y ≠ '\\' ∧ y ≠
 
 /-- **A `.` alone is a punctuator** when neither a digit nor another `.` follows it: no number
 starts there (`. digit`), and the only longer punctuator from `.` is `...`. -/
+public
 theorem dot_stop {d x} (hd : ¬Digit d) (hne : d ≠ '.') :
     ¬PreprocessingToken header ('.' :: d :: x) := fun h =>
   elim_cons h (fun _ h _ => absurd h (by decide)) (fun h _ => absurd h (by decide))
@@ -438,6 +470,7 @@ theorem dot_stop {d x} (hd : ¬Digit d) (hne : d ≠ '.') :
     (fun h _ => nomatch h)
 
 /-- Where header names are not recognized, a token that starts with `<` is a punctuator. -/
+public
 theorem lt_punctuator {v} (h : PreprocessingToken false ('<' :: v)) : Punctuator ('<' :: v) :=
   elim_cons h (fun h _ _ => nomatch h) (fun h _ => absurd h (by decide))
     (fun h _ => absurd h (by decide)) (fun h _ => absurd h (by decide))

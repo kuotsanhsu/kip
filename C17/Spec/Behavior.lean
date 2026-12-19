@@ -1,7 +1,5 @@
 module
 
-@[expose] public section
-
 /-! # Behaviors left open by the standard
 
 The standard leaves some behavior undefined (3.4.3), implementation-defined (3.4.1),
@@ -24,6 +22,7 @@ of character constants and string literals (6.4.4.4p2, p10–11, 6.4.5p5–6, J.
 literals share storage (6.4.5p7, J.1), and how header names map to sources (6.4.7p2, J.3.11). -/
 
 /-- How the standard leaves a behavior open. -/
+public
 inductive Behavior.Kind where
   | undefined
   | implementationDefined
@@ -34,6 +33,7 @@ inductive Behavior.Kind where
   deriving DecidableEq, Repr
 
 /-- A behavior of translation phases 1–3 left open by the standard, or deduced from it. -/
+public
 inductive Behavior where
   /-- **ID 5.1.1.2p1, phase 1** (J.3.2): the mapping of physical source characters to the source
   character set, and of end-of-line indicators to new-line characters. Here: a source file is
@@ -141,6 +141,7 @@ inductive Behavior where
 
 namespace Behavior
 
+public
 def kind : Behavior → Kind
   | sourceFileEnd | partialComment | partialToken | nonBasicCharacter | quoteOther | ucnInIdentifier
   | headerNameCharacters => .undefined
@@ -153,6 +154,7 @@ def kind : Behavior → Kind
   | commentInHeaderName | trigraphOrder => .deduced
 
 /-- Where the standard says so. -/
+public
 def ref : Behavior → String
   | sourceCharacters => "5.1.1.2p1 (phase 1)"
   | trigraphOrder => "5.1.1.2p1 (phase 1), 5.2.1.1p1"

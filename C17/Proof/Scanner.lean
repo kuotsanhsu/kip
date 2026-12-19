@@ -1,9 +1,7 @@
 module
 
 public import C17.Impl.Scanner
-public import C17.Proof.PreprocessingToken
-
-@[expose] public section
+import C17.Proof.PreprocessingToken
 
 /-! # What phase 3 reads
 
@@ -18,7 +16,6 @@ variable {ρ : Type} [FiniteStream ρ Char]
 /-! ## What `step` reads -/
 
 /-- No preprocessing token starts with white space. -/
-private
 theorem first_disjoint_whiteSpace : ∀ header,
     CharSet.Disjoint (Lexer.preprocessingToken header).first (CharClass.ranges WhiteSpace)
   | false => by decide
@@ -27,20 +24,24 @@ theorem first_disjoint_whiteSpace : ∀ header,
 section
 variable {header : Bool} {s : ρ}
 
+public
 theorem ppToken?_eq_none (h : Lexer.preprocessingToken.lexeme? header s = none) :
     ppToken? header s = none := by
   simp [ppToken?, h]
 
+public
 theorem isSome_ppToken? (h : (Lexer.preprocessingToken.lexeme? header s).isSome) :
     (ppToken? header s).isSome :=
   match e : Lexer.preprocessingToken.lexeme? header s, h with
   | some _, _ => by simp [ppToken?, e]
 
 /-- At the end, nothing. -/
+public
 theorem element?_nil (h : toList s = []) : element? header s = none :=
   Option.casesEq_none (next?_eq_none.mpr h)
 
 /-- At white space, nothing: no comment and no preprocessing token starts with it. -/
+public
 theorem element?_whiteSpace {c w} (h : toList s = c :: w) (hc : WhiteSpace c) :
     element? header s = none :=
   (element?_eq_ppToken? h fun e => absurd (Eq.subst (motive := WhiteSpace) e hc) (by decide)).trans
@@ -60,6 +61,7 @@ theorem element?_whiteSpace {c w} (h : toList s = c :: w) (hc : WhiteSpace c) :
 
 /-- **DD 6.4.9p1** `Behavior.commentPrecedence`, **UB 5.1.1.2p1, phase 3**
 `Behavior.partialComment`: at `/*`, a block comment, or a partial comment if no `*/` follows. -/
+public
 theorem kind_element?_blockComment {w} (h : toList s = '/' :: '*' :: w) :
     (element? header s).map Element.kind =
       some (if (BlockComment.afterClose w).isSome then .blockComment else .partialComment) :=
@@ -74,19 +76,16 @@ theorem kind_element?_blockComment {w} (h : toList s = '/' :: '*' :: w) :
           (BlockComment.afterClose_of hs')
       by simp [element?_of_blockComment b h, Element.kind, ha]
   | none =>
-    match next?_eq_some h with
-    | ⟨_, hu, hu'⟩ => match next?_eq_some hu' with
-      | ⟨_, hv, _⟩ =>
-        have m := Eq.subst (motive := fun l => MaxMunch BlockComment l none) h
-          (Lexer.blockComment.lexeme?_eq_none hb)
-        have ha : BlockComment.afterClose w = none := match e : BlockComment.afterClose w with
-          | none => rfl
-          | some r => match (BlockComment.munch_afterClose w).sound r e with
-            | ⟨_, hp, ep⟩ => (m.max_none hp ep).elim
-        by simp [element?, slash?, blockOrPartial, Option.casesEq_some hu, Option.casesEq_some hv,
-          Option.casesEq_none hb, Element.kind, ha]
+    have m := Eq.subst (motive := fun l => MaxMunch BlockComment l none) h
+      (Lexer.blockComment.lexeme?_eq_none hb)
+    have ha : BlockComment.afterClose w = none := match e : BlockComment.afterClose w with
+      | none => rfl
+      | some r => match (BlockComment.munch_afterClose w).sound r e with
+        | ⟨_, hp, ep⟩ => (m.max_none hp ep).elim
+    by simp [element?_of_partialComment h hb, ha]
 
 /-- **DD 6.4.9p2** `Behavior.commentPrecedence`: at `//`, a line comment. -/
+public
 theorem kind_element?_lineComment {w} (h : toList s = '/' :: '/' :: w) :
     (element? header s).map Element.kind = some .lineComment :=
   match Lexer.lineComment.lexeme?_longest (k := 2)
@@ -95,6 +94,7 @@ theorem kind_element?_lineComment {w} (h : toList s = '/' :: '/' :: w) :
   | ⟨x, hx, _⟩ => by simp [element?_of_lineComment x h, Element.kind]
 
 /-- The scanner never stops early: after white space, there is a lexeme unless at the end. -/
+public
 theorem isSome_element? {c w} (h : toList s = c :: w) (hc : ¬WhiteSpace c) :
     (element? header s).isSome :=
   have hpp (hn : c = '/' → w.head? ≠ some '*' ∧ w.head? ≠ some '/') :
@@ -120,6 +120,7 @@ theorem isSome_element? {c w} (h : toList s = c :: w) (hc : ¬WhiteSpace c) :
   else hpp fun e => absurd e h1
 
 /-- The white space read is as much as there is: no white-space character follows it. -/
+public
 theorem Step.not_whiteSpace (x : Step header s) {c w} (h : toList x.space.after = c :: w) :
     ¬WhiteSpace c := fun hc =>
   have hs : WhiteSpaces (x.space.text ++ [c]) := fun d hd =>
@@ -131,6 +132,7 @@ theorem Step.not_whiteSpace (x : Step header s) {c w} (h : toList x.space.after 
   Nat.not_succ_le_self w.length (Eq.subst (motive := fun l => l.length ≤ w.length) h hl)
 
 /-- `step` reads a lexeme after the white space, unless at the end. -/
+public
 theorem element_eq_none_iff :
     (step header s).element = none ↔ toList (step header s).space.after = [] where
   mp e := match h : toList (step header s).space.after with
@@ -140,6 +142,7 @@ theorem element_eq_none_iff :
   mpr h := element?_nil h
 
 /-- The white space and the lexeme, then what follows them: all of `s` again. -/
+public
 theorem Step.text_append (x : Step header s) {l} (_ : x.element = some l) :
     x.space.text ++ l.text ++ toList l.after = toList s :=
   (List.append_assoc ..).trans $
@@ -150,6 +153,7 @@ end
 /-! ## Header names with undefined behavior -/
 
 /-- `Element.headerNameUndefined.comment` computes the same predicate as zipping with `tail`. -/
+public
 theorem comment_eq_any_zip_tail : ∀ s : List Char,
     Element.headerNameUndefined.comment s =
       (s.zip s.tail).any fun (a, b) => a == '/' && (b == '/' || b == '*')
@@ -159,6 +163,7 @@ theorem comment_eq_any_zip_tail : ∀ s : List Char,
     simp [Element.headerNameUndefined.comment, comment_eq_any_zip_tail (b :: t)]
 
 /-- Whether `x` and then a character satisfying `p` occur together in `s`. -/
+public
 theorem any_zip_tail (x : Char) (p : Char → Bool) : ∀ s : List Char,
     (s.zip s.tail).any (fun (a, b) => a == x && p b) = true ↔ ∃ y, p y ∧ [x, y] <:+: s
   | [] => by simp
@@ -179,6 +184,7 @@ theorem any_zip_tail (x : Char) (p : Char → Bool) : ∀ s : List Char,
        (fun hi => (Bool.or_eq_true ..).mpr (.inr (ih.mpr ⟨y, hy, hi⟩)))⟩
 
 /-- `comment` finds `//` or `/*`. -/
+public
 theorem comment_iff (s : List Char) :
     Element.headerNameUndefined.comment s = true ↔ ['/', '/'] <:+: s ∨ ['/', '*'] <:+: s :=
   (comment_eq_any_zip_tail s ▸ any_zip_tail '/' (fun b => b == '/' || b == '*') s).trans
@@ -189,6 +195,7 @@ theorem comment_iff (s : List Char) :
 
 /-- **UB 6.4.7p3** `Behavior.headerNameCharacters`, in angle brackets: `'`, `\`, `"`, `//` or `/*`
 between them. -/
+public
 theorem headerNameUndefined_angle (s : List Char) :
     Element.headerNameUndefined ('<' :: (s ++ ['>'])) = true ↔
       '\'' ∈ s ∨ '\\' ∈ s ∨ '"' ∈ s ∨ ['/', '/'] <:+: s ∨ ['/', '*'] <:+: s := by
@@ -196,6 +203,7 @@ theorem headerNameUndefined_angle (s : List Char) :
 
 /-- **UB 6.4.7p3** `Behavior.headerNameCharacters`, in quotes: `'`, `\`, `//` or `/*` between
 them. -/
+public
 theorem headerNameUndefined_quote (s : List Char) :
     Element.headerNameUndefined ('"' :: (s ++ ['"'])) = true ↔
       '\'' ∈ s ∨ '\\' ∈ s ∨ ['/', '/'] <:+: s ∨ ['/', '*'] <:+: s := by

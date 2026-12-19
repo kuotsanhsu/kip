@@ -1,9 +1,7 @@
 module
 
 public import C17.Impl.PPTokenBase
-public import C17.Theory.PreprocessingToken
-
-@[expose] public section
+import C17.Theory.PreprocessingToken
 
 /-! # Lexing character constants (6.4.4.4) and string literals (6.4.5)
 
@@ -21,12 +19,14 @@ character decide each step. Which digits make up an escape sequence (§6.4.4.4p7
 for its value, not for where a token ends.
 
 **DD 6.4.4.4p7** `Behavior.escapeDigits`. -/
+public
 abbrev escape := (eq '\\').seq ((((sat SimpleEscapeChar).orElse (sat OctalDigit)).orElse
   ((eq 'x').seq hexadecimalDigit)).orElse universalCharacterName.tail)
 
 namespace escape
 
 /-- Each word of `escape` is an escape sequence. -/
+public
 theorem sub : ∀ {w}, escape.Lang w → EscapeSequence w
   | _, ⟨_, _, ⟨_, rfl, rfl⟩, .inl $ .inl $ .inl ⟨c, hc, rfl⟩, rfl⟩ => .simple _ ⟨c, hc, rfl⟩
   | _, ⟨_, _, ⟨_, rfl, rfl⟩, .inl $ .inl $ .inr ⟨a, ha, rfl⟩, rfl⟩ => .octal _ (.one a ha)
@@ -60,6 +60,7 @@ where
   digit {b} (hb : OctalDigit b) : Single P [b] := ⟨b, hP b hb.hexadecimal, rfl⟩
 
 /-- Escape sequences cut after one digit read the same sequences of characters. -/
+public
 theorem star_iff {w} : Star (fun w => Single P w ∨ EscapeSequence w) w ↔
     Star (fun w => Single P w ∨ escape.Lang w) w where
   mp := Star.flatten fun | _, .inl h => .single (.inl h) | _, .inr h => star_escapeSequence hP h
@@ -69,6 +70,7 @@ end escape
 
 /-- `escape.runN`, named so that it specializes once per stream type for every literal. -/
 @[specialize]
+public
 def escapeRunN {ρ : Type} [FiniteStream ρ Char] (s : ρ) (n : Nat) :
     Option (ρ × Nat) :=
   escape.runN s n
@@ -88,13 +90,16 @@ def escapedSequence (P : Char → Prop) [DecidablePred P] [CharClass P]
 
 /-- §6.4.4.4p1  *c-char-sequence*. -/
 @[inline]
+public
 def cCharSequence : Lexer (Plus CChar) := escapedSequence CPlain fun _ h => h.cPlain
 /-- §6.4.5p1  *s-char-sequence*. -/
 @[inline]
+public
 def sCharSequence : Lexer (Plus SChar) := escapedSequence SPlain fun _ h => h.sPlain
 
 /-- Character constants. -/
-@[inline]
+@[expose, inline]
+public
 def characterConstant : Lexer CharacterConstant :=
   ((sat CharPrefix).opt.seq ((eq '\'').seq (cCharSequence.seq (eq '\'')))).subst fun w =>
     { mp h := match w, h with
@@ -106,7 +111,8 @@ def characterConstant : Lexer CharacterConstant :=
             rfl⟩ }
 
 /-- §6.4.5p1  *encoding-prefix*: `u8`, `u`, `U` or `L`. -/
-@[inline]
+@[expose, inline]
+public
 def encodingPrefix : Lexer EncodingPrefix :=
   (((eq 'u').seq (eq '8').opt).orElse (sat UOrL)).subst fun w =>
     { mp h := match w, h with
@@ -121,7 +127,8 @@ def encodingPrefix : Lexer EncodingPrefix :=
         | _, .L => .inr ⟨_, .inr rfl, rfl⟩ }
 
 /-- String literals. -/
-@[inline]
+@[expose, inline]
+public
 def stringLiteral : Lexer StringLiteral :=
   (encodingPrefix.opt.seq ((eq '"').seq (sCharSequence.opt.seq (eq '"')))).subst fun w =>
     { mp h := match w, h with

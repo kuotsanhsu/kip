@@ -3,8 +3,6 @@ module
 public import C17.Impl.IdentNumberLexer
 public import C17.Impl.LiteralLexer
 
-@[expose] public section
-
 /-! # Lexing preprocessing tokens (6.4)
 
 The lexers of each kind, put together. Header names meet the rest by longest match. The rest are
@@ -14,22 +12,24 @@ them is a token of the last kind. -/
 
 /-! ## Each non-white-space character that cannot be one of the above (6.4) -/
 
-private
 theorem mem_filterMap_singleton {c : Char} {ws : List (List Char)} :
     [c] ∈ ws ↔ c ∈ ws.filterMap fun | [d] => some d | _ => none where
   mp h := List.mem_filterMap.mpr ⟨[c], h, rfl⟩
   mpr h := match List.mem_filterMap.mp h with
     | ⟨[_], hw, e⟩ => Eq.subst (motive := ([·] ∈ ws)) (Option.some.inj e) hw
 
+public
 theorem Punctuator.singleton_iff {c} : Punctuator [c] ↔ c ∈ singlePunctuators :=
   mem_filterMap_singleton.trans (iff_of_eq (congrArg (c ∈ ·) (by decide +kernel)))
 
+public
 theorem Identifier.singleton_iff {c} : Identifier [c] ↔ Nondigit c where
   mp h := match iff_concat.mp h with
     | ⟨_, _, .inl ⟨_, hd, rfl⟩, _, e⟩ => Eq.subst (motive := Nondigit) (List.cons.inj e).1.symm hd
     | ⟨_, _, .inr (.u ..), _, e⟩ | ⟨_, _, .inr (.U ..), _, e⟩ => nomatch (List.cons.inj e).2
   mpr h := .nondigit [c] (.inl ⟨c, h, rfl⟩)
 
+public
 theorem PPNumber.singleton_iff {c} : PPNumber [c] ↔ Digit c where
   mp h := match FiniteStream.Lexer.ppNumber.iff_concat.mp h with
     | ⟨_, _, .inl ⟨_, hd, rfl⟩, _, e⟩ => Eq.subst (motive := Digit) (List.cons.inj e).1.symm hd
@@ -42,7 +42,6 @@ where go {w} : HeaderName w → w ≠ [c]
     List.append_ne_nil_of_right_ne_nil s (List.cons_ne_nil _ _) (List.cons.inj e).2
 
 /-- Two characters around a middle are no one character. -/
-private
 theorem append_cons_append_ne_singleton {p q : List Char} {a b c : Char} :
     p ++ a :: (q ++ [b]) ≠ [c] :=
   match p with
@@ -55,6 +54,7 @@ theorem StringLiteral.not_singleton {c} : ¬StringLiteral [c] := (go · rfl)
 where go {w} : StringLiteral w → w ≠ [c] | .mk .. => append_cons_append_ne_singleton
 
 /-- The characters of the last kind of preprocessing token are those of `OtherChar`. -/
+public
 theorem OtherChar.iff {c} : OtherChar c ↔ ¬WhiteSpace c ∧ ¬HeaderName [c] ∧ ¬Identifier [c] ∧
     ¬PPNumber [c] ∧ ¬CharacterConstant [c] ∧ ¬StringLiteral [c] ∧ ¬Punctuator [c] where
   mp
@@ -71,11 +71,13 @@ namespace FiniteStream.Lexer.preprocessingToken
 
 /-- Every kind but header names and the last. Identifiers, character constants and string literals
 can start alike, as can pp-numbers and punctuators; no two kinds from different groups can. -/
+public
 abbrev NonOther (w : List Char) : Prop :=
   (Identifier w ∨ CharacterConstant w ∨ StringLiteral w) ∨ (PPNumber w ∨ Punctuator w)
 
 /-- `NonOther` by longest match: the specification of `nonOtherRunN`. -/
 @[inline]
+public
 abbrev nonOtherSpec : Lexer NonOther :=
   longest (longest identifier (longest characterConstant stringLiteral))
     (longest ppNumber punctuator)
@@ -115,6 +117,7 @@ literal; after `'`, a character constant; after any other character, at most a p
 up in the trie from `c`. Identifiers and pp-numbers past their first character run on from `t`,
 without reading `c` again. -/
 @[specialize]
+public
 def step (s : ρ) (c : Char) (t : ρ) (n : Nat) : Option (ρ × Nat) :=
   if c == 'u' || c == 'U' || c == 'L' then
     pickLonger (some (identifierTail t (n + 1)))
@@ -129,23 +132,21 @@ def step (s : ρ) (c : Char) (t : ρ) (n : Nat) : Option (ρ × Nat) :=
 
 /-- `step` at the first character of `s`. -/
 @[specialize]
+public
 def nonOtherRunN (s : ρ) (n : Nat) : Option (ρ × Nat) :=
   match next? s with | none => none | some (c, t) => step s c t n
 
 /-- After a nondigit, an identifier is the run of its rest. -/
-private
 theorem identifier_runN {s t : ρ} {c : Char} {n : Nat} (hnext : next? s = some (c, t))
     (hc : Nondigit c) : some (identifierTail t (n + 1)) = identifier.runN s n := by
   simp [identifierTail, identifier, identifierNondigit, subst, seq, orElse, sat, starOr, hnext, hc]
 
 /-- After a digit, a pp-number is the run of its rest. -/
-private
 theorem ppNumber_runN {s t : ρ} {c : Char} {n : Nat} (hnext : next? s = some (c, t))
     (hc : Digit c) : some (ppNumberTail t (n + 1)) = ppNumber.runN s n := by
   simp [ppNumberTail, ppNumber, ppNumber.head, subst, seq, orElse, sat, starOr, hnext, hc]
 
 /-- An identifier starts with a nondigit or a backslash. -/
-private
 theorem not_mem_identifier_first {c : Char} (hnd : ¬Nondigit c) (hbs : c ≠ '\\') :
     ¬identifier.first.Mem c := fun hm =>
   have : CharSet.Mem [('_', '_'), ('a', 'z'), ('A', 'Z'), ('\\', '\\')] c :=
@@ -153,7 +154,6 @@ theorem not_mem_identifier_first {c : Char} (hnd : ¬Nondigit c) (hbs : c ≠ '\
   by char_ranges c [Nondigit]
 
 /-- A pp-number starts with a digit or `.`. -/
-private
 theorem not_mem_ppNumber_first {c : Char} (hd : ¬Digit c) (hdot : c ≠ '.') :
     ¬ppNumber.first.Mem c := fun hm =>
   have : CharSet.Mem [('0', '9'), ('.', '.')] c :=
@@ -167,6 +167,7 @@ theorem beq_fourth {c a b d q : Char} (h : (c == a || c == b || c == d || c == q
 
 /-- **First-character dispatch lexes as the longest match**: `nonOtherRunN` runs as
 `nonOtherSpec`. In each case of `step`, the lexers it skips cannot start with `c`. -/
+public
 theorem nonOtherRunN_eq (s : ρ) (n : Nat) : nonOtherSpec.runN s n = nonOtherRunN s n :=
   show nonOtherSpec.runN s n = match next? s with | none => none | some (c, t) => step s c t n from
   match hnext : next? s with
@@ -249,9 +250,11 @@ theorem nonOtherRunN_eq (s : ρ) (n : Nat) : nonOtherSpec.runN s n = nonOtherRun
         Bool.false_eq_true, pickLonger_none_left]
 
 /-- `nonOtherSpec`, run by first-character dispatch. -/
-@[inline]
+@[expose, inline]
+public
 def nonOther : Lexer NonOther := nonOtherSpec.refineRunN nonOtherRunN nonOtherRunN_eq
 
+public
 theorem lang_false {w} : (orFallback nonOther OtherChar).Lang w ↔ PreprocessingToken false w where
   mp
     | .inl $ .inl $ .inl h        => .identifier         w h
@@ -269,10 +272,12 @@ theorem lang_false {w} : (orFallback nonOther OtherChar).Lang w ↔ Preprocessin
     | .other              c h => .inr ⟨c, OtherChar.iff.mpr h, rfl⟩
 
 /-- The tokens other than header names: `nonOther`, or else one `OtherChar`. -/
-@[inline]
+@[expose, inline]
+public
 def withoutHeader : Lexer (PreprocessingToken false) :=
   (orFallback nonOther OtherChar).subst fun _ => lang_false
 
+public
 theorem lang_true {w} : (longest headerName withoutHeader).Lang w ↔ PreprocessingToken true w where
   mp
     | .inl h                         => .header_name        w h rfl
@@ -295,14 +300,16 @@ theorem lang_true {w} : (longest headerName withoutHeader).Lang w ↔ Preprocess
 
 **DD 6.4p4** `Behavior.longestOverHeader`: `"a\"b"` is a string literal, though `"a\"` is a
 header name. -/
-@[inline]
+@[expose, inline]
+public
 def withHeader : Lexer (PreprocessingToken true) :=
   (longest headerName withoutHeader).subst fun _ => lang_true
 
 end FiniteStream.Lexer.preprocessingToken
 
 /-- The verified lexer for preprocessing tokens, recognizing header names if `header`. -/
-@[inline]
+@[expose, inline]
+public
 def FiniteStream.Lexer.preprocessingToken :
     (header : Bool) → Lexer (PreprocessingToken header)
   | false => preprocessingToken.withoutHeader
@@ -315,33 +322,39 @@ variable {ρ : Type} [FiniteStream ρ Char] (header : Bool) (origin : ρ) (c : C
 /-- The next preprocessing token at `origin`: "the longest sequence of characters that could
 constitute a preprocessing token" (§6.4p4), by `Lexeme.take_offset` and `Lexeme.le_offset`. -/
 @[specialize]
+public
 def lexeme? : Option (Lexeme (PreprocessingToken header) origin) :=
   -- Each branch names its lexer, so that its `runN` specializes to `ρ`.
   match header with | false => withoutHeader.lexeme? origin | true => withHeader.lexeme? origin
 
+public
 theorem lexeme?_eq : lexeme? header origin = (preprocessingToken header).lexeme? origin :=
   header.rec rfl rfl
 
 /-- `withHeader.lexeme?`, kept a call: header names are rare, and the scanner's loop that calls
 this stays small without a copy of `withHeader` inside it. -/
-@[noinline, specialize]
+@[expose, noinline, specialize]
+public
 def withHeaderCold : Option (Lexeme (PreprocessingToken true) origin) :=
   withHeader.lexeme? origin
 
 /-- Past its first character `c`, `withoutHeader` is `step`, or else `c` alone. -/
+public
 theorem withoutHeader_runN_eq (hnext : next? origin = some (c, t)) :
     withoutHeader.runN origin 0 = (step origin c t 0 <|> if OtherChar c then some (t, 1) else none) := by
   simp only [withoutHeader, subst, orFallback, nonOther, nonOtherRunN, sat, hnext, Nat.zero_add]
 
 /-- `lexeme?` for a caller that has read the first character, `c`, with `t` after it. Without
 header names, it goes straight to `step`. -/
-@[specialize]
+@[expose, specialize]
+public
 def lexemeFrom? (hnext : next? origin = some (c, t)) :
     Option (Lexeme (PreprocessingToken header) origin) :=
   match header with
   | false => withoutHeader.lexemeOf origin _ (withoutHeader_runN_eq origin c t hnext)
   | true => withHeaderCold origin
 
+public
 theorem lexemeFrom?_eq (hnext : next? origin = some (c, t)) :
     lexemeFrom? header origin c t hnext = lexeme? header origin :=
   match header with
@@ -354,6 +367,7 @@ namespace PreprocessingToken
 
 open FiniteStream.Lexer (preprocessingToken)
 
+public
 theorem not_nil {header : Bool} : ¬PreprocessingToken header [] :=
   (preprocessingToken header).not_nil (header.rec rfl rfl)
 
@@ -364,7 +378,8 @@ variable {ρ : Type} [FiniteStream ρ Char]
 /-- Whether all of `s` is a preprocessing token. Instances call this rather than
 `(preprocessingToken header).accepts` because the compiler does not specialize inside an instance
 body. -/
-@[specialize]
+@[expose, specialize]
+public
 def accepts (header : Bool) (s : ρ) : Bool :=
   match header with
   | false => preprocessingToken.withoutHeader.accepts s
@@ -372,14 +387,17 @@ def accepts (header : Bool) (s : ρ) : Bool :=
 
 variable (header : Bool) (s : ρ)
 
+public
 theorem accepts_eq : (FiniteStream.Lexer.preprocessingToken header).accepts s = accepts header s :=
   header.rec rfl rfl
 
+public
 instance : Decidable (PreprocessingToken header (FiniteStream.toList s)) :=
   decidable_of_iff (accepts header s)
   $ (accepts_eq header s).subst (motive := (· = true ↔ _))
   $ (preprocessingToken header).accepts_iff s
 
+public
 instance : DecidablePred (PreprocessingToken header) :=
   fun w => inferInstanceAs $ Decidable $ PreprocessingToken header $ FiniteStream.toList w
 

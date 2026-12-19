@@ -3,8 +3,6 @@ module
 public import C17.Spec.Comment
 public import C17.Theory.MaxMunch
 
-@[expose] public section
-
 /-! # Facts about comments
 
 Where a block comment ends: `afterClose` reads to the first `*/`, and the rest of a block comment
@@ -14,6 +12,8 @@ partial comment (§5.1.1.2p1, phase 3). -/
 namespace BlockComment
 
 /-- What follows the first `*/` in `l`, if there is one. -/
+@[expose]
+public
 def afterClose : List Char → Option (List Char)
   | '*' :: '/' :: l => some l
   | _ :: l => afterClose l
@@ -24,6 +24,7 @@ theorem afterClose_cons {c l} (h : ¬(c = '*' ∧ l.head? = some '/')) :
   afterClose.eq_2 c l fun _ hc hd => h ⟨hc, congrArg List.head? hd⟩
 
 /-- One character read toward `*/`, where `star` says the one before it was `*`. -/
+public
 theorem afterClose_step {c l} {star : Bool} (h : ¬(star && c == '/') = true) :
     afterClose ((if star then ['*'] else []) ++ c :: l) =
       afterClose ((if c == '*' then ['*'] else []) ++ l) :=
@@ -55,6 +56,7 @@ theorem afterClose_some :
                   (congrArg some (List.cons_prefix_cons.mp (List.cons_prefix_cons.mp hp).2).1.symm)⟩
             | [], hp, _ => nomatch List.prefix_nil.mp (List.cons_prefix_cons.mp hp).2) hs⟩
 
+public
 theorem afterClose_of :
     ∀ {s r}, ¬['*', '/'] <:+: s → afterClose (s ++ '*' :: '/' :: r) = some r
   | [], _, _ => rfl
@@ -79,14 +81,17 @@ where
       else Eq.subst (motive := (Option.isSome · = true)) (afterClose_cons hc).symm (go t s)
 
 /-- What follows `/*` in a block comment: anything without `*/`, then `*/`. -/
+public
 abbrev Tail (w : List Char) : Prop := ∃ s, w = s ++ ['*', '/'] ∧ ¬['*', '/'] <:+: s
 
+public
 theorem iff_tail (w : List Char) :
     BlockComment w ↔ Concat (Single (· = '/')) (Concat (Single (· = '*')) Tail) w where
   mp | ⟨s, e, hs⟩ => ⟨_, _, ⟨_, rfl, rfl⟩, ⟨_, _, ⟨_, rfl, rfl⟩, ⟨s, rfl, hs⟩, rfl⟩, e⟩
   mpr | ⟨_, _, ⟨_, rfl, rfl⟩, ⟨_, _, ⟨_, rfl, rfl⟩, ⟨s, rfl, hs⟩, rfl⟩, e⟩ => ⟨s, e, hs⟩
 
 /-- The rest of a block comment from `l` stops at the first `*/`. -/
+public
 theorem munch_afterClose_tail (l : List Char) : MaxMunch Tail l (afterClose l) where
   sound r h := match afterClose_some h with
     | ⟨s, e, hs⟩ => ⟨_, ⟨s, rfl, hs⟩, e.trans (List.append_assoc s ['*', '/'] r).symm⟩
@@ -96,6 +101,7 @@ theorem munch_afterClose_tail (l : List Char) : MaxMunch Tail l (afterClose l) w
         (e.trans (List.append_assoc s ['*', '/'] r)).symm (afterClose_of hs), List.suffix_refl r⟩
 
 /-- The words of `BlockComment` at `/* l` are those that stop at the first `*/`. -/
+public
 theorem munch_afterClose (l : List Char) :
     MaxMunch BlockComment ('/' :: '*' :: l) (afterClose l) where
   sound r h := match (munch_afterClose_tail l).sound r h with
@@ -105,6 +111,7 @@ theorem munch_afterClose (l : List Char) :
         (List.cons.inj (List.cons.inj e).2).2
 
 /-- No word of `Tail` continues another. -/
+public
 theorem Tail.stop {w c x} : Tail w → Tail (w ++ c :: x) → False
   | ⟨s, e, hs⟩, ⟨_, e', hs'⟩ =>
     nomatch (afterClose_of (r := c :: x) hs).symm.trans (Eq.subst
@@ -115,6 +122,7 @@ theorem Tail.stop {w c x} : Tail w → Tail (w ++ c :: x) → False
 end BlockComment
 
 /-- If no block comment starts `/*` followed by `l`, it is a partial comment. -/
+public
 theorem PartialComment.of_none {l} (h : MaxMunch BlockComment ('/' :: '*' :: l) none) :
     PartialComment ('/' :: '*' :: l) :=
   ⟨l, rfl, fun hi => match e : BlockComment.afterClose l, BlockComment.afterClose_isSome hi with

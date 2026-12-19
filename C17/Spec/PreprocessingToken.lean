@@ -2,8 +2,6 @@ module
 
 public import C17.Spec.Literal
 
-@[expose] public section
-
 /-! # Preprocessing tokens (6.4, A.1)
 
 The lexical grammar of preprocessing tokens, over logical source lines: the characters after
@@ -29,6 +27,8 @@ locale-specific, **CV** constraint, **DD** deduced here):
 + -
 ```
 -/
+@[expose]
+public
 def Sign (c : Char) : Prop := c = '+' ∨ c = '-'
 
 /-- §6.4.8p1  *pp-number*:
@@ -44,6 +44,7 @@ pp-number P sign
 pp-number .
 ```
 -/
+public
 inductive PPNumber : List Char → Prop
   | digit d : Digit d → PPNumber [d]
   | dot_digit d : Digit d → PPNumber ['.', d]
@@ -67,6 +68,8 @@ inductive PPNumber : List Char → Prop
 <: :> <% %> %: %:%:
 ```
 -/
+@[expose]
+public
 def punctuators : List String := [
   "[", "]", "(", ")", "{", "}", ".", "->",
   "++", "--", "&", "*", "+", "-", "~", "!",
@@ -78,6 +81,8 @@ def punctuators : List String := [
 ]
 
 /-- §6.4.6p1  *punctuator*: one of the `punctuators`. -/
+@[expose]
+public
 def Punctuator (w : List Char) : Prop := w ∈ punctuators.map String.toList
 
 /-! ## Header names (6.4.7) -/
@@ -88,6 +93,8 @@ any member of the source character set except
     the new-line character and >
 ```
 -/
+@[expose]
+public
 def HChar (c : Char) : Prop := c ≠ '\n' ∧ c ≠ '>'
 
 /-- §6.4.7p1  *q-char*:
@@ -96,6 +103,8 @@ any member of the source character set except
     the new-line character and "
 ```
 -/
+@[expose]
+public
 def QChar (c : Char) : Prop := c ≠ '\n' ∧ c ≠ '"'
 
 /-- §6.4.7p1  *header-name*:
@@ -110,6 +119,7 @@ An *h-char-sequence* is `Plus (Single HChar)`, a *q-char-sequence* `Plus (Single
 * **DD 6.4.9p1, 6.4.7p3** `Behavior.commentInHeaderName`: `//` and `/*` within are part of the
   header name, not comments.
 -/
+public
 inductive HeaderName : List Char → Prop
   | angle s : Plus (Single HChar) s → HeaderName ('<' :: (s ++ ['>']))
   | quote s : Plus (Single QChar) s → HeaderName ('"' :: (s ++ ['"']))
@@ -136,6 +146,7 @@ Header names are recognized only if `header`.
 * **DD 6.4p4** `Behavior.longestOverHeader`: the longest token comes first, so a header name never
   wins over a longer string literal.
 -/
+public
 inductive PreprocessingToken (header : Bool) : List Char → Prop
   | header_name        w : HeaderName        w → header → PreprocessingToken header w
   | identifier         w : Identifier        w → PreprocessingToken header w

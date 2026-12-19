@@ -3,8 +3,6 @@ module
 public import C17.Spec.Characters
 public import C17.Spec.Grammar
 
-@[expose] public section
-
 /-! # Universal character names (6.4.3) and identifiers (6.4.2.1)
 
 The words of identifiers, and of the universal character names that identifiers, character
@@ -18,6 +16,7 @@ preprocessing tokens to tokens, so they stand on their own, apart from `Preproce
 hexadecimal-digit hexadecimal-digit hexadecimal-digit hexadecimal-digit
 ```
 -/
+public
 inductive HexQuad : List Char → Prop
   | mk a b c d : HexadecimalDigit a → HexadecimalDigit b → HexadecimalDigit c →
       HexadecimalDigit d → HexQuad [a, b, c, d]
@@ -31,6 +30,7 @@ inductive HexQuad : List Char → Prop
 **CV 6.4.3p2** `Behavior.ucnShortIdentifier`: which characters a universal character name may
 name is a constraint, not syntax, so it is not checked here.
 -/
+public
 inductive UniversalCharacterName : List Char → Prop
   | u q : HexQuad q → UniversalCharacterName ('\\' :: 'u' :: q)
   | U q₁ q₂ : HexQuad q₁ → HexQuad q₂ → UniversalCharacterName ('\\' :: 'U' :: (q₁ ++ q₂))
@@ -45,6 +45,8 @@ _ a b c d e f g h i j k l m
   N O P Q R S T U V W X Y Z
 ```
 -/
+@[expose]
+public
 def Nondigit (c : Char) : Prop := c = '_' ∨ ('a' ≤ c ∧ c ≤ 'z') ∨ ('A' ≤ c ∧ c ≤ 'Z')
 
 /-- §6.4.2.1p1  *identifier-nondigit*:
@@ -60,6 +62,8 @@ other implementation-defined characters
 * **UB 6.4.2.1p3** `Behavior.ucnInIdentifier`: universal character names outside Annex D.1, or
   from D.2 first, are syntax here; their behavior is undefined.
 -/
+@[expose]
+public
 def IdentifierNondigit (w : List Char) : Prop := Single Nondigit w ∨ UniversalCharacterName w
 
 /-- §6.4.2.1p1  *identifier*:
@@ -69,6 +73,7 @@ identifier identifier-nondigit
 identifier digit
 ```
 -/
+public
 inductive Identifier : List Char → Prop
   | nondigit n : IdentifierNondigit n → Identifier n
   | tail_nondigit s n : Identifier s → IdentifierNondigit n → Identifier (s ++ n)

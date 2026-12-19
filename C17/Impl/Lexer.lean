@@ -5,8 +5,6 @@ public import C17.Impl.CharSet
 public import C17.Impl.FiniteStream
 public import C17.Impl.Trie
 
-@[expose] public section
-
 /-! # Verified lexers
 
 A lexer for a language `L` steps past the longest prefix in `L` (§6.4p4), with a proof. Lexers are
@@ -28,6 +26,7 @@ section
 variable {ρ γ} [FiniteStream ρ γ]
 
 /-- The lexeme of `L` at `origin`: the longest prefix in `L`, given by the position just past it. -/
+public
 structure Lexeme (L : List γ → Prop) (origin : ρ) extends Pos origin where
   longest : MaxMunch L (toList origin) (some (toList after))
 
@@ -36,13 +35,16 @@ namespace Lexeme
 variable {L : List γ → Prop} {origin : ρ}
 
 /-- The characters of the lexeme: its spelling. -/
+public
 abbrev text (t : Lexeme L origin) : List γ := (toList origin).take t.offset
 
+public
 theorem take_offset (t : Lexeme L origin) : L t.text :=
   t.longest.sound_some.elim fun _ ⟨hp, e⟩ =>
     (congrArg L $ List.append_cancel_right $ e.symm.trans $
       (List.take_append_drop ..).symm.trans (congrArg (_ ++ ·) t.drop_offset)).mp hp
 
+public
 theorem le_offset (t : Lexeme L origin) {k : Nat} (hk : k ≤ (toList origin).length)
     (h : L ((toList origin).take k)) : k ≤ t.offset :=
   Nat.le_of_sub_le_sub_left hk $
@@ -51,27 +53,34 @@ theorem le_offset (t : Lexeme L origin) {k : Nat} (hk : k ≤ (toList origin).le
         (Nat.le_of_eq List.length_drop))
 
 /-- The lexeme, then what follows it: all of `origin`. -/
+public
 theorem text_append (t : Lexeme L origin) : t.text ++ toList t.after = toList origin :=
   Eq.subst (motive := fun l => t.text ++ l = toList origin) t.drop_offset (List.take_append_drop ..)
 
 /-- The characters of the lexeme, read from `origin` again. -/
 @[inline]
+public
 def read (t : Lexeme L origin) : List γ := FiniteStream.read origin t.offset
+public
 theorem read_eq (t : Lexeme L origin) : t.read = t.text := FiniteStream.read_eq origin t.offset
 
 /-- Whether a character of the lexeme satisfies `f`, read from `origin` again, nothing built. -/
 @[inline]
+public
 def any (t : Lexeme L origin) (f : γ → Bool) : Bool :=
   FiniteStream.any origin f t.offset
+public
 theorem any_eq (t : Lexeme L origin) (f : γ → Bool) : t.any f = t.text.any f :=
   (FiniteStream.any_eq origin f t.offset).trans (congrArg (List.any · f) (FiniteStream.read_eq ..))
 
 /-- Lexemes are unique: `L` and `origin` determine the offset. -/
+public
 theorem offset_eq (t u : Lexeme L origin) : t.offset = u.offset :=
   Nat.le_antisymm (u.le_offset t.offset_le t.take_offset) (t.le_offset u.offset_le u.take_offset)
 
 /-- **Lexemes are unique**: `L` and `origin` determine the lexeme, position and all, so any code
 that finds one finds the same as any other (`Pos.ext`). -/
+public
 instance : Subsingleton (Lexeme L origin) where
   allEq t u := match t, u, Pos.ext (offset_eq t u) with
     | ⟨_, _⟩, ⟨_, _⟩, rfl => rfl
@@ -80,6 +89,7 @@ end Lexeme
 
 /-- What a run of a lexer did, from `s` with count `n` to `t` with count `m`: it read `m - n`
 characters, and `t` is `s` after them. -/
+public
 structure StepRel (s : ρ) (m : Nat) (t : ρ) (n : Nat) : Prop where
   le : m ≤ n
   sub_le : n - m ≤ (toList s).length
@@ -89,14 +99,17 @@ namespace StepRel
 
 variable {s t : ρ} {m n : Nat}
 
+public
 theorem drop_eq (h : StepRel s m t n) : (toList s).drop (n - m) = toList t :=
   h.eq.rec (toList_drop s (n - m)).symm
 
+public
 theorem refl : StepRel s m s m where
   le := m.le_refl
   sub_le := trans m.sub_self (Nat.zero_le _)
   eq := congrArg (drop s) m.sub_self
 
+public
 theorem step {c} (h : next? s = some (c, t)) (n : Nat) : StepRel s n t n.succ where
   le := n.le_succ
   sub_le := by simp [toList_of_next? h]
@@ -104,6 +117,7 @@ theorem step {c} (h : next? s = some (c, t)) (n : Nat) : StepRel s n t n.succ wh
 
 variable {s st t : ρ} {m mn n : Nat}
 
+public
 theorem trans (hs : StepRel s m st mn) (ht : StepRel st mn t n) : StepRel s m t n :=
   let x := mn - m
   let y := n - mn
@@ -126,6 +140,7 @@ theorem trans (hs : StepRel s m st mn) (ht : StepRel st mn t n) : StepRel s m t 
   }
 
 /-- Of two runs from the same place, the one that read more has the shorter rest. -/
+public
 theorem suffix_of_le (hs : StepRel st mn s m) (ht : StepRel st mn t n) (h : m ≥ n) : toList s <:+ toList t :=
   let k := m - n
   let l := toList st
@@ -140,7 +155,8 @@ end StepRel
 
 /-- Take steps while `f` succeeds, carrying the count; each step must shorten the stream. A tail
 call, so a loop. -/
-@[inline]
+@[expose, inline]
+public
 def iterateN (f : ρ → Nat → Option (ρ × Nat))
     (hf : ∀ s n t m, f s n = some (t, m) → (toList t).length < (toList s).length)
     (s : ρ) (n : Nat) : ρ × Nat :=
@@ -170,6 +186,7 @@ variable {ρ : Type} [FiniteStream ρ Char]
 /-- The longest prefix of `s` in `t`, adding the characters read to `n`. Not tail recursive: meant
 for short words. -/
 @[specialize]
+public
 def runN (s : ρ) (n : Nat) (t : Trie) : Option (ρ × Nat) :=
   letI o : Option (ρ × Nat) := bif t.accept then some (s, n) else none
   match t.children with
@@ -182,12 +199,12 @@ def runN (s : ρ) (n : Nat) (t : Trie) : Option (ρ × Nat) :=
 termination_by (toList s).length
 decreasing_by exact length_lt _h
 
-private
 theorem map_or_bif {a : Bool} {s : ρ} {n : Nat} : ∀ o : Option (ρ × Nat),
     (o <|> bif a then some (s, n) else none).map (toList ∘ Prod.fst) =
       (o.map (toList ∘ Prod.fst)).or (bif a then some (toList s) else none) :=
   match a with | true | false => fun | none | some _ => rfl
 
+public
 theorem munch_runN (t : Trie) (s : ρ) (n : Nat) :
     MaxMunch (t.contains · = true) (toList s) ((runN s n t).map (toList ∘ Prod.fst)) := by
   fun_induction runN s n t with
@@ -214,6 +231,7 @@ theorem munch_runN (t : Trie) (s : ρ) (n : Nat) :
       | none => MaxMunch.empty.cons (fun _ => by simp [Trie.contains, Trie.next, hl]) .rfl
 
 /-- From a trie without the empty word, the run is its child's at the first character. -/
+public
 theorem runN_of_next? {t : Trie} (ha : t.accept = false) {s s' : ρ} {c : Char} {n : Nat}
     (h : next? s = some (c, s')) : runN s n t = t.next c >>= runN s' n.succ := by
   fun_cases runN s n t with
@@ -227,11 +245,11 @@ theorem runN_of_next? {t : Trie} (ha : t.accept = false) {s s' : ρ} {c : Char} 
       rw [ha]
       exact Option.orElse_eq_or.trans Option.or_none
 
-private
 theorem steps_cond {a : Bool} {s u : ρ} {n m : Nat} :
     (bif a then some (s, n) else none) = some (u, m) → StepRel s n u m :=
   a.rec nofun fun | rfl => StepRel.refl
 
+public
 theorem steps_runN (t : Trie) (s : ρ) (n : Nat) {u m} :
     runN s n t = some (u, m) → StepRel s n u m := by
   fun_induction runN s n t with
@@ -255,6 +273,7 @@ end Trie
 
 /-- A lexer for `L`: code that steps past the longest prefix in `L`, its proof, and what can start
 and continue a word of `L`, to check that lexers compose without losing longest match. -/
+public
 structure Lexer (L : List Char → Prop) where
   /-- The stream after the longest prefix in `L`, and `n` plus the characters it holds. -/
   runN {ρ : Type} [FiniteStream ρ Char] : ρ → Nat → Option (ρ × Nat)
@@ -276,13 +295,16 @@ variable {L L₁ L₂ : List Char → Prop}
 
 /-- The stream after the longest prefix in `L`, if there is one. -/
 @[inline]
+public
 def run (f : Lexer L) {ρ : Type} [FiniteStream ρ Char] (s : ρ) : Option ρ :=
   (f.runN s 0).map Prod.fst
 
+public
 theorem not_nil (f : Lexer L) (hn : f.nullable = false) : ¬L [] :=
   Bool.noConfusion ∘ hn.symm.trans ∘ f.nullable_ok
 
 /-- A lexer that cannot match the empty word moves forward. -/
+public
 theorem shorter (f : Lexer L) (hn : f.nullable = false) {ρ} [FiniteStream ρ Char] {s t : ρ}
     {n m : Nat} (h : f.runN s n = some (t, m)) : (toList t).length < (toList s).length :=
   match f.runN s n, f.munch s n, h with
@@ -292,7 +314,8 @@ theorem shorter (f : Lexer L) (hn : f.nullable = false) {ρ} [FiniteStream ρ Ch
       (congrArg List.length e).symm
 
 /-- One character satisfying `p`. -/
-@[inline]
+@[expose, inline]
+public
 def sat (p : Char → Prop) [DecidablePred p] [CharClass p] : Lexer (Single p) where
   runN s n := match next? s with
     | some (c, t) => if p c then some (t, n + 1) else none
@@ -323,7 +346,8 @@ def sat (p : Char → Prop) [DecidablePred p] [CharClass p] : Lexer (Single p) w
   follow_ok | _, _, _, ⟨_, _, rfl⟩, ⟨_, _, e⟩ => nomatch e
 
 /-- The empty word. -/
-@[inline]
+@[expose, inline]
+public
 def eps : Lexer (· = []) where
   runN s n := some (s, n)
   munch _ _ := {sound _ | rfl => ⟨[], rfl, rfl⟩, max | _, _, rfl, e => ⟨_, rfl, [], e⟩}
@@ -337,7 +361,8 @@ def eps : Lexer (· = []) where
 
 /-- `f`, or else `g`. Longest match is kept when `f` cannot match the empty word and no
 character can start both. -/
-@[inline]
+@[expose, inline]
+public
 def orElse (f : Lexer L₁) (g : Lexer L₂) (hn : f.nullable = false := by decide)
     (hd : f.first.Disjoint g.first := by decide) : Lexer fun w => L₁ w ∨ L₂ w where
   runN s n := f.runN s n <|> g.runN s n
@@ -366,7 +391,8 @@ def orElse (f : Lexer L₁) (g : Lexer L₂) (hn : f.nullable = false := by deci
 
 /-- `f`, then `g`. Longest match is kept when no character that can continue a word of `f` can
 start a word of `g`. -/
-@[inline]
+@[expose, inline]
+public
 def seq (f : Lexer L₁) (g : Lexer L₂) (hd : f.follow.Disjoint g.first := by decide) :
     Lexer (Concat L₁ L₂) where
   runN s n := f.runN s n >>= g.runN.uncurry
@@ -403,18 +429,21 @@ def seq (f : Lexer L₁) (g : Lexer L₂) (hd : f.follow.Disjoint g.first := by 
 
 /-- Under the conditions of `many`, no character that continues a word of `f` starts a word of
 `Star L`. -/
+public
 theorem follow_star (f : Lexer L) (hn : f.nullable = false) (hd : f.follow.Disjoint f.first)
     (w c x w') (h₁ : L w) (h₂ : L (w ++ c :: x)) (h₃ : Star L (c :: w')) : False :=
   match h₃.head (f.not_nil hn) with
   | ⟨_, _, hc, _⟩ => CharSet.Disjoint.elim hd (f.follow_ok w c x h₁ h₂) (f.first_ok hc)
 
+public
 abbrev short (f : Lexer L) (hn : f.nullable = false) {ρ} [FiniteStream ρ Char] : ρ → Nat → ρ × Nat :=
   iterateN f.runN (fun _ _ _ _ => f.shorter hn)
 
 /-- Zero or more words of `f`, read greedily, in a loop that carries the count. Longest match is
 kept when `f` cannot match the empty word and no character that can continue a word of `f` can
 start one. -/
-@[inline]
+@[expose, inline]
+public
 def many (f : Lexer L) (hn : f.nullable = false := by decide)
     (hd : f.follow.Disjoint f.first := by decide) : Lexer (Star L) where
   runN s n := some $ short f hn s n
@@ -439,10 +468,12 @@ def many (f : Lexer L) (hn : f.nullable = false := by decide)
     Star.follow (f.not_nil hn) (f.follow_star hn hd) f.follow_ok (fun _ _ => f.first_ok) h h'
 
 /-- The language `f` lexes. -/
+public
 abbrev Lang (_ : Lexer L) : List Char → Prop := L
 
 /-- The same lexer, for an equivalent language. -/
-@[inline]
+@[expose, inline]
+public
 def subst (f : Lexer L₁) (h : ∀ w, L₁ w ↔ L₂ w) : Lexer L₂ :=
   have e : L₁ = L₂ := funext fun w => propext (h w)
   { f with
@@ -455,6 +486,7 @@ def subst (f : Lexer L₁) (h : ∀ w, L₁ w ↔ L₂ w) : Lexer L₂ :=
 /-- The same lexer, run by `r`, which returns what `f.runN` returns: every proof carries over.
 This is how a plain loop takes the place of a composition of combinators. -/
 @[inline]
+public
 abbrev refineRunN (f : Lexer L)
     (r : ∀ {ρ : Type} [FiniteStream ρ Char], ρ → Nat → Option (ρ × Nat))
     (heq : ∀ {ρ : Type} [FiniteStream ρ Char] (s : ρ) (n : Nat), f.runN s n = r s n) : Lexer L :=
@@ -471,6 +503,7 @@ variable {ρ : Type} [FiniteStream ρ Char]
 /-- The longest run of characters satisfying `p`, in a loop that builds no `Option` per
 character: what `star p` runs. -/
 @[specialize]
+public
 def scanSat (p : Char → Prop) [DecidablePred p] (s : ρ) (n : Nat) : ρ × Nat :=
   match _h : next? s with
   | some (c, t) => if p c then scanSat p t (n + 1) else (s, n)
@@ -479,6 +512,7 @@ termination_by (toList s).length
 decreasing_by exact length_lt _h
 
 /-- `scanSat` is `many (sat p)`: it unfolds as `iterateN (sat p).runN` does. -/
+public
 theorem scanSat_eq (p : Char → Prop) [DecidablePred p] [CharClass p] :
     ∀ (s : ρ) n, short (sat p) rfl s n = scanSat p s n :=
   iterateN_unique (scanSat p) fun s n =>
@@ -489,7 +523,8 @@ theorem scanSat_eq (p : Char → Prop) [DecidablePred p] [CharClass p] :
     (fun     h    => congrArg g $ show (sat p).runN s n = none            by simp [sat, h    ])
 
 /-- The longest run of characters satisfying `p`, using the unboxed `scanSat` loop. -/
-@[inline]
+@[expose, inline]
+public
 def star (p : Char → Prop) [DecidablePred p] [CharClass p] :
     Lexer fun w => ∀ c ∈ w, p c :=
   ((many (sat p) rfl rfl).refineRunN (fun s n => some (scanSat p s n))
@@ -499,12 +534,14 @@ def star (p : Char → Prop) [DecidablePred p] [CharClass p] :
 would carry its `runN`, a function of the stream's instance, which the compiler lifts out of a
 `@[specialize]` definition into an auxiliary one (`…._elam_N`). Another module cannot specialize
 that one, so the stream's instance would be passed to it at run time. -/
+public
 abbrev RunOf (L₂ : List Char → Prop) (gRun : ρ → Nat → Option (ρ × Nat)) : Prop :=
   ∃ g : Lexer L₂, g.nullable = false ∧ ∀ (s : ρ) n, gRun s n = g.runN s n
 
 /-- `gRun`, kept a call: the loop that calls it on a rare branch is specialized without a copy of
 `gRun` inside it, which keeps the code the compiler emits small. -/
 @[noinline, specialize]
+public
 def runNCold (gRun : ρ → Nat → Option (ρ × Nat)) (s : ρ) (n : Nat) :
     Option (ρ × Nat) :=
   gRun s n
@@ -512,6 +549,7 @@ def runNCold (gRun : ρ → Nat → Option (ρ × Nat)) (s : ρ) (n : Nat) :
 /-- `(sat p).orElse g`, repeated, in a loop that builds no `Option` per character: a character of
 `p` costs one test, and `g`, run as `gRun`, runs only at a character that satisfies `gFirst`. -/
 @[specialize]
+public
 def scanSatOr (p : Char → Prop) [DecidablePred p] {L₂} (gFirst : Char → Bool)
     (gRun : ρ → Nat → Option (ρ × Nat)) (hg : RunOf L₂ gRun) (s : ρ) (n : Nat) : ρ × Nat :=
   match _h : next? s with
@@ -529,6 +567,7 @@ decreasing_by
   · exact hg.elim fun g ⟨hn, e⟩ => g.shorter hn ((e s n).symm.trans _hg)
 
 /-- A lexer finds nothing before a character none of its words starts with. -/
+public
 theorem runN_eq_none_of_not_first {L} (g : Lexer L) (hn : g.nullable = false) {s t : ρ} {c : Char}
     {n : Nat} (hnext : next? s = some (c, t)) (hc : ¬g.first.Mem c) : g.runN s n = none :=
   match _hg : g.runN s n, g.munch s n with
@@ -539,6 +578,7 @@ theorem runN_eq_none_of_not_first {L} (g : Lexer L) (hn : g.nullable = false) {s
         (List.cons.inj ((toList_of_next? hnext).symm.trans he)).1.symm (g.first_ok hp)) hc
 
 /-- A lexer with no empty word finds nothing at the end of the input. -/
+public
 theorem runN_eq_none_of_eof {L} (f : Lexer L) (hn : f.nullable = false) {s : ρ} {n : Nat}
     (hnext : next? s = none) : f.runN s n = none :=
   match hg : f.runN s n with
@@ -548,6 +588,7 @@ theorem runN_eq_none_of_eof {L} (f : Lexer L) (hn : f.nullable = false) {s : ρ}
 
 /-- `scanSatOr` is `many ((sat p).orElse g)`, given that `gFirst` holds of every character a word
 of `g` starts with: it unfolds as `iterateN` of that lexer does. -/
+public
 theorem scanSatOr_eq (p : Char → Prop) [DecidablePred p] [CharClass p] {L₂}
     (g : Lexer L₂) (hn : g.nullable = false)
     (gFirst : Char → Bool) (hgf : ∀ c, g.first.Mem c → gFirst c = true)
@@ -572,7 +613,8 @@ end Loops
 /-- Zero or more of `sat p` or `g`, using the guarded unboxed `scanSatOr` loop. `gRun` runs `g`:
 by default `g.runN`, but a lexer used in several places is better given as a definition of its own
 (`escapeRunN`), which the compiler specializes once per stream type for all of them. -/
-@[inline]
+@[expose, inline]
+public
 def starOr (p : Char → Prop) [DecidablePred p] [CharClass p] {L₂}
     (g : Lexer L₂) (hn : g.nullable = false := by decide)
     (gFirst : Char → Bool)
@@ -586,31 +628,38 @@ def starOr (p : Char → Prop) [DecidablePred p] [CharClass p] {L₂}
     (fun s n => some $ scanSatOr p gFirst (gRun · ·) ⟨g, hn, hr⟩ s n)
     (fun s n => congrArg some $ scanSatOr_eq p g hn gFirst hgFirst hd _ hr s n)
 
+public
 abbrev opt (f : Lexer L) (hn : f.nullable = false := by decide) :=
   f.orElse eps hn (List.all_eq_true.mpr fun _ _ => rfl)
 
+public
 abbrev plus (p : Char → Prop) [DecidablePred p] [CharClass p] := (sat p).seq (star p) rfl
 
+public
 abbrev eq (c : Char) := sat (· = c)
 
 /-- Of two runs from the same place, the one that read more, or the first on a tie. -/
-@[inline]
+@[expose, inline]
+public
 def pickLonger {ρ : Type} : (a b : Option (ρ × Nat)) → Option (ρ × Nat)
   | a@(some (_, m)), b@(some (_, n)) => if m ≥ n then a else b
   | a@(some _), none => a
   | none, b => b
 
 @[simp]
+public
 theorem pickLonger_none_left {ρ} (b : Option (ρ × Nat)) : pickLonger none b = b := rfl
 
 @[simp]
+public
 theorem pickLonger_none_right {ρ} (a : Option (ρ × Nat)) : pickLonger a none = a :=
   a.rec rfl fun _ => rfl
 
 /-- The longer of the matches of `f` and `g`, or `f`'s on a tie: longest match with no side
 conditions, at the cost of running both and comparing the counts of characters they read. What
 can follow a word is forgotten, so `longest` is for the last step of a lexer. -/
-@[inline]
+@[expose, inline]
+public
 def longest (f : Lexer L₁) (g : Lexer L₂) : Lexer fun w => L₁ w ∨ L₂ w where
   runN s n := pickLonger (f.runN s n) (g.runN s n)
   munch {ρ} _ s n := match ef : f.runN s n, eg : g.runN s n, f.munch s n, g.munch s n with
@@ -649,6 +698,7 @@ def longest (f : Lexer L₁) (g : Lexer L₂) : Lexer fun w => L₁ w ∨ L₂ w
   follow_ok _ c _ _ _ := CharSet.mem_univ c
 
 /-- A lexer with no empty word reads at least one character. -/
+public
 theorem lt_runN (f : Lexer L) (hn : f.nullable = false) {ρ : Type} [FiniteStream ρ Char] {s t : ρ}
     {n m : Nat} (h : f.runN s n = some (t, m)) : n < m :=
   have hs := f.steps s n h
@@ -658,6 +708,7 @@ theorem lt_runN (f : Lexer L) (hn : f.nullable = false) {ρ : Type} [FiniteStrea
         (motive := fun x => (toList x).length < (toList s).length) (f.shorter hn h)
 
 /-- `sat p` reads one character. -/
+public
 theorem count_runN {p : Char → Prop} [DecidablePred p] [CharClass p] {ρ : Type}
     [FiniteStream ρ Char]
     {s t : ρ} {n m : Nat} : (sat p).runN s n = some (t, m) → n + 1 = m :=
@@ -671,7 +722,8 @@ theorem count_runN {p : Char → Prop} [DecidablePred p] [CharClass p] {ρ : Typ
 
 /-- `longest f (sat p)` where `f` has no empty word: one character of `p` only when `f` finds
 nothing, since any match of `f` is at least as long. Runs `sat p` only then. -/
-@[inline]
+@[expose, inline]
+public
 def orFallback (f : Lexer L₁) (p : Char → Prop) [DecidablePred p] [CharClass p]
     (hn : f.nullable = false := by decide) : Lexer fun w => L₁ w ∨ Single p w :=
   (f.longest (sat p)).refineRunN (fun s n => f.runN s n <|> (sat p).runN s n) fun s n =>
@@ -684,7 +736,8 @@ def orFallback (f : Lexer L₁) (p : Char → Prop) [DecidablePred p] [CharClass
 
 /-- The longest of the words `ws`, as in a "one of" rule, read with their trie `t`: pass a
 top-level constant for `t`, so the trie is built once. -/
-@[inline]
+@[expose, inline]
+public
 def oneOf (ws : List (List Char)) (t : Trie := .ofList ws) (ht : .ofList ws = t := by rfl) :
     Lexer ws.Mem where
   runN s n := Trie.runN s n t
@@ -707,6 +760,7 @@ variable {ρ : Type} [FiniteStream ρ Char]
 
 /-- The lexeme that a run `o` of `f` at `origin` gives, if it found one. -/
 @[inline]
+public
 def lexemeOf (f : Lexer L) (origin : ρ) :
     (o : Option (ρ × Nat)) → f.runN origin 0 = o → Option (Lexeme L origin)
   | none, _ => none
@@ -724,12 +778,14 @@ def lexemeOf (f : Lexer L) (origin : ρ) :
 /-- The lexeme of `L` at `origin`, if there is one: its position is built once, from the stream
 and count that `runN` returns. -/
 @[inline]
+public
 def lexeme? (f : Lexer L) (origin : ρ) : Option (Lexeme L origin) :=
   f.lexemeOf origin _ rfl
 
 variable {f : Lexer L} {origin : ρ}
 
 /-- Any run of `f` at `origin` gives the lexeme `lexeme?` does. -/
+public
 theorem lexemeOf_eq : ∀ o h, f.lexemeOf origin o h = f.lexeme? origin
   | _, rfl => rfl
 
@@ -738,11 +794,13 @@ theorem lexemeOf_eq_none : ∀ o h, f.lexemeOf origin o h = none → MaxMunch L 
     h.subst (motive := MaxMunch L _ ∘ Option.map (toList ∘ Prod.fst)) (f.munch origin 0)
 
 /-- `lexeme?` finds nothing only when no prefix at `origin` is a word of `L`. -/
+public
 theorem lexeme?_eq_none (h : f.lexeme? origin = none) : MaxMunch L (toList origin) none :=
   lexemeOf_eq_none _ rfl h
 
 /-- The lexeme of a lexer whose language has the empty word: there always is one. -/
 @[inline]
+public
 def lexemeOfEmpty (f : Lexer L) (h : L []) (origin : ρ) : Lexeme L origin :=
   match e : f.lexeme? origin with
   | some t => t
@@ -750,6 +808,7 @@ def lexemeOfEmpty (f : Lexer L) (h : L []) (origin : ρ) : Lexeme L origin :=
 
 /-- **Longest match.** If the first `k` characters at `origin` are a word of `L`, `lexeme?` returns
 a lexeme, and by `Lexeme.le_offset` it covers at least those `k` characters. -/
+public
 theorem lexeme?_longest {k : Nat} (hk : k ≤ (toList origin).length)
     (h : L ((toList origin).take k)) : ∃ t ∈ f.lexeme? origin, k ≤ t.offset :=
   match e : f.lexeme? origin with
@@ -758,8 +817,10 @@ theorem lexeme?_longest {k : Nat} (hk : k ≤ (toList origin).length)
 
 /-- Whether all of `s` is a word of `L`. -/
 @[inline]
+public
 def accepts (f : Lexer L) (s : ρ) : Bool := (f.runN s 0).casesOn false fun (t, _) => (next? t).isNone
 
+public
 theorem accepts_iff (s : ρ) : f.accepts s ↔ L (toList s) :=
   show ((f.runN s 0).casesOn false fun (t, _) => (next? t).isNone) = true ↔ _ from
   have : toList s = toList s ++ [] := (toList s).append_nil.symm

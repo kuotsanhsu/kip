@@ -3,9 +3,7 @@ module
 public import C17.Impl.Utf8
 public import C17.Impl.Trigraph
 public import C17.Impl.Splice
-public import C17.Impl.Scanner
-
-@[expose] public section
+import C17.Impl.Scanner
 
 /-! # Translation phases 1 to 3 over a file's bytes
 
@@ -24,13 +22,17 @@ counted from the bytes (`LineCounter`) — with no map from logical to physical 
 namespace FiniteStream
 
 /-- Streams that know their offset in the file's bytes. -/
+public
 class ByteOffset (ρ : Type) where
   byteOffset : ρ → USize
 
 export ByteOffset (byteOffset)
 
+public
 instance {s : Utf8.Source} : ByteOffset (Utf8.Cursor s) := ⟨Utf8.Cursor.pos⟩
+public
 instance {ρ} [ByteOffset ρ] : ByteOffset (Trigraphs ρ) := ⟨fun t => byteOffset t.inner⟩
+public
 instance {ρ} [ByteOffset ρ] : ByteOffset (Splices ρ) := ⟨fun t => byteOffset t.inner⟩
 
 end FiniteStream
@@ -38,6 +40,8 @@ end FiniteStream
 /-! ## Physical lines -/
 
 /-- The new-lines among the bytes `i` to `j` of `a`, counted with `USize` indices. -/
+@[expose]
+public
 def countNewLines (a : ByteArray) (i j : USize) (n : Nat) : Nat :=
   if h : i < j ∧ i.toNat < a.size then
     countNewLines a (i + 1) j (if a.uget i h.2 = 10 then n + 1 else n)
@@ -48,12 +52,14 @@ decreasing_by
     (USize.toNat_succ_of_lt_usize h.1)
 
 /-- A running count of physical lines: the line (from 0) of the byte at `offset`. -/
+public
 structure LineCounter where
   offset : USize := 0
   line : Nat := 0
 
 /-- Move the counter forward to `offset`, counting the new-lines passed. -/
-@[inline]
+@[expose, inline]
+public
 def LineCounter.advance (a : ByteArray) (c : LineCounter) (offset : USize) : LineCounter :=
   ⟨offset, countNewLines a c.offset offset c.line⟩
 
@@ -62,11 +68,14 @@ def LineCounter.advance (a : ByteArray) (c : LineCounter) (offset : USize) : Lin
 namespace FiniteStream
 
 /-- Phases 1 and 2 over a validated source. -/
+public
 abbrev Phase2 (s : Utf8.Source) := Splices (Trigraphs (Utf8.Cursor s))
 
-@[inline]
+@[expose, inline]
+public
 def Phase2.start (s : Utf8.Source) : Phase2 s := ⟨⟨.start s⟩⟩
 
+public
 theorem Phase2.toList_start (s : Utf8.Source) :
     toList (Phase2.start s) = splices (trigraphs (toList (Utf8.Cursor.start s))) := rfl
 

@@ -1,15 +1,14 @@
 module
 
 public import C17.Spec.IntegerConstant
-public import C17.Theory.Grammar
-
-@[expose] public section
+import C17.Theory.Grammar
 
 /-! # Facts about integer constants
 
 Each left-recursive rule of §6.4.4.1p1 (*decimal-constant digit*, …) holds exactly of its first
 characters and then a run of digits. -/
 
+public
 theorem DecimalConstant.iff_run {n} : DecimalConstant n ↔
     ∃ a bs, n = a :: bs ∧ NonzeroDigit a ∧ ∀ b ∈ bs, Digit b where
   mp h := h.rec (⟨·, [], rfl, ·, nofun⟩) fun
@@ -19,6 +18,7 @@ theorem DecimalConstant.iff_run {n} : DecimalConstant n ↔
     | _, ⟨a, _, rfl, ha, hbs⟩ => (Star.single_iff.mpr hbs).foldl
       (fun | _, _, hs, ⟨_, hd, rfl⟩ => .tail _ _ hs hd) (nonzero a ha)
 
+public
 theorem OctalConstant.iff_run {n} : OctalConstant n ↔
     ∃ bs, n = '0' :: bs ∧ ∀ b ∈ bs, OctalDigit b where
   mp h := h.rec ⟨[], rfl, nofun⟩ fun
@@ -28,6 +28,7 @@ theorem OctalConstant.iff_run {n} : OctalConstant n ↔
     | _, ⟨_, rfl, hbs⟩ => (Star.single_iff.mpr hbs).foldl
       (fun | _, _, hs, ⟨_, hd, rfl⟩ => .tail _ _ hs hd) zero
 
+public
 theorem HexadecimalConstant.iff_run {n} : HexadecimalConstant n ↔
     ∃ x a bs, n = '0' :: x :: a :: bs ∧ IsX x ∧ HexadecimalDigit a ∧ ∀ b ∈ bs, HexadecimalDigit b
     where

@@ -2,8 +2,6 @@ module
 
 public import C17.Impl.Utf8
 
-@[expose] public section
-
 /-! # The UTF-8 cursor reads the file's characters -/
 
 namespace Utf8.Cursor
@@ -12,6 +10,7 @@ variable {s : Source}
 
 /-- **The cursor reads the file's characters.** Encoded again, they are exactly the bytes from the
 cursor on. -/
+public
 theorem utf8Encode_toList (c : Cursor s) :
     (toList c).utf8Encode = s.bytes.extract c.pos.toNat s.bytes.size :=
   match h : c.next? with
@@ -33,7 +32,8 @@ termination_by s.bytes.size - c.pos.toNat
 decreasing_by exact sub_lt_of_next? h
 
 /-- The characters of a whole source, encoded again, are its bytes. -/
+public
 theorem utf8Encode_toList_start (s : Source) : (toList (start s)).utf8Encode = s.bytes :=
-  (utf8Encode_toList _).trans (by simp [start, ByteArray.extract_zero_size])
+  (utf8Encode_toList _).trans (by simp [pos_start, ByteArray.extract_zero_size])
 
 end Utf8.Cursor

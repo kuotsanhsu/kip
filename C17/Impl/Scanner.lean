@@ -4,8 +4,6 @@ public import C17.Spec.Behavior
 public import C17.Impl.CommentLexer
 public import C17.Impl.PreprocessingTokenLexer
 
-@[expose] public section
-
 /-! # Translation phase 3 (5.1.1.2)
 
 Phase 3 decomposes logical source lines into preprocessing tokens and white space, comments
@@ -30,10 +28,13 @@ stream of `Loc`ations, every position also carries its line, counted from 0 (`Lo
 /-! ## Literals read loosely -/
 
 /-- A character of a literal read loosely: one of `p`, or `\` and any character but new-line. -/
+public
 def LooseChar (p : Char → Prop) (w : List Char) : Prop :=
   Single p w ∨ ∃ c, c ≠ '\n' ∧ w = ['\\', c]
 
 /-- The quote `q`, characters of `p` read loosely, then `q` again if it is there. -/
+@[expose]
+public
 def Loose (q : Char) (p : Char → Prop) (w : List Char) : Prop :=
   ∃ s e, w = q :: (s ++ e) ∧ Star (LooseChar p) s ∧ (e = [q] ∨ e = [])
 
@@ -41,12 +42,18 @@ def Loose (q : Char) (p : Char → Prop) (w : List Char) : Prop :=
 kind, read with what follows it as Clang and GCC read a literal: up to the same quote, a backslash
 taking the character after it, or else up to the end of the line. So `'\q'`
 (`Behavior.invalidEscape`) and `''` are read whole, and `'abc` runs to the end of its line. -/
+@[expose]
+public
 def LooseLiteral (w : List Char) : Prop := Loose '\'' CPlain w ∨ Loose '"' SPlain w
 
 /-- Any character, to read to the end. -/
+@[expose]
+public
 def AnyChar (_ : Char) : Prop := True
 
+public
 instance : DecidablePred AnyChar := fun _ => inferInstanceAs (Decidable True)
+public
 instance : CharClass AnyChar := ⟨CharSet.univ, fun c _ => CharSet.mem_univ c⟩
 
 namespace FiniteStream.Lexer
@@ -54,8 +61,10 @@ namespace FiniteStream.Lexer
 namespace looseLiteral
 
 /-- `\` and any character but new-line. -/
+public
 abbrev escape := (eq '\\').seq (sat NotNewLine)
 
+public
 theorem char_iff {p : Char → Prop} {w} : (Single p w ∨ escape.Lang w) ↔ LooseChar p w where
   mp h := match w, h with
     | _, .inl h => .inl h
@@ -65,13 +74,15 @@ theorem char_iff {p : Char → Prop} {w} : (Single p w ∨ escape.Lang w) ↔ Lo
     | _, .inr ⟨c, hc, rfl⟩ => .inr ⟨_, _, ⟨_, rfl, rfl⟩, ⟨c, hc, rfl⟩, rfl⟩
 
 /-- `escape.runN`, named so that it specializes once per stream type for both quotes. -/
-@[specialize]
+@[expose, specialize]
+public
 def escapeRunN {ρ : Type} [FiniteStream ρ Char] (s : ρ) (n : Nat) :
     Option (ρ × Nat) :=
   escape.runN s n
 
 /-- `Loose q p`, its characters read by `starOr`. -/
-@[inline]
+@[expose, inline]
+public
 def loose (q : Char) (p : Char → Prop) [DecidablePred p] [CharClass p]
     (hd : (sat p).first.Disjoint escape.first := by decide)
     (hff : ((sat p).orElse escape rfl hd).follow.Disjoint
@@ -94,12 +105,14 @@ def loose (q : Char) (p : Char → Prop) [DecidablePred p] [CharClass p]
 end looseLiteral
 
 /-- Literals read loosely. -/
-@[inline]
+@[expose, inline]
+public
 def looseLiteral : Lexer LooseLiteral :=
   (looseLiteral.loose '\'' CPlain).orElse (looseLiteral.loose '"' SPlain)
 
 /-- Everything to the end. -/
-@[inline]
+@[expose, inline]
+public
 def rest : Lexer fun w => ∀ c ∈ w, AnyChar c := star AnyChar
 
 end FiniteStream.Lexer
@@ -111,6 +124,7 @@ variable {ρ : Type} [FiniteStream ρ Char]
 /-! ## Lexemes -/
 
 /-- What follows white space in phase 3. -/
+public
 inductive Element (header : Bool) (origin : ρ) where
   /-- A block comment (6.4.9p1); phase 3 replaces it by one space. -/
   | blockComment (t : Lexeme BlockComment origin)
@@ -126,43 +140,57 @@ inductive Element (header : Bool) (origin : ρ) where
 namespace Element
 
 /-- The kinds of `Element`. -/
+public
 inductive Kind where
   | blockComment | lineComment | partialComment | ppToken | looseLiteral
   deriving DecidableEq, Repr
 
 variable {header : Bool} {origin : ρ}
 
-@[inline]
+@[expose, inline]
+public
 def kind : Element header origin → Kind
   | blockComment _ => .blockComment | lineComment _ => .lineComment
   | partialComment _ => .partialComment | ppToken _ => .ppToken | looseLiteral _ => .looseLiteral
 
 /-- The kind as `--dump` prints it. -/
+@[expose]
+public
 def Kind.name : Kind → String
   | .blockComment => "block" | .lineComment => "line" | .partialComment => "partial"
   | .ppToken => "pp-token" | .looseLiteral => "loose"
 
 /-- Whether the lexeme is, or starts with, a preprocessing token. -/
+@[expose]
+public
 def Kind.isPPToken : Kind → Bool | .ppToken | .looseLiteral => true | _ => false
 
 /-- Just past the lexeme, at an offset from `origin` that is its length. -/
-@[inline]
+@[expose, inline]
+public
 def toPos : Element header origin → Pos origin
   | blockComment t | lineComment t | partialComment t | ppToken t | looseLiteral t => t.toPos
 
+public
 abbrev after (x : Element header origin) : ρ := x.toPos.after
+public
 abbrev length (x : Element header origin) : Nat := x.toPos.offset
+public
 abbrev text (x : Element header origin) : List Char := (toList origin).take x.length
 
+public
 theorem text_append : (x : Element header origin) → x.text ++ toList x.after = toList origin
   | blockComment t | lineComment t | partialComment t | ppToken t | looseLiteral t => t.text_append
 
 /-- The characters of the lexeme, read from `origin` again. -/
-@[inline]
+@[expose, inline]
+public
 def read (x : Element header origin) : List Char := FiniteStream.read origin x.length
 
 /-- Whether a header name has a character or comment start that makes it undefined: **UB 6.4.7p3**
 `Behavior.headerNameCharacters`. -/
+@[expose]
+public
 def headerNameUndefined (w : List Char) : Bool :=
   match w.head?, w.drop 1 |>.dropLast with
   | some '<', s => s.contains '\'' || s.contains '\\' || s.contains '"' || comment s
@@ -175,13 +203,15 @@ where comment : List Char → Bool
 /-- Whether `w` is a header name that `headerNameUndefined` makes undefined. Kept a call: header
 names are rare, and the scan loops that ask, one copy for each stream type, stay small without a
 copy of the header-name lexer in each. -/
-@[noinline]
+@[expose, noinline]
+public
 def headerNameCharacters (w : List Char) : Bool :=
   Lexer.headerName.accepts w && headerNameUndefined w
 
 /-- The undefined behavior a lexeme shows by itself. Not `Behavior.nonBasicCharacter`, which
 depends on phase 7, nor `Behavior.ucnInIdentifier`, which needs Annex D. -/
-@[inline]
+@[expose, inline]
+public
 def undefined (x : Element header origin) : List Behavior :=
   match x with
   | partialComment _ => [.partialComment]
@@ -193,7 +223,8 @@ def undefined (x : Element header origin) : List Behavior :=
 end Element
 
 /-- A partial comment, if `origin` is one: everything to the end. -/
-@[specialize]
+@[expose, specialize]
+public
 def partialComment (origin : ρ) (h : PartialComment (toList origin)) :
     Lexeme PartialComment origin :=
   let t := Lexer.rest.lexemeOfEmpty nofun origin
@@ -203,7 +234,8 @@ def partialComment (origin : ρ) (h : PartialComment (toList origin)) :
     Eq.subst (motive := fun r => MaxMunch PartialComment _ (some r)) e.symm (MaxMunch.whole h)⟩
 
 /-- Whether `s` starts with a quote. -/
-@[inline]
+@[expose, inline]
+public
 def quote? (s : ρ) : Bool :=
   match next? s with
   | some (c, _) => c == '\'' || c == '"'
@@ -212,7 +244,8 @@ def quote? (s : ρ) : Bool :=
 /-- The preprocessing token at `s`, but a quote of the last kind is read with what follows it as a
 `LooseLiteral`: **UB 6.4p3** `Behavior.quoteOther`. (A token of one character that starts with a
 quote is of the last kind: character constants and string literals take two at least.) -/
-@[specialize]
+@[expose, specialize]
+public
 def ppToken? (header : Bool) (s : ρ) : Option (Element header s) :=
   match Lexer.preprocessingToken.lexeme? header s with
   | none => none
@@ -223,16 +256,19 @@ def ppToken? (header : Bool) (s : ρ) : Option (Element header s) :=
 
 /-- `looseLiteral.lexeme?`, kept a call: loose literals are rare, and the loop that calls this stays
 small without a copy of the lexer inside it. -/
-@[noinline, specialize]
+@[expose, noinline, specialize]
+public
 def looseLiteralCold (s : ρ) : Option (Lexeme LooseLiteral s) :=
   Lexer.looseLiteral.lexeme? s
 /-- `lineComment.lexeme?`, kept a call, for the same reason. -/
-@[noinline, specialize]
+@[expose, noinline, specialize]
+public
 def lineCommentCold (s : ρ) : Option (Lexeme LineComment s) :=
   Lexer.lineComment.lexeme? s
 
 /-- `ppToken?` for a caller that has read the first character, `c`, with `t` after it. -/
-@[specialize]
+@[expose, specialize]
+public
 def ppTokenFrom? (header : Bool) (s : ρ) (c : Char) (t : ρ)
     (hnext : next? s = some (c, t)) : Option (Element header s) :=
   match Lexer.preprocessingToken.lexemeFrom? header s c t hnext with
@@ -248,7 +284,8 @@ theorem ppTokenFrom?_eq (header : Bool) (s : ρ) (c : Char) (t : ρ)
     hnext]
 
 /-- What `/*` at `s` starts: a block comment, or else a partial comment. -/
-@[specialize]
+@[expose, specialize]
+public
 def blockOrPartial (header : Bool) (s u : ρ)
     (e : toList s = '/' :: '*' :: toList u) : Option (Element header s) :=
   (Lexer.blockComment.lexeme? s).casesEq rfl
@@ -258,7 +295,8 @@ def blockOrPartial (header : Bool) (s u : ρ)
     fun b _ => some (.blockComment b)
 
 /-- The comment or preprocessing token at `s`, which starts `/` with `t` after it. -/
-@[specialize]
+@[expose, specialize]
+public
 def slash? (header : Bool) (s t : ρ) (h : next? s = some ('/', t)) :
     Option (Element header s) :=
   (next? t).casesEq rfl (fun _ => ppTokenFrom? header s '/' t h) fun p h' => match p, h' with
@@ -271,7 +309,8 @@ def slash? (header : Bool) (s t : ρ) (h : next? s = some ('/', t)) :
 
 /-- The comment or preprocessing token at `s`, recognizing header names if `header`: `none` at the
 end, and before white space. -/
-@[specialize]
+@[expose, specialize]
+public
 def element? (header : Bool) (s : ρ) : Option (Element header s) :=
   (next? s).casesEq rfl (fun _ => none) fun p h => match p, h with
     | (c, t), h =>
@@ -280,6 +319,7 @@ def element? (header : Bool) (s : ρ) : Option (Element header s) :=
       else ppTokenFrom? header s c t h
 
 /-- One step of phase 3 at `origin`. -/
+public
 structure Step (header : Bool) (origin : ρ) where
   /-- The white space before the next lexeme, as much as there is (maybe none). -/
   space : Lexeme WhiteSpaces origin
@@ -287,6 +327,8 @@ structure Step (header : Bool) (origin : ρ) where
   element : Option (Element header space.after)
 
 /-- Skip the white space at `s`, then read the comment or preprocessing token after it. -/
+@[expose]
+public
 def step (header : Bool) (s : ρ) : Step header s :=
   let space := Lexer.whiteSpaces.lexemeOfEmpty nofun s
   ⟨space, element? header space.after⟩
@@ -295,11 +337,13 @@ def step (header : Bool) (s : ρ) : Step header s :=
 white space is a `Lexeme`, so it is the one there is; the lexeme must be `element?`'s. By default
 both come from the verified lexers (`Phase3.default`); a stream type may give its own, which
 `@[csimp]` may refine to faster code. -/
+public
 class Phase3 (ρ : Type) [FiniteStream ρ Char] where
   space (s : ρ) : Lexeme WhiteSpaces s
   element? (header : Bool) (s : ρ) : Option (Element header s)
   element?_eq header s : element? header s = FiniteStream.element? header s
 
+public
 instance (priority := low) Phase3.default : Phase3 ρ where
   space s := Lexer.whiteSpaces.lexemeOfEmpty nofun s
   element? := FiniteStream.element?
@@ -312,6 +356,7 @@ variable {header : Bool} {s : ρ}
 
 /-- **6.4p4**: elsewhere, the longest preprocessing token, or a loose literal where that token is a
 quote of the last kind (**UB 6.4p3** `Behavior.quoteOther`). -/
+public
 theorem element?_eq_ppToken? {c w} (h : toList s = c :: w)
     (hn : c = '/' → w.head? ≠ some '*' ∧ w.head? ≠ some '/') :
     element? header s = ppToken? header s :=
@@ -330,7 +375,6 @@ theorem element?_eq_ppToken? {c w} (h : toList s = c :: w)
     else by simp [element?, Option.casesEq_some ht, hc, ppTokenFrom?_eq]
 
 /-- A preprocessing token that is no quote of the last kind is what `ppToken?` reads. -/
-private
 theorem ppToken?_of_lexeme (t : Lexeme (PreprocessingToken header) s)
     (h : (t.offset == 1 && quote? s) = false) : ppToken? header s = some (.ppToken t) :=
   match (Lexer.preprocessingToken header).lexeme?_longest t.offset_le t.take_offset with
@@ -341,6 +385,7 @@ theorem ppToken?_of_lexeme (t : Lexeme (PreprocessingToken header) s)
 
 /-- Where a character that starts no comment and no quote begins a preprocessing token `t`, it is
 the lexeme there. -/
+public
 theorem element?_of_ppToken (t : Lexeme (PreprocessingToken header) s) {c w}
     (h : toList s = c :: w) (hc : c ≠ '/' ∧ c ≠ '\'' ∧ c ≠ '"') :
     element? header s = some (.ppToken t) :=
@@ -350,12 +395,14 @@ theorem element?_of_ppToken (t : Lexeme (PreprocessingToken header) s) {c w}
 /-- Where a character that starts no comment begins a preprocessing token `t` longer than one
 character, it is the lexeme there: a quote and what follows are read loosely only when the token
 is the quote alone. -/
+public
 theorem element?_of_ppToken_long (t : Lexeme (PreprocessingToken header) s) {c w}
     (h : toList s = c :: w) (hc : c ≠ '/') (hl : t.offset ≠ 1) :
     element? header s = some (.ppToken t) :=
   (element?_eq_ppToken? h (fun e => absurd e hc)).trans $ ppToken?_of_lexeme t (by simp [hl])
 
 /-- At `//`, a line comment `t` is the lexeme there. -/
+public
 theorem element?_of_lineComment (t : Lexeme LineComment s) {w} (h : toList s = '/' :: '/' :: w) :
     element? header s = some (.lineComment t) :=
   match next?_eq_some h with
@@ -366,6 +413,7 @@ theorem element?_of_lineComment (t : Lexeme LineComment s) {w} (h : toList s = '
         Option.mem_def.mp ht', Subsingleton.elim t' t]
 
 /-- At `/*`, a block comment `t` is the lexeme there. -/
+public
 theorem element?_of_blockComment (t : Lexeme BlockComment s) {w} (h : toList s = '/' :: '*' :: w) :
     element? header s = some (.blockComment t) :=
   match next?_eq_some h with
@@ -374,6 +422,17 @@ theorem element?_of_blockComment (t : Lexeme BlockComment s) {w} (h : toList s =
     | ⟨_, hv, _⟩, ⟨t', ht', _⟩ => by
       simp [element?, slash?, blockOrPartial, Option.casesEq_some hu, Option.casesEq_some hv,
         Option.casesEq_some (Option.mem_def.mp ht'), Subsingleton.elim t' t]
+
+/-- At `/*` with no closing `*/`, a partial comment is the lexeme there. -/
+public
+theorem element?_of_partialComment {w} (h : toList s = '/' :: '*' :: w)
+    (hb : Lexer.blockComment.lexeme? s = none) :
+    (element? header s).map Element.kind = some .partialComment :=
+  match next?_eq_some h with
+  | ⟨_, hu, hu'⟩ => match next?_eq_some hu' with
+    | ⟨_, hv, _⟩ => by
+      simp [element?, slash?, blockOrPartial, Option.casesEq_some hu, Option.casesEq_some hv,
+        Option.casesEq_none hb, Element.kind]
 
 end
 

@@ -1,7 +1,5 @@
 module
 
-@[expose] public section
-
 /-! # Line splicing (translation phase 2)
 
 **5.1.1.2p1, phase 2**: each instance of a backslash immediately followed by a new-line is
@@ -19,6 +17,8 @@ position after splicing still says where it is in the file, physical line includ
 each instance of a backslash character (`\`) immediately followed by a new-line character is
 deleted, splicing physical source lines to form logical source lines.
 -/
+@[expose]
+public
 def splices : List Char → List Char
   | '\\' :: '\n' :: w => splices w
   | c :: w => c :: splices w

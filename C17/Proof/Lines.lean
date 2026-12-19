@@ -1,9 +1,7 @@
 module
 
 public import C17.Impl.Phases
-public import C17.Proof.Utf8
-
-@[expose] public section
+import C17.Proof.Utf8
 
 /-! # Physical lines
 
@@ -28,6 +26,7 @@ open FiniteStream
 /-! ## Counting bytes -/
 
 /-- **`countNewLines` counts the bytes 10** from offset `i` up to `j`, onto `n`. -/
+public
 theorem countNewLines_eq (a : ByteArray) (i j : USize) (n : Nat) :
     countNewLines a i j n =
       n + ((a.data.toList.drop i.toNat).take (j.toNat - i.toNat)).count 10 :=
@@ -62,14 +61,17 @@ theorem countNewLines_eq (a : ByteArray) (i j : USize) (n : Nat) :
     i n
 
 /-- What a counter holds: the new-line bytes before its offset. -/
+public
 def LineCounter.Holds (a : ByteArray) (c : LineCounter) : Prop :=
   c.line = (a.data.toList.take c.offset.toNat).count 10
 
 /-- A counter at the start holds. -/
+public
 theorem LineCounter.holds_start (a : ByteArray) : LineCounter.Holds a {} := by simp [Holds]
 
 /-- **Advancing keeps the count**: moved forward to `offset`, a counter holds the new-line bytes
 before `offset`. -/
+public
 theorem LineCounter.advance_line {a : ByteArray} {c : LineCounter} (h : c.Holds a) {offset : USize}
     (hle : c.offset ≤ offset) : (c.advance a offset).Holds a :=
   (countNewLines_eq a c.offset offset c.line).trans $ (congrArg (· + _) h).trans $
@@ -80,20 +82,20 @@ theorem LineCounter.advance_line {a : ByteArray} {c : LineCounter} (h : c.Holds 
 /-! ## New-line bytes are new-line characters -/
 
 /-- A byte `UInt8.ofNat n` is 10 only if `n` is, modulo 256. -/
-private
 theorem mod_of_ofNat_eq_ten {n : Nat} (e : UInt8.ofNat n = 10) : n % 256 = 10 :=
   (UInt8.toNat_ofNat ..).symm.trans (congrArg UInt8.toNat e)
 
-private
 theorem eq_nl_of_toNat {c : Char} (h : c.val.toNat = 10) : c = '\n' :=
   Char.ext (UInt32.toNat_inj.mp h)
 
 /-- In UTF-8 the byte 10 is `'\n'`, and part of no other character. -/
+public
 theorem count_utf8EncodeChar (c : Char) :
     (String.utf8EncodeChar c).count 10 = if c = '\n' then 1 else 0 := by
   grind [String.utf8EncodeChar, mod_of_ofNat_eq_ten, eq_nl_of_toNat]
 
 /-- **A string's UTF-8 encoding has as many bytes 10 as the string has new-lines.** -/
+public
 theorem count_utf8Encode : ∀ l : List Char, l.utf8Encode.data.toList.count 10 = l.count '\n'
   | [] => by simp
   | c :: l =>
@@ -103,11 +105,11 @@ theorem count_utf8Encode : ∀ l : List Char, l.utf8Encode.data.toList.count 10 
       (by simp [ih, count_utf8EncodeChar, List.count_cons, Nat.add_comm])
 
 /-- A trigraph sequence neither ends in nor stands for a new-line. -/
-private
 theorem trigraph?_ne_nl {c d : Char} (h : trigraph? c = some d) : c ≠ '\n' ∧ d ≠ '\n' := by
   unfold trigraph? at h; split at h <;> first | (cases h; decide) | cases h
 
 /-- Trigraph sequences neither contain nor stand for a new-line. -/
+public
 theorem count_trigraphs (l : List Char) : (trigraphs l).count '\n' = l.count '\n' :=
   trigraphs.induct (motive := fun l => (trigraphs l).count '\n' = l.count '\n')
     (fun c w d h ih =>
@@ -124,11 +126,13 @@ namespace Utf8.Cursor
 variable {s : Source}
 
 /-- UTF-8 encoding is one-to-one. -/
+public
 theorem utf8Encode_inj {l m : List Char} (h : l.utf8Encode = m.utf8Encode) : l = m :=
   String.ofList_inj.mp (String.toByteArray_inj.mp
     (String.toByteArray_ofList.trans (h.trans String.toByteArray_ofList.symm)))
 
 /-- The characters before a cursor: the file's bytes before its offset, decoded. -/
+public
 theorem before (c : Cursor s) :
     ∃ pre : List Char, toList (start s) = pre ++ toList c ∧
       pre.utf8Encode = s.bytes.extract 0 c.pos.toNat :=
@@ -152,6 +156,7 @@ theorem before (c : Cursor s) :
 
 /-- **Before any cursor, the characters read have as many new-lines as the bytes before its
 offset have bytes 10.** With `count_trigraphs`, these are the new-lines phase 1 read. -/
+public
 theorem newLines (c : Cursor s) :
     ∃ pre : List Char, toList (start s) = pre ++ toList c ∧
       pre.count '\n' = (s.bytes.data.toList.take c.pos.toNat).count 10 :=
@@ -171,6 +176,7 @@ variable {s : Utf8.Source}
 
 /-- **The characters at a position of phases 1 and 2 are the file's bytes from its byte offset on**,
 decoded, with trigraph sequences replaced and lines spliced. -/
+public
 theorem toList_eq_bytes (p : Phase2 s) :
     ∃ m : List Char, m.utf8Encode = s.bytes.extract (byteOffset p).toNat s.bytes.size ∧
       toList p = splices (trigraphs m) :=
@@ -179,6 +185,7 @@ theorem toList_eq_bytes (p : Phase2 s) :
 /-- **The line of a position**: the characters decoded before it, with trigraph sequences replaced
 (which changes no new-line), have as many new-lines as there are new-line bytes before its byte
 offset, which is what `LineCounter` counts. -/
+public
 theorem newLines (p : Phase2 s) :
     ∃ pre : List Char, toList (Utf8.Cursor.start s) = pre ++ toList p.inner.inner ∧
       (trigraphs pre).count '\n' = (s.bytes.data.toList.take (byteOffset p).toNat).count 10 :=

@@ -1,7 +1,5 @@
 module
 
-@[expose] public section
-
 /-! # Trigraph sequences (5.2.1.1)
 
 **5.2.1.1p1**: before any other processing takes place, each occurrence of one of nine trigraph
@@ -26,6 +24,8 @@ stream's, so a position after replacement still says where it is in the file.
 ```
 `trigraph? c` is the character for which `??c` stands.
 -/
+@[expose]
+public
 def trigraph? : Char → Option Char
   | '=' => '#'  | ')'  => ']' | '!' => '|'
   | '(' => '['  | '\'' => '^' | '>' => '}'
@@ -39,6 +39,8 @@ character. Each `?` that does not begin one of the trigraphs is not changed.
 No trigraph sequence ends in `?`, so two never overlap, and replacing them from the left replaces
 them all.
 -/
+@[expose]
+public
 def trigraphs : List Char → List Char
   | '?' :: r@('?' :: c :: w) =>
     match trigraph? c with

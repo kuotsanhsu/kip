@@ -12,8 +12,6 @@ public import C17.Spec.PreprocessingToken
 public import C17.Spec.Splice
 public import C17.Spec.Trigraph
 
-@[expose] public section
-
 /-! # The specification
 
 What C17 says, transcribed: the lexical grammar of 6.4 and A.1 as predicates on words

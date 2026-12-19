@@ -3,13 +3,12 @@ module
 public import C17.Impl.FiniteStream
 public import C17.Theory.Trigraph
 
-@[expose] public section
-
 /-! # The trigraph stream: see `C17.Spec.Trigraph` -/
 
 namespace FiniteStream
 
 /-- A stream with its trigraph sequences replaced. -/
+public
 structure Trigraphs (ρ : Type) where
   inner : ρ
 
@@ -20,6 +19,7 @@ variable {ρ : Type} [FiniteStream ρ Char]
 /-- What a `?` reads as, given the stream `t` just past it: a trigraph's character, or `?` itself.
 It looks two characters ahead. -/
 @[inline]
+public
 def question (t : ρ) : Char × Trigraphs ρ :=
   match FiniteStream.next? t with
   | none => ('?', ⟨t⟩)
@@ -45,20 +45,24 @@ def questionRest (t : ρ) : Trigraphs ρ := (question t).2
 
 /-- The next character: one comparison, unless it is a `?`. -/
 @[inline]
+public
 def next? (s : Trigraphs ρ) : Option (Char × Trigraphs ρ) :=
   match FiniteStream.next? s.inner with
   | none => none
   | some (c, t) => if c = '?' then some (questionChar t, questionRest t) else some (c, ⟨t⟩)
 
+public
 theorem next?_of_none {s : Trigraphs ρ} (h : FiniteStream.next? s.inner = none) :
     s.next? = none := by
   simp [next?, h]
 
 /-- A character other than `?` is read as it is. -/
+public
 theorem next?_of_ne {s : Trigraphs ρ} {c : Char} {t : ρ}
     (h : FiniteStream.next? s.inner = some (c, t)) (hc : c ≠ '?') : s.next? = some (c, ⟨t⟩) := by
   simp [next?, h, hc]
 
+public
 instance : FiniteStream (Trigraphs ρ) Char where
   next?
   toList s := trigraphs (toList s.inner)

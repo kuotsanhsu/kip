@@ -3,13 +3,12 @@ module
 public import C17.Impl.FiniteStream
 public import C17.Theory.Splice
 
-@[expose] public section
-
 /-! # The splice stream: see `C17.Spec.Splice` -/
 
 namespace FiniteStream
 
 /-- A stream with its splices deleted. -/
+public
 structure Splices (ρ : Type) where
   inner : ρ
 
@@ -19,6 +18,7 @@ variable {ρ : Type} [FiniteStream ρ Char]
 
 /-- What follows a backslash, given the stream `t` just past it: rare, so not inlined. -/
 @[specialize]
+public
 def backslash (t : ρ) : Option (Char × Splices ρ) :=
   match _h : FiniteStream.next? t with
   | some (d, u) =>
@@ -48,6 +48,7 @@ theorem backslash_of_not_splice {t : ρ} (h : startsSplice t = false) :
 /-- The next character: one comparison, unless it is a backslash; then one call, and `backslash`
 only where a splice starts. -/
 @[inline]
+public
 def next? (s : Splices ρ) : Option (Char × Splices ρ) :=
   match FiniteStream.next? s.inner with
   | none => none
@@ -61,11 +62,13 @@ theorem next?_backslash (t : ρ) :
   | true => rfl
   | false => exact (backslash_of_not_splice h).symm
 
+public
 theorem next?_of_none {s : Splices ρ} (h : FiniteStream.next? s.inner = none) :
     s.next? = none := by
   simp [next?, h]
 
 /-- A character other than a backslash is read as it is. -/
+public
 theorem next?_of_ne {s : Splices ρ} {c : Char} {t : ρ}
     (h : FiniteStream.next? s.inner = some (c, t)) (hc : c ≠ '\\') : s.next? = some (c, ⟨t⟩) := by
   simp [next?, h, hc]
@@ -85,6 +88,7 @@ theorem backslash_eq : ∀ (t : ρ),
     (fun _ _ _ hx hd => (toList_of_next? hx).symm.subst (motive := m) (splices_bs_of_ne hd))
     (fun _ hx => (next?_eq_none.mp hx).symm.subst (motive := m) rfl)
 
+public
 instance : FiniteStream (Splices ρ) Char where
   next?
   toList s := splices (toList s.inner)

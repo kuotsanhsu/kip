@@ -2,11 +2,10 @@ module
 
 public import C17.Impl.PreprocessingTokenLexer
 
-@[expose] public section
-
 /-! # Lexing preprocessing tokens never gets stuck -/
 
 /-- Every non-white-space character is a preprocessing token on its own or starts a longer one. -/
+public
 theorem PreprocessingToken.single {header c} (hc : ¬WhiteSpace c) :
     PreprocessingToken header [c] :=
   if h₁ : Nondigit c then .identifier _ (Identifier.singleton_iff.mpr h₁)
@@ -19,6 +18,7 @@ namespace FiniteStream.Lexer.preprocessingToken
 variable {ρ : Type} [FiniteStream ρ Char]
 
 /-- Lexing never gets stuck: at a character that is not white space there is a next token. -/
+public
 theorem lexeme?_isSome (header) (origin : ρ) {c w} (h : toList origin = c :: w)
     (hc : ¬WhiteSpace c) : (lexeme? header origin).isSome :=
   match (preprocessingToken header).lexeme?_longest (k := 1)

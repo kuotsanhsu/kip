@@ -2,46 +2,60 @@ module
 
 public import C17.Data.Option
 
-@[expose] public section
-
 /-! # Tries
 
 Finite sets of words, as in the "one of" rules of the grammar, stored to read a longest match one
 character at a time.
 -/
 
+public
 structure Trie where
   accept : Bool
   children : List (Char × Trie)
 
 namespace Trie
 
+@[expose]
+public
 def empty : Trie where
   accept := false
   children := []
 
+public
 instance : Inhabited Trie where default := empty
 
+@[expose]
+public
 def next (c : Char) : Trie → Option Trie := List.lookup c ∘ children
 
+@[expose]
+public
 def contains : List Char → Trie → Bool
   | [] => accept
   | c :: w => Option.cases false (contains w) ∘ next c
 
+@[expose]
+public
 def upsert (c : Char) (f : Option Trie → Trie) : List (Char × Trie) → List (Char × Trie)
   | [] => [(c, f none)]
   | (d, t) :: cs => if d = c then (c, f t) :: cs else (d, t) :: upsert c f cs
 
+public
 abbrev accept.set (f : Bool → Bool) : Trie → Trie
   | t => {t with accept := f t.accept}
 
+public
 abbrev children.set (f : List (Char × Trie) → List ((Char × Trie))) : Trie → Trie
   | t => {t with children := f t.children}
 
+@[expose]
+public
 def insert : List Char → Trie → Trie
   | [] => accept.set fun _ => true
   | c :: w => children.set $ upsert c fun o => (o.getD empty).insert w
 
+@[expose]
+public
 def ofList : List (List Char) → Trie := List.foldr insert empty
 
 theorem lookup_upsert {c d : Char} {f} : ∀ cs : List (Char × Trie),
@@ -66,6 +80,7 @@ theorem contains_insert (t : Trie) : ∀ u v, (t.insert u).contains v = (v == u 
     rw [insert, contains_cons, contains_cons, lookup_upsert]
     if h : d = c then simp [ih, h] else simp [h]
 
+public
 theorem contains_ofList : ∀ {ws}, (ofList ws).contains w ↔ w ∈ ws
   | [] => by simp [ofList]
   | v :: ws =>
