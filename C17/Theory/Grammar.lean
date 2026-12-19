@@ -1,5 +1,6 @@
 module
 
+public import C17.Data.List
 public import C17.Spec.Grammar
 
 @[expose] public section
@@ -8,14 +9,6 @@ public import C17.Spec.Grammar
 
 /-- A word of `L₁`, then a word of `L₂`: the language of one lexer after another. -/
 abbrev Concat {γ} (L₁ L₂ : List γ → Prop) (w : List γ) : Prop := ∃ u v, L₁ u ∧ L₂ v ∧ w = u ++ v
-
-namespace List
-
-/-- The first element of a list is the first of any list it starts. -/
-theorem mem_head?_append {γ} {s t : List γ} {c : γ} (h : c ∈ s.head?) : c ∈ (s ++ t).head? :=
-  head?_append.trans (congrArg (·.or t.head?) h)
-
-end List
 
 namespace Star
 

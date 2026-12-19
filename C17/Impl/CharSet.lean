@@ -1,20 +1,12 @@
 module
 
+public import C17.Data.Char
+
 @[expose] public section
 
 /-! # Character sets
 
 Finite unions of character ranges, to check that lexers compose without losing longest match. -/
-
-namespace Char
-
-theorem le_iff_toNat_le {a b : Char} : a ≤ b ↔ a.toNat ≤ b.toNat :=
-  le_def.trans UInt32.le_iff_toNat_le
-
-theorem toNat_le_max (c : Char) : c.toNat ≤ 0x10FFFF :=
-  Nat.le_of_lt_succ (Or.elim c.valid (Nat.lt_trans · (by decide)) (·.2))
-
-end Char
 
 /-- A finite union of character ranges. -/
 abbrev CharSet := List (Char × Char)

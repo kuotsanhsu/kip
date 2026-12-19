@@ -1,33 +1,13 @@
 module
 
+public import C17.Data.Option
+public import C17.Data.Prod
+
 @[expose] public section
 
 /-! # Finite streams
 
 A `Std.Stream` whose contents are a finite list, and positions in it that count what was read. -/
-
-abbrev Prod.map₂ {α β₁ β₂} (g : β₁ → β₂) : α × β₁ → α × β₂ := map id g
-
-namespace Option
-
-variable {α β : Type _}
-
-/-- Cases on `o`, with the equation `x = o` kept in each case: once `x` is known, the cases reduce
-(`casesEq_none`, `casesEq_some`), where a `match h : x` would not. -/
-@[inline]
-def casesEq : (o : Option α) → {x : Option α} → x = o → (x = none → β) → ((a : α) → x = some a → β) → β
-  | none, _, h, n, _ => n h
-  | some a, _, h, _, f => f a h
-
-variable {x : Option α} {n : x = none → β} {f : (a : α) → x = some a → β}
-
-theorem casesEq_none (h : x = none) : x.casesEq rfl n f = n h :=
-  match x, h with | _, rfl => rfl
-
-theorem casesEq_some {a} (h : x = some a) : x.casesEq rfl n f = f a h :=
-  match x, h with | _, rfl => rfl
-
-end Option
 
 class FiniteStream.{u, v} (ρ : Type u) (γ : outParam (Type v)) extends Std.Stream ρ γ where
   toList : ρ → List γ

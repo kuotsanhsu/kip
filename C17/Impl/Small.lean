@@ -1,29 +1,9 @@
 module
 
+public import C17.Data.Nat
+public import C17.Data.USize
+
 @[expose] public section
-
-/-- An index moved `k > 0` on is nearer the bound `n`: the measure of a loop over indices. -/
-theorem Nat.sub_lt_of_eq_add {n i j k : Nat} (h : i < n) (hk : 0 < k) (e : j = i + k) : n - j < n - i :=
-  Eq.subst (motive := fun m => n - m < n - i) e.symm (Nat.sub_lt_sub_left h (Nat.lt_add_of_pos_right hk))
-
-namespace USize
-
-variable {i j : USize} {n : Nat}
-
-theorem toNat_add_of_lt (h : i.toNat + n < USize.size) : (i + n.toUSize).toNat = i.toNat + n :=
-  have : size = 2 ^ System.Platform.numBits := rfl
-  calc (i + n.toUSize).toNat
-   _ = (i.toNat + n.toUSize.toNat) % size := USize.toNat_add i n.toUSize
-   _ = (i.toNat + n) % size := congrArg (fun m => (i.toNat + m) % size) (toNat_ofNat_of_lt' (by omega))
-   _ = i.toNat + n := Nat.mod_eq_of_lt h
-
-theorem toNat_succ_of_lt (h : i.toNat + 1 < USize.size) : (i + 1).toNat = i.toNat + 1 :=
-  toNat_add_of_lt h
-
-theorem toNat_succ_of_lt_usize (h : i < j) : (i + 1).toNat = i.toNat + 1 :=
-  toNat_succ_of_lt $ Nat.lt_of_le_of_lt (USize.lt_iff_toNat_lt.mp h) j.toBitVec.isLt
-
-end USize
 
 namespace ByteArray
 
