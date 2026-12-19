@@ -176,8 +176,8 @@ def runN (s : ρ) (n : Nat) (t : Trie) : Option (ρ × Nat) :=
   | [] => o
   | cs => (
     match _h : next? s with
-      | none => none
-      | some (c, s) => cs.lookup c >>= runN s n.succ
+    | none => none
+    | some (c, s) => cs.lookup c >>= runN s n.succ
    ) <|> o
 termination_by (toList s).length
 decreasing_by exact length_lt _h
@@ -374,7 +374,7 @@ start a word of `g`. -/
 @[inline]
 def seq (f : Lexer L₁) (g : Lexer L₂) (hd : f.follow.Disjoint g.first := by decide) :
     Lexer (Concat L₁ L₂) where
-  runN s n := f.runN s n >>= Function.uncurry g.runN
+  runN s n := f.runN s n >>= g.runN.uncurry
   munch s n := MaxMunch.seq
     (fun w c x _ h₁ h₂ h₃ => CharSet.Disjoint.elim hd (f.follow_ok w c x h₁ h₂) (g.first_ok h₃))
     (toList ∘ Prod.fst) (toList ∘ Prod.fst) (f.munch s n) (fun p => g.munch p.fst p.snd)
