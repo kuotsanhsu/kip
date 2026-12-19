@@ -184,8 +184,8 @@ decreasing_by exact length_lt _h
 
 private
 theorem map_or_bif {a : Bool} {s : ρ} {n : Nat} : ∀ o : Option (ρ × Nat),
-    (o <|> (bif a then some (s, n) else none)).map (fun p : ρ × Nat => toList p.1) =
-      (o.map (toList ∘ Prod.fst) <|> bif a then some (toList s) else none) :=
+    (o <|> bif a then some (s, n) else none).map (fun p : ρ × Nat => toList p.1) =
+      (o.map (toList ∘ Prod.fst)).or (bif a then some (toList s) else none) :=
   match a with | true | false => fun | none | some _ => rfl
 
 theorem munch_runN (t : Trie) (s : ρ) (n : Nat) :
@@ -225,7 +225,7 @@ theorem runN_of_next? {t : Trie} (ha : t.accept = false) {s s' : ρ} {c : Char} 
     next c' s'' h' =>
       cases Option.some.inj (h'.symm.trans h)
       rw [ha]
-      exact Option.or_none
+      exact Option.orElse_eq_or.trans Option.or_none
 
 private
 theorem steps_cond {a : Bool} {s u : ρ} {n m : Nat} :
