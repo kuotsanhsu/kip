@@ -77,7 +77,7 @@ end escape
     (hP : ∀ c, HexadecimalDigit c → P c) (hd : (sat P).first.Disjoint escape.first := by decide) :
     Lexer (Plus fun w => Single P w ∨ EscapeSequence w) :=
   let x := (sat P).orElse escape rfl hd
-  (x.seq (starOr P escape rfl (· == '\\') (fun _ hc => hc.singletons (· == '\\')) hd rfl
+  (x.seq (starOr P escape rfl (· == '\\') (hd := hd) (hff := rfl)
     (gRun := escapeRunN)) rfl).subst fun _ =>
     (((Plus.iff_star' EscapeSequence.not_nil).trans (and_congr_left' (escape.star_iff hP))).trans
       (Star.cons_iff (x.not_nil rfl))).symm

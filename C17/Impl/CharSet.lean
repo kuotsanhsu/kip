@@ -59,9 +59,12 @@ theorem mem_univ (c : Char) : univ.Mem c :=
 theorem Mem.singletons (p : Char → Bool) (hc : s.Mem c)
     (h : ∀ r ∈ s, r.1 = r.2 ∧ p r.1 = true := by decide) : p c = true :=
   match hc with
-  | ⟨r, hr, h1, h2⟩ => match h r hr with
-    | ⟨heq, hp⟩ => Eq.subst (motive := fun x => p x = true)
-        (Char.le_antisymm (Eq.subst (motive := (c ≤ ·)) heq.symm h2) h1).symm hp
+  | ⟨(a, b), hr, h1, h2⟩ => match b, h (a, b) hr, h2 with
+    | _, ⟨rfl, hp⟩, h2 => (Char.le_antisymm h1 h2).subst (motive := (p · = true)) hp
+
+theorem Mem.of_singletons {p : Char → Bool}
+    (h : ∀ r ∈ s, r.1 = r.2 ∧ p r.1 = true := by decide) : ∀ c, s.Mem c → p c = true :=
+  fun _ hc => hc.singletons p h
 
 theorem Disjoint.elim (h : Disjoint s t) : s.Mem c → t.Mem c → False
   | ⟨a, ha, h₁, h₂⟩, ⟨b, hb, h₃, h₄⟩ =>

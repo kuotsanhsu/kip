@@ -74,11 +74,10 @@ theorem char_iff {p : Char → Prop} {w} : (Single p w ∨ escape.Lang w) ↔ Lo
     (hd : (sat p).first.Disjoint escape.first := by decide)
     (hff : ((sat p).orElse escape rfl hd).follow.Disjoint
       ((sat p).orElse escape rfl hd).first := by decide)
-    (hq : (starOr p escape rfl (· == '\\') (fun _ hc => hc.singletons (· == '\\')) hd
-        hff).follow.Disjoint
+    (hq : (starOr p escape rfl (· == '\\') (hd := hd) (hff := hff)).follow.Disjoint
       (eq q |>.opt rfl).first := by decide) :
     Lexer (Loose q p) :=
-  let body := (starOr p escape rfl (· == '\\') (fun _ hc => hc.singletons (· == '\\')) hd hff
+  let body := (starOr p escape rfl (· == '\\') (hd := hd) (hff := hff)
     (gRun := escapeRunN)).subst fun _ => Star.congr fun _ => char_iff
   ((eq q).seq (body.seq ((eq q).opt rfl) hq) rfl).subst fun w =>
     { mp h := match w, h with

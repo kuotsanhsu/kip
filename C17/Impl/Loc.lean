@@ -53,19 +53,19 @@ def next? (p : Loc origin) : Option (Char × Loc origin) :=
   | none => none
   | some (c, q) => some ⟨c, q, if c = '\n' then p.line + 1 else p.line, p.line_step h⟩
 
-theorem map_next? (p : Loc origin) : p.next?.map (Prod.map id toPos) = p.toPos.next? :=
-  next?.fun_cases_unfolding p (fun r => r.map (Prod.map id toPos) = p.toPos.next?)
+theorem map_next? (p : Loc origin) : p.next?.map (Prod.map₂ toPos) = p.toPos.next? :=
+  next?.fun_cases_unfolding p (fun r => r.map (Prod.map₂ toPos) = p.toPos.next?)
     Eq.symm (fun _ _ => Eq.symm)
 
 instance : FiniteStream (Loc origin) Char where
   next?
   toList p := toList p.after
-  toList_eq p := (toList_eq p.toPos).trans <|
-    Eq.subst
-      (motive := fun o : Option (Char × Pos origin) =>
-        o.elim [] (fun q => q.1 :: toList q.2.after) =
-          p.next?.elim [] fun q => q.1 :: toList q.2.after)
-      p.map_next? (match p.next? with | none => rfl | some _ => rfl)
+  toList_eq p :=
+    (toList_eq p.toPos).trans $
+    (congrArg (Option.elim · [] fun q => q.1 :: toList q.2.after) p.map_next?.symm).trans $
+    (p.next?.casesOn (motive := fun o =>
+      (o.map (Prod.map₂ toPos)).elim [] (fun q => q.1 :: toList q.2.after) =
+        o.elim [] fun q => q.1 :: toList q.2.after) rfl fun _ => rfl)
 
 end Loc
 

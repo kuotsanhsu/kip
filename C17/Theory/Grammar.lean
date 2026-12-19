@@ -50,8 +50,8 @@ theorem head (hn : ¬L []) {c w} (h : Star L (c :: w)) :
   | ⟨_ :: x, y, hu, hv, e⟩ => match List.cons.inj e with | ⟨rfl, e⟩ => ⟨x, y, hu, hv, e⟩
 
 theorem single_iff {p : γ → Prop} {w} : Star (Single p) w ↔ ∀ c ∈ w, p c where
-  mp := rec nofun fun _ _ ⟨c, hc, e⟩ _ ih d hd =>
-    match Eq.subst (motive := fun u => d ∈ u ∨ _) e (List.mem_append.mp hd) with
+  mp := rec nofun fun u _ ⟨c, hc, e⟩ _ ih d hd => match u, e, hd with
+    | _, rfl, hd => match List.mem_append.mp hd with
     | .inl (.head _) => hc
     | .inr hd => ih d hd
   mpr h := match w, h with
@@ -80,13 +80,12 @@ theorem follow (hn : ¬L []) (hd : ∀ w c x w', L w → L (w ++ c :: x) → Sta
       match List.append_eq_append_iff.mp ((List.append_assoc u v (c :: x)).symm.trans e) with
       | .inl ⟨[], _, e₂⟩ => follow hn hd hF hG hv ((e₂.trans (List.nil_append v')).symm.subst hv')
       | .inr ⟨[], _, e₂⟩ => follow hn hd hF hG hv (e₂.subst hv')
-      | .inl ⟨d :: a, e₁, e₂⟩ => match v, hv, e₂ with
-        | [], _, e₂ => .inl (Eq.subst (motive := F) (List.cons.inj e₂).1.symm
-            (hF u d a hu (Eq.subst (motive := L) e₁ hu')))
-        | _ :: v, hv, e₂ => (hd u d a v hu (Eq.subst (motive := L) e₁ hu')
-            (Eq.subst (motive := fun x => Star L (x :: v)) (List.cons.inj e₂).1 hv)).elim
-      | .inr ⟨d :: b, e₁, e₂⟩ => (hd u' d b _ hu' (Eq.subst (motive := L) e₁ hu)
-          (Eq.subst (motive := Star L) e₂ hv')).elim
+      | .inl ⟨d :: a, e₁, e₂⟩ => match u', hu', e₁, v, hv, e₂ with
+        | _, hu', rfl, [], _, e₂ => .inl $ (List.cons.inj e₂).1.symm.subst (motive := F) (hF u d a hu hu')
+        | _, hu', rfl, _ :: v, hv, e₂ =>
+          (hd u d a v hu hu' $ (List.cons.inj e₂).1.subst (motive := fun x => Star L (x :: v)) hv).elim
+      | .inr ⟨d :: b, e₁, e₂⟩ => match u, hu, e₁, v', hv', e₂ with
+        | _, hu, rfl, _, hv', rfl => (hd u' d b _ hu' hu hv').elim
 
 end Star
 
@@ -104,8 +103,8 @@ theorem snoc {s t} : Concat B (Star S) s → S t → Concat B (Star S) (s ++ t)
 
 /-- **Left recursion**: a rule `P: B | P S` holds of `B` then words of `S`. -/
 theorem foldl (base : ∀ u, B u → P u) (step : ∀ s t, P s → S t → P (s ++ t)) :
-    Concat B (Star S) w → P w
-  | ⟨u, _, hu, hv, e⟩ => Eq.subst (motive := P) e.symm (hv.foldl step (base u hu))
+    ∀ {w}, Concat B (Star S) w → P w
+  | _, ⟨u, _, hu, hv, rfl⟩ => hv.foldl step (base u hu)
 
 end Concat
 
