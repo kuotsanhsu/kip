@@ -57,7 +57,7 @@ theorem utf8DecodeChar?_of_lt {a : ByteArray} {i : Nat} (h : i < a.size) (hb : a
 
 /-- An ASCII character takes one byte. -/
 theorem utf8Size_ofUInt8 {b : UInt8} (hb : b < 0x80) : (Char.ofUInt8 b).utf8Size = 1 :=
-  Char.utf8Size_eq_one_iff.mpr <| UInt32.le_iff_toNat_le.mpr <|
+  Char.utf8Size_eq_one_iff.mpr $ UInt32.le_iff_toNat_le.mpr $
     Nat.le_of_lt_succ (UInt8.lt_iff_toNat_lt.mp hb)
 
 /-- A decoded character's bytes are its encoding. -/
@@ -236,7 +236,7 @@ theorem loop_eq {a : ByteArray} {hs : a.size < USize.size} :
         (go_of_some hlt hd).trans $
           (go_congr (toNat_add_of_le hs (ByteArray.le_size_of_utf8DecodeChar?_eq_some hd)).symm).trans $
           (Option.casesEq_some hd).symm.subst (motive := (_ = ·)) (ih c hd)))
-    (fun _ _ h => go_of_ge fun hlt => h ((ByteArray.lt_usize_iff hs).mpr hlt))
+    (fun _ _ h => go_of_ge $ h ∘ (ByteArray.lt_usize_iff hs).mpr)
 
 @[csimp]
 theorem firstError?_eq_firstErrorFast : @firstError? = @firstErrorFast := funext fun a =>

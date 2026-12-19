@@ -141,7 +141,7 @@ theorem element_eq_none_iff :
 /-- The white space and the lexeme, then what follows them: all of `s` again. -/
 theorem Step.text_append (x : Step header s) {l} (_ : x.element = some l) :
     x.space.text ++ l.text ++ toList l.after = toList s :=
-  (List.append_assoc ..).trans <|
+  (List.append_assoc ..).trans $
     (congrArg (x.space.text ++ ·) l.text_append).trans x.space.text_append
 
 end

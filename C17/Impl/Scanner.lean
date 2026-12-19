@@ -78,7 +78,7 @@ theorem char_iff {p : Char → Prop} {w} : (Single p w ∨ escape.Lang w) ↔ Lo
       (eq q |>.opt rfl).first := by decide) :
     Lexer (Loose q p) :=
   let body := (starOr p escape rfl (· == '\\') (hd := hd) (hff := hff)
-    (gRun := escapeRunN)).subst fun _ => Star.congr fun _ => char_iff
+    (gRun := escapeRunN)).subst fun _ => Star.congr char_iff
   ((eq q).seq (body.seq ((eq q).opt rfl) hq) rfl).subst fun w =>
     { mp h := match w, h with
         | _, ⟨_, _, ⟨_, rfl, rfl⟩, ⟨s, _, hs, .inl ⟨_, rfl, rfl⟩, rfl⟩, rfl⟩ =>
@@ -203,7 +203,7 @@ quote is of the last kind: character constants and string literals take two at l
 @[specialize] def ppToken? (header : Bool) (s : ρ) : Option (Element header s) :=
   match Lexer.preprocessingToken.lexeme? header s with
   | none => none
-  | some t => some <|
+  | some t => some $
     if t.offset == 1 && quote? s then
       ((Lexer.looseLiteral.lexeme? s).map .looseLiteral).getD (.ppToken t)
     else .ppToken t
@@ -221,7 +221,7 @@ small without a copy of the lexer inside it. -/
     (hnext : next? s = some (c, t)) : Option (Element header s) :=
   match Lexer.preprocessingToken.lexemeFrom? header s c t hnext with
   | none => none
-  | some tok => some <|
+  | some tok => some $
     if tok.offset == 1 && (c == '\'' || c == '"') then
       ((looseLiteralCold s).map .looseLiteral).getD (.ppToken tok)
     else .ppToken tok
@@ -304,8 +304,8 @@ theorem element?_eq_ppToken? {c w} (h : toList s = c :: w)
       | some (d, _) =>
         have hd : w.head? = some d := (congrArg List.head? ht'.symm).trans
           (congrArg List.head? (toList_of_next? ho))
-        have hd₁ : d ≠ '*' := fun e => (hn hc).1 (hd.trans (congrArg some e))
-        have hd₂ : d ≠ '/' := fun e => (hn hc).2 (hd.trans (congrArg some e))
+        have hd₁ : d ≠ '*' := (hn hc).1 ∘ hd.trans ∘ congrArg some
+        have hd₂ : d ≠ '/' := (hn hc).2 ∘ hd.trans ∘ congrArg some
         by simp [element?, slash?, Option.casesEq_some ht, Option.casesEq_some ho, hc, hd₁, hd₂,
           ppTokenFrom?_eq]
     else by simp [element?, Option.casesEq_some ht, hc, ppTokenFrom?_eq]
@@ -324,7 +324,7 @@ the lexeme there. -/
 theorem element?_of_ppToken (t : Lexeme (PreprocessingToken header) s) {c w}
     (h : toList s = c :: w) (hc : c ≠ '/' ∧ c ≠ '\'' ∧ c ≠ '"') :
     element? header s = some (.ppToken t) :=
-  (element?_eq_ppToken? h (fun e => absurd e hc.1)).trans <| ppToken?_of_lexeme t <|
+  (element?_eq_ppToken? h (fun e => absurd e hc.1)).trans $ ppToken?_of_lexeme t $
     match next?_eq_some h with | ⟨_, hu, _⟩ => by simp [quote?, hu, hc.2.1, hc.2.2]
 
 /-- Where a character that starts no comment begins a preprocessing token `t` longer than one
@@ -333,7 +333,7 @@ is the quote alone. -/
 theorem element?_of_ppToken_long (t : Lexeme (PreprocessingToken header) s) {c w}
     (h : toList s = c :: w) (hc : c ≠ '/') (hl : t.offset ≠ 1) :
     element? header s = some (.ppToken t) :=
-  (element?_eq_ppToken? h (fun e => absurd e hc)).trans <| ppToken?_of_lexeme t (by simp [hl])
+  (element?_eq_ppToken? h (fun e => absurd e hc)).trans $ ppToken?_of_lexeme t (by simp [hl])
 
 /-- At `//`, a line comment `t` is the lexeme there. -/
 theorem element?_of_lineComment (t : Lexeme LineComment s) {w} (h : toList s = '/' :: '/' :: w) :

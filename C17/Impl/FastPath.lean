@@ -142,7 +142,7 @@ theorem munch_of_stop {L : List Char → Prop} {c d : Utf8.Cursor s} {w : List C
     (hstop : ¬d.pos < s.usize ∨ ∃ hd : d.pos.toNat < s.bytes.size,
       Plain.isPlain (byte d hd) ∧ ∀ x, ¬L (w ++ Char.ofUInt8 (byte d hd) :: x)) :
     MaxMunch L (toList (ofCursor c)) (some (toList (ofCursor d))) :=
-  Eq.subst (motive := fun x => MaxMunch L x _) hs.toList_eq.symm <| match hstop with
+  Eq.subst (motive := fun x => MaxMunch L x _) hs.toList_eq.symm $ match hstop with
   | .inl hend => Eq.subst (motive := fun r => MaxMunch L (w ++ r) (some r)) (toList_end d hend).symm
       (Eq.subst (motive := fun x => MaxMunch L x (some [])) w.append_nil.symm (.whole hw))
   | .inr ⟨hd, hbp, hno⟩ => Eq.subst (motive := fun r => MaxMunch L (w ++ r) (some r))
@@ -250,7 +250,7 @@ inductive Route where
   let c := p.inner.inner
   let d := skip Plain.isSpace Plain.plain_of_space c
   withStop d Plain.isPlain
-    (fun h => k .space <| lexemeSpan p d (d.pos - c.pos).toNat
+    (fun h => k .space $ lexemeSpan p d (d.pos - c.pos).toNat
       (match skip_spec Plain.isSpace Plain.plain_of_space c with
         | ⟨w, hs, _⟩ => ⟨w, hs, hs.toOffset⟩)
       (space_munch c h))
@@ -574,7 +574,7 @@ the same code as without them; `c17bench profile` passes a `k` that keeps the ro
       have fa := Plain.nondigit _ ha; have hp := (Plain.ident_of_nondigit _ ha).2
       let d := skip Plain.isIdent Plain.plain_of_ident (c.ascii hlt (Plain.lt_of_plain _ hp))
       withStop d Plain.identStop
-        (fun hs => k .ident <| mkPP p hlt hp fa.2 (lexemeSpan p d (d.pos - c.pos).toNat
+        (fun hs => k .ident $ mkPP p hlt hp fa.2 (lexemeSpan p d (d.pos - c.pos).toNat
           (span_step_skip _ _ c hlt hp) (ident_munch c hlt ha hs)))
         (fun _ => k .identModel ⟨element? header p, rfl⟩)
     -- A preprocessing number: a digit, then letters, digits, `_` and `.`, up to `numberStop`.
@@ -582,7 +582,7 @@ the same code as without them; `c17bench profile` passes a `k` that keeps the ro
       have fa := Plain.digit _ ha; have hp := Plain.number_of_digit _ ha
       let d := skip Plain.isNumber Plain.plain_of_number (c.ascii hlt (Plain.lt_of_plain _ hp))
       withStop d Plain.numberStop
-        (fun hs => k .number <| mkPP p hlt hp fa.2 (lexemeSpan p d (d.pos - c.pos).toNat
+        (fun hs => k .number $ mkPP p hlt hp fa.2 (lexemeSpan p d (d.pos - c.pos).toNat
           (span_step_skip _ _ c hlt hp) (number_munch c hlt ha hs)))
         (fun _ => k .numberModel ⟨element? header p, rfl⟩)
     -- A string literal, to the next `"`.
@@ -596,7 +596,7 @@ the same code as without them; `c17bench profile` passes a `k` that keeps the ro
           have he' : Plain.isPlain (s.bytes.uget d.pos hdlt) := Plain.plain_of_eq he
           have hq := span_quoted Plain.isSChar (fun b h => (Plain.schar b h).1) c hlt hp hdlt he'
           let d' := d.ascii hdlt (Plain.lt_of_plain _ he')
-          let t := lexemeSpan p d' (d'.pos - c.pos).toNat hq.1 <|
+          let t := lexemeSpan p d' (d'.pos - c.pos).toNat hq.1 $
             quoted_munch _ _ 0x22 '"' (by decide) c hlt ha hp hdlt he he' fun w hw _ =>
               have hw' : ∀ y ∈ w, y ≠ '"' ∧ y ≠ '\\' ∧ y ≠ '\n' := fun y hy =>
                 match y, hw y hy with | _, ⟨b, hb, rfl⟩ => (Plain.schar b hb).2
@@ -617,7 +617,7 @@ the same code as without them; `c17bench profile` passes a `k` that keeps the ro
           have he' : Plain.isPlain (s.bytes.uget d.pos hdlt) := Plain.plain_of_eq he.1
           have hq := span_quoted Plain.isCChar (fun b h => (Plain.cchar b h).1) c hlt hp hdlt he'
           let d' := d.ascii hdlt (Plain.lt_of_plain _ he')
-          let t := lexemeSpan p d' (d'.pos - c.pos).toNat hq.1 <|
+          let t := lexemeSpan p d' (d'.pos - c.pos).toNat hq.1 $
             quoted_munch _ _ 0x27 '\'' (by decide) c hlt ha hp hdlt he.1 he' fun w hw hpos =>
               have hw' : ∀ y ∈ w, y ≠ '\'' ∧ y ≠ '\\' ∧ y ≠ '\n' := fun y hy =>
                 match y, hw y hy with | _, ⟨b, hb, rfl⟩ => (Plain.cchar b hb).2
@@ -633,7 +633,7 @@ the same code as without them; `c17bench profile` passes a `k` that keeps the ro
     else if hs : Plain.isSolo a then
       have hp := Plain.plain_of_punct _ (Plain.solo _ hs).1
       have fa := Plain.punct _ (Plain.solo _ hs).1
-      k .solo <| mkPP p hlt hp fa.2 (lexemeSpan p (c.ascii hlt (Plain.lt_of_plain _ hp)) 1
+      k .solo $ mkPP p hlt hp fa.2 (lexemeSpan p (c.ascii hlt (Plain.lt_of_plain _ hp)) 1
         ⟨_, Span.step c hlt hp, rfl⟩ (solo_munch c hlt hs))
     -- Another punctuator: one byte, two, or else the trie.
     else if ha : Plain.isPunct a then
@@ -642,18 +642,18 @@ the same code as without them; `c17bench profile` passes a `k` that keeps the ro
       if h1 : c₁.pos < s.usize then
         have h1lt := c₁.lt_of_lt_usize h1; let b := s.bytes.uget c₁.pos h1lt
         if hb : Plain.isPlain b && !Plain.isPunctCont b then
-          k .punct1 <| mkPP p hlt hp fa.2 (lexemeSpan p c₁ 1 ⟨_, Span.step c hlt hp, rfl⟩
+          k .punct1 $ mkPP p hlt hp fa.2 (lexemeSpan p c₁ 1 ⟨_, Span.step c hlt hp, rfl⟩
             (punct1_munch c hlt ha (.inr ⟨h1lt, hb⟩)))
         else if h2 : Plain.isPunct2Max a b then
           have hbp := (Plain.punct2Max_spec h2).1
           let c₂ := c₁.ascii h1lt (Plain.lt_of_plain _ hbp)
-          k .punct2 <| mkPP p hlt hp fa.2 (lexemeSpan p c₂ 2
+          k .punct2 $ mkPP p hlt hp fa.2 (lexemeSpan p c₂ 2
             ⟨_, (Span.step c hlt hp).trans (Span.step c₁ h1lt hbp), rfl⟩
             (punct2_munch c hlt ha h1lt h2))
         else match Lexer.punctuator.lexeme? p with
-          | some t => k .punctTrie <| mkPP p hlt hp fa.2 ⟨t.toPos, punct_munch c hlt ha t⟩
+          | some t => k .punctTrie $ mkPP p hlt hp fa.2 ⟨t.toPos, punct_munch c hlt ha t⟩
           | none => k .punctModel ⟨element? header p, rfl⟩
-      else k .punct1 <| mkPP p hlt hp fa.2 (lexemeSpan p c₁ 1 ⟨_, Span.step c hlt hp, rfl⟩
+      else k .punct1 $ mkPP p hlt hp fa.2 (lexemeSpan p c₁ 1 ⟨_, Span.step c hlt hp, rfl⟩
         (punct1_munch c hlt ha (.inl h1)))
     -- `/`: a line comment, a block comment, or else the verified lexers.
     else if ha : a = 0x2F then
@@ -708,7 +708,7 @@ the same code as without them; `c17bench profile` passes a `k` that keeps the ro
           Char.ofUInt8 b ≠ '"') ha.symm (by decide)
       let c₁ := c.ascii hlt (Plain.lt_of_plain _ hp)
       withStop c₁ (fun b => Plain.isPlain b && !Plain.isDigit b && b != 0x2E)
-        (fun hs => k .dot <| mkPP p hlt hp hne
+        (fun hs => k .dot $ mkPP p hlt hp hne
           (lexemeSpan p c₁ 1 ⟨_, Span.step c hlt hp, rfl⟩ (dot_munch c hlt ha hp hs)))
         (fun _ => k .dotModel ⟨element? header p, rfl⟩)
     -- `<`, `<=`, `<<`, where no header name can start.
@@ -726,22 +726,22 @@ the same code as without them; `c17bench profile` passes a `k` that keeps the ro
         if hb : b = 0x3D then
           have hb' : Plain.isPlain b := Plain.plain_of_eq hb
           let c₂ := c₁.ascii h1lt (Plain.lt_of_plain _ hb')
-          k .lt <| mkPP p hlt hp hne (lexemeSpan p c₂ 2
+          k .lt $ mkPP p hlt hp hne (lexemeSpan p c₂ 2
             ⟨_, (Span.step c hlt hp).trans (Span.step c₁ h1lt hb'), rfl⟩
             (ltEq_munch c hlt ha' hp h1lt hb hb'))
         else if hb : b = 0x3C then
           have hb' : Plain.isPlain b := Plain.plain_of_eq hb
           let c₂ := c₁.ascii h1lt (Plain.lt_of_plain _ hb')
           withStop c₂ (fun b2 => Plain.isPlain b2 && b2 != 0x3D)
-            (fun hs => k .lt <| mkPP p hlt hp hne (lexemeSpan p c₂ 2
+            (fun hs => k .lt $ mkPP p hlt hp hne (lexemeSpan p c₂ 2
               ⟨_, (Span.step c hlt hp).trans (Span.step c₁ h1lt hb'), rfl⟩
               (ltLt_munch c hlt ha' hp h1lt hb hb' hs)))
             (fun _ => k .ltModel ⟨element? false p, rfl⟩)
         else if hb : Plain.isPlain b && b != 0x3D && b != 0x3C && b != 0x3A && b != 0x25 then
-          k .lt <| mkPP p hlt hp hne (lexemeSpan p c₁ 1 ⟨_, Span.step c hlt hp, rfl⟩
+          k .lt $ mkPP p hlt hp hne (lexemeSpan p c₁ 1 ⟨_, Span.step c hlt hp, rfl⟩
             (lt1_munch c hlt ha' hp (.inr ⟨h1lt, hb⟩)))
         else k .ltModel ⟨element? false p, rfl⟩
-      else k .lt <| mkPP p hlt hp hne (lexemeSpan p c₁ 1 ⟨_, Span.step c hlt hp, rfl⟩
+      else k .lt $ mkPP p hlt hp hne (lexemeSpan p c₁ 1 ⟨_, Span.step c hlt hp, rfl⟩
         (lt1_munch c hlt ha' hp (.inl h1)))
     else k .model ⟨element? header p, rfl⟩
   else k .model ⟨element? header p, rfl⟩

@@ -57,7 +57,7 @@ theorem contains_empty : empty.contains w = false :=
 
 theorem contains_cons : t.contains (d :: w) = ((t.children.lookup d).getD empty).contains w :=
   suffices ∀ o : Option Trie, o.casesOn false (contains w) = (o.getD empty).contains w from this _
-  Option.rec contains_empty.symm fun _ => rfl
+  Option.cases contains_empty.symm fun _ => rfl
 
 theorem contains_insert (t : Trie) : ∀ u v, (t.insert u).contains v = (v == u || t.contains v)
   | [], [] | [], _ :: _ | _ :: _, [] => rfl

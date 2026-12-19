@@ -41,8 +41,8 @@ theorem line_step (p : Loc origin) {c q} (h : p.toPos.next? = some (c, q)) :
       List.head?_drop.symm.trans (congrArg List.head? (p.drop_offset.trans (toList_of_next? e₂)))
     have e : ((toList origin).take q.offset).count '\n' =
         p.line + ([c].count '\n') :=
-      (congrArg (fun n => ((toList origin).take n).count '\n') e₁).trans <|
-        (congrArg (List.count '\n') List.take_add_one).trans <|
+      (congrArg (fun n => ((toList origin).take n).count '\n') e₁).trans $
+        (congrArg (List.count '\n') List.take_add_one).trans $
           (List.count_append ..).trans (congr (congrArg (· + ·) p.line_eq.symm)
             (congrArg (fun o => (o.toList).count '\n') hc))
     e.symm.subst $ by by_cases h : c = '\n' <;> simp [h]
@@ -63,9 +63,9 @@ instance : FiniteStream (Loc origin) Char where
   toList_eq p :=
     (toList_eq p.toPos).trans $
     (congrArg (Option.elim · [] fun q => q.1 :: toList q.2.after) p.map_next?.symm).trans $
-    (p.next?.casesOn (motive := fun o =>
+    p.next?.casesOn (motive := fun o =>
       (o.map (Prod.map₂ toPos)).elim [] (fun q => q.1 :: toList q.2.after) =
-        o.elim [] fun q => q.1 :: toList q.2.after) rfl fun _ => rfl)
+        o.elim [] fun q => q.1 :: toList q.2.after) rfl fun _ => rfl
 
 end Loc
 

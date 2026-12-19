@@ -120,7 +120,7 @@ theorem OctalDigit.hexadecimal {c} (h : OctalDigit c) : HexadecimalDigit c :=
   .digit ⟨h.1, Char.le_trans h.2 (by decide)⟩
 
 theorem ExponentChar.nondigit : ∀ {c}, ExponentChar c → Nondigit c
-  | _, .inl rfl | _, .inr (.inl rfl) | _, .inr (.inr (.inl rfl)) | _, .inr (.inr (.inr rfl)) =>
+  | _, .inl rfl | _, .inr $ .inl rfl | _, .inr $ .inr $ .inl rfl | _, .inr $ .inr $ .inr rfl =>
     .inr (by decide)
 
 namespace FiniteStream.Lexer

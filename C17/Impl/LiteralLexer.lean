@@ -28,9 +28,9 @@ namespace escape
 
 /-- Each word of `escape` is an escape sequence. -/
 theorem sub : ∀ {w}, escape.Lang w → EscapeSequence w
-  | _, ⟨_, _, ⟨_, rfl, rfl⟩, .inl (.inl (.inl ⟨c, hc, rfl⟩)), rfl⟩ => .simple _ ⟨c, hc, rfl⟩
-  | _, ⟨_, _, ⟨_, rfl, rfl⟩, .inl (.inl (.inr ⟨a, ha, rfl⟩)), rfl⟩ => .octal _ (.one a ha)
-  | _, ⟨_, _, ⟨_, rfl, rfl⟩, .inl (.inr ⟨_, _, ⟨_, rfl, rfl⟩, ⟨d, hd, rfl⟩, rfl⟩), rfl⟩ =>
+  | _, ⟨_, _, ⟨_, rfl, rfl⟩, .inl $ .inl $ .inl ⟨c, hc, rfl⟩, rfl⟩ => .simple _ ⟨c, hc, rfl⟩
+  | _, ⟨_, _, ⟨_, rfl, rfl⟩, .inl $ .inl $ .inr ⟨a, ha, rfl⟩, rfl⟩ => .octal _ (.one a ha)
+  | _, ⟨_, _, ⟨_, rfl, rfl⟩, .inl $ .inr ⟨_, _, ⟨_, rfl, rfl⟩, ⟨d, hd, rfl⟩, rfl⟩, rfl⟩ =>
     .hex _ (.head d hd)
   | _, ⟨_, _, ⟨_, rfl, rfl⟩, .inr h, rfl⟩ => .ucn _ h
 
@@ -56,14 +56,14 @@ theorem star_escapeSequence : ∀ {w}, EscapeSequence w →
   | _, .ucn _ (.U q₁ q₂ h₁ h₂) => .single (.inr ⟨_, _, ⟨_, rfl, rfl⟩, .inr (.U q₁ q₂ h₁ h₂), rfl⟩)
 where
   one a (ha : OctalDigit a) : Star (fun w => Single P w ∨ escape.Lang w) ['\\', a] :=
-    .single (.inr ⟨_, _, ⟨_, rfl, rfl⟩, .inl (.inl (.inr ⟨a, ha, rfl⟩)), rfl⟩)
+    .single (.inr ⟨_, _, ⟨_, rfl, rfl⟩, .inl $ .inl $ .inr ⟨a, ha, rfl⟩, rfl⟩)
   digit {b} (hb : OctalDigit b) : Single P [b] := ⟨b, hP b hb.hexadecimal, rfl⟩
 
 /-- Escape sequences cut after one digit read the same sequences of characters. -/
 theorem star_iff {w} : Star (fun w => Single P w ∨ EscapeSequence w) w ↔
     Star (fun w => Single P w ∨ escape.Lang w) w where
   mp := Star.flatten fun | _, .inl h => .single (.inl h) | _, .inr h => star_escapeSequence hP h
-  mpr := Star.mono fun _ h => h.imp id sub
+  mpr := Star.mono $ Or.imp id sub
 
 end escape
 

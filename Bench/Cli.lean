@@ -525,11 +525,11 @@ def showMs (x : Float) : String := toString x.round.toUInt64
 def elabRun (a : ElabArgs) : IO UInt32 := do
   let files ← if !a.files.isEmpty then pure a.files else do
     let all ← System.FilePath.walkDir "C17"
-    pure <| (all.filter fun f => f.extension == some "lean" &&
+    pure $ (all.filter fun f => f.extension == some "lean" &&
       !f.toString.startsWith "C17/Example").map (·.toString) |>.qsort (· < ·)
   let env ← IO.Process.output { cmd := "lake", args := #["env", "printenv", "LEAN_PATH"] }
   if env.exitCode != 0 then
-    throw <| .userError s!"`lake env` failed ({env.exitCode}), is lake on the PATH? {env.stderr}"
+    throw $ .userError s!"`lake env` failed ({env.exitCode}), is lake on the PATH? {env.stderr}"
   let leanPath := env.stdout.trimAscii.toString
   let mut decls : Array Elab.Decl := #[]
   let mut steps : Array Elab.Step := #[]
@@ -603,7 +603,7 @@ def lake (args : Array String) : IO String := do
   return out.stdout
 
 def build (a : BuildArgs) : IO UInt32 := do
-  if a.clean then discard <| lake #["clean"]
+  if a.clean then discard $ lake #["clean"]
   let t₀ ← IO.monoNanosNow
   let stdout ← lake #["build"]
   let wallMs := ((← IO.monoNanosNow) - t₀) / 1000000
@@ -616,7 +616,7 @@ def build (a : BuildArgs) : IO UInt32 := do
   IO.println s!"  {" → ".intercalate chain}"
   let top := (jobs.qsort fun a b => a.2 > b.2).toList.take 10
   IO.println s!"  slowest: {", ".intercalate (top.map fun (j, t) => s!"{j} {milli t}")}"
-  if a.clean then discard <| IO.Process.output { cmd := "lake", args := #["build", "c17bench"] }
+  if a.clean then discard $ IO.Process.output { cmd := "lake", args := #["build", "c17bench"] }
   return 0
 
 end Bench

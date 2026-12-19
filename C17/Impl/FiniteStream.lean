@@ -88,7 +88,7 @@ theorem drop_succ_of_next? (h : next? s = some (c, t)) (n : Nat) : drop s (n + 1
 
 theorem drop_add (s : ρ) : ∀ m n, drop s (m + n) = drop (drop s m) n
   | 0, n => congrArg (drop s) n.zero_add
-  | m + 1, n => (congrArg (drop s) (m.add_right_comm 1 n)).trans <|
+  | m + 1, n => (congrArg (drop s) (m.add_right_comm 1 n)).trans $
     match (motive := ∀ o : Option (γ × ρ), next? s = o →
         (match o with | some (_, t) => drop t (m + n) | none => s) =
           drop (match o with | some (_, t) => drop t m | none => s) n) next? s, rfl with

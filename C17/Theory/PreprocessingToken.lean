@@ -125,8 +125,8 @@ theorem chars {w} : PPNumber w →
       ⟨hs.chars, fun y hy => (h.chars y hy).imp_right (·.imp_right .inl)⟩
   | .tail_sign _ e _ hs he hc => List.forall_mem_append.mpr ⟨hs.chars, List.forall_mem_cons.mpr
       ⟨.inr (.inl (match e, he with
-        | _, .inl rfl | _, .inr (.inl rfl) | _, .inr (.inr (.inl rfl))
-        | _, .inr (.inr (.inr rfl)) => by decide)),
+        | _, .inl rfl | _, .inr $ .inl rfl | _, .inr $ .inr $ .inl rfl
+        | _, .inr $ .inr $ .inr rfl => by decide)),
        List.forall_mem_singleton.mpr (.inr (.inr (.inr (.inr hc))))⟩⟩
   | .tail_dot _ hs => List.forall_mem_append.mpr
       ⟨hs.chars, List.forall_mem_singleton.mpr (.inr (.inr (.inr (.inl rfl))))⟩
@@ -138,8 +138,8 @@ theorem append {u} :
   | y :: w, hu, hw =>
     have hy : PPNumber (u ++ [y]) := match hw y (.head _) with
       | .inl h => .tail_nondigit _ _ hu (.inl ⟨y, h, rfl⟩)
-      | .inr (.inl h) => .tail_digit _ _ hu h
-      | .inr (.inr h) => Eq.subst (motive := fun c => PPNumber (u ++ [c])) h.symm (.tail_dot _ hu)
+      | .inr $ .inl h => .tail_digit _ _ hu h
+      | .inr $ .inr h => Eq.subst (motive := fun c => PPNumber (u ++ [c])) h.symm (.tail_dot _ hu)
     Eq.subst (motive := PPNumber) (u.append_assoc [y] w) (hy.append fun z hz => hw z (.tail _ hz))
 
 end PPNumber
@@ -256,7 +256,7 @@ theorem StringLiteral.of_chars {w} (hw : ∀ c ∈ w, c ≠ '"' ∧ c ≠ '\\' �
 /-- A character constant of characters that need no escape, at least one. -/
 theorem CharacterConstant.of_chars {w} (hw : ∀ c ∈ w, c ≠ '\'' ∧ c ≠ '\\' ∧ c ≠ '\n')
     (hn : w ≠ []) : CharacterConstant ('\'' :: (w ++ ['\''])) :=
-  .mk none w <| (Plus.iff_star' EscapeSequence.not_nil).mpr ⟨Star.of_chars hw, hn⟩
+  .mk none w $ (Plus.iff_star' EscapeSequence.not_nil).mpr ⟨Star.of_chars hw, hn⟩
 
 /-! ## Where preprocessing tokens end
 
@@ -312,17 +312,17 @@ theorem identifier_stop {a w e x}
   have hne : ¬(Nondigit e ∨ Digit e) := fun h => h.elim he.1 fun hd => he.2.1 (.digit hd)
   elim_cons h (fun _ h _ => h.elim ha.2.2.2.1 ha.2.2.2.2.1)
     (fun _ hi => match hi.chars e (List.mem_cons_of_mem _ (List.mem_append_right _ (.head _))) with
-      | .inl h => he.2.2.1 h | .inr (.inl h) => he.1 h | .inr (.inr h) => he.2.1 h)
+      | .inl h => he.2.2.1 h | .inr $ .inl h => he.1 h | .inr $ .inr h => he.2.1 h)
     (fun h _ => h.elim ha.2.1 ha.2.2.2.2.2)
     (fun _ hc => match hc.split with
       | ⟨_, _, hp, e'⟩ => split_absurd (P := fun y => Nondigit y ∨ Digit y) hv hne he.2.2.2.1
           (by decide) (fun y hy => match y, hp y hy with
-            | _, .inl rfl | _, .inr (.inl rfl) | _, .inr (.inr rfl) => by decide) e')
+            | _, .inl rfl | _, .inr $ .inl rfl | _, .inr $ .inr rfl => by decide) e')
     (fun _ hs => match hs.split with
       | ⟨_, _, hp, e'⟩ => split_absurd (P := fun y => Nondigit y ∨ Digit y) hv hne he.2.2.2.2
           (by decide) (fun y hy => match y, hp y hy with
-            | _, .inl rfl | _, .inr (.inl rfl) | _, .inr (.inr (.inl rfl))
-            | _, .inr (.inr (.inr rfl)) => by decide) e')
+            | _, .inl rfl | _, .inr $ .inl rfl | _, .inr $ .inr $ .inl rfl
+            | _, .inr $ .inr $ .inr rfl => by decide) e')
     (fun h _ => ha.2.2.1 h) (fun h _ => nomatch (List.append_eq_nil_iff.mp h).2)
 
 /-- **A preprocessing number ends** before a character that continues none: no letter, digit,
@@ -412,8 +412,8 @@ theorem char_stop {w c x} (hw : ∀ y ∈ w, y ≠ '\'' ∧ y ≠ '\\' ∧ y ≠
         | ⟨_, es⟩, ⟨u₁, v₁, hu₁, hv₁, e₁⟩ =>
           Star.quote_escaped (P := fun c => c ≠ '\'' ∧ c ≠ '\\' ∧ c ≠ '\n') (by simp) (by decide)
             (.cons u₁ v₁ hu₁ hv₁) w _ (e₁.symm.trans es) hb
-      | .mk (some ⟨_, .inl rfl⟩) _ _, hu | .mk (some ⟨_, .inr (.inl rfl)⟩) _ _, hu
-      | .mk (some ⟨_, .inr (.inr rfl)⟩) _ _, hu => absurd (List.cons.inj hu).1 (by decide))
+      | .mk (some ⟨_, .inl rfl⟩) _ _, hu | .mk (some ⟨_, .inr $ .inl rfl⟩) _ _, hu
+      | .mk (some ⟨_, .inr $ .inr rfl⟩) _ _, hu => absurd (List.cons.inj hu).1 (by decide))
         _ rfl hc)
     (fun h _ => absurd h (by decide)) (fun h _ => absurd h (by decide))
     (fun h _ => nomatch (List.append_eq_nil_iff.mp h).2)

@@ -80,13 +80,13 @@ def kindIndex : Element.Kind → Nat
 /-- Phase 3 over the file, as `scanPure` reads it, with each piece's route. -/
 def profileLoop {s : Utf8.Source} (d : Directive) (p : Phase2 s) (pr : Profile) : Profile :=
   let a := s.bytes
-  let (r, space) := Phase2.spaceFastK p fun r x => (r, x)
+  let (r, space) := Phase2.spaceFastK p Prod.mk
   let q := space.after
   let i := (byteOffset p).toNat
   let pr := pr.add (Route.ofFast a false i r) ((byteOffset q).toNat - i)
   let d := if space.any (· == '\n') then .start else d
   let header := d matches .include
-  let (r, e) := Phase2.elementSubK header q fun r x => (r, x)
+  let (r, e) := Phase2.elementSubK header q Prod.mk
   match e.val with
   | none => pr
   | some x =>

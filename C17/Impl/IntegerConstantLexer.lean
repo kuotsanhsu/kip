@@ -43,9 +43,9 @@ theorem number_iff {n : List Char} : number.Lang n ↔
   mpr
     | .inl h => match n, DecimalConstant.iff_run.mp h with
       | _, ⟨c, t, rfl, hc, ht⟩ => .inr ⟨[c], t, ⟨c, hc, rfl⟩, ht, rfl⟩
-    | .inr (.inl h) => match n, OctalConstant.iff_run.mp h with
+    | .inr $ .inl h => match n, OctalConstant.iff_run.mp h with
       | _, ⟨t, rfl, ht⟩ => .inl ⟨['0'], t, ⟨_, rfl, rfl⟩, .inr ht, rfl⟩
-    | .inr (.inr h) => match n, HexadecimalConstant.iff_run.mp h with
+    | .inr $ .inr h => match n, HexadecimalConstant.iff_run.mp h with
       | _, ⟨x, d, t, rfl, hx, hd, ht⟩ => .inl
         ⟨['0'], _, ⟨_, rfl, rfl⟩, .inl ⟨[x], _, ⟨x, hx, rfl⟩, ⟨[d], t, ⟨d, hd, rfl⟩, ht, rfl⟩, rfl⟩,
           rfl⟩
@@ -71,16 +71,16 @@ theorem suffix_iff {s : List Char} : suffix.Lang s ↔ s = [] ∨ IntegerSuffix 
   mp h := match s, h with
     | _, .inl ⟨_, _, ⟨u, hu, rfl⟩, .inl h, rfl⟩ => .inr (ha hu h)
     | _, .inl ⟨_, _, ⟨u, hu, rfl⟩, .inr rfl, rfl⟩ => .inr (.unsigned_long u hu none)
-    | _, .inr (.inl ⟨_, _, h, .inl ⟨u, hu, rfl⟩, rfl⟩) => .inr (hb (some ⟨u, hu⟩) h)
-    | _, .inr (.inl ⟨_, _, h, .inr rfl, rfl⟩) => .inr (hb none h)
-    | _, .inr (.inr rfl) => .inl rfl
+    | _, .inr $ .inl ⟨_, _, h, .inl ⟨u, hu, rfl⟩, rfl⟩ => .inr (hb (some ⟨u, hu⟩) h)
+    | _, .inr $ .inl ⟨_, _, h, .inr rfl, rfl⟩ => .inr (hb none h)
+    | _, .inr $ .inr rfl => .inl rfl
   mpr
-    | .inl e => .inr (.inr e)
-    | .inr (.unsigned_long u hu o) =>
-      hc hu <| o.rec (.inr rfl) fun ⟨l, hl⟩ => .inl <| long_iff.mpr <| .inl ⟨l, hl, rfl⟩
-    | .inr (.unsigned_long_long u ll hu hll) => hc hu <| .inl <| long_iff.mpr <| .inr ⟨ll, hll, rfl⟩
-    | .inr (.long_unsigned l hl o) => hd o <| long_iff.mpr <| .inl ⟨l, hl, rfl⟩
-    | .inr (.long_long_unsigned ll hll o) => hd o <| long_iff.mpr <| .inr ⟨ll, hll, rfl⟩
+    | .inl e => .inr $ .inr e
+    | .inr $ .unsigned_long u hu o =>
+      hc hu $ o.rec (.inr rfl) fun ⟨l, hl⟩ => .inl $ long_iff.mpr $ .inl ⟨l, hl, rfl⟩
+    | .inr $ .unsigned_long_long u ll hu hll => hc hu $ .inl $ long_iff.mpr $ .inr ⟨ll, hll, rfl⟩
+    | .inr $ .long_unsigned l hl o => hd o $ long_iff.mpr $ .inl ⟨l, hl, rfl⟩
+    | .inr $ .long_long_unsigned ll hll o => hd o $ long_iff.mpr $ .inr ⟨ll, hll, rfl⟩
 where
   ha {u w} (hu : UnsignedSuffix u) (h : long.Lang w) : IntegerSuffix (u :: w) :=
     match w, long_iff.mp h with
@@ -93,7 +93,7 @@ where
   hc {u w} (hu : UnsignedSuffix u) (h : long.opt.Lang w) : suffix.Lang (u :: w) :=
     .inl ⟨[u], w, ⟨u, hu, rfl⟩, h, rfl⟩
   hd {w} (o : Opt UnsignedSuffix) (h : long.Lang w) : suffix.Lang (w ++ o) :=
-    .inr <| .inl ⟨w, o, h, o.single, rfl⟩
+    .inr $ .inl ⟨w, o, h, o.single, rfl⟩
 
 theorem lang (w : List Char) : (number.seq suffix).Lang w ↔ IntegerConstant w where
   mp h := match w, h with
@@ -107,7 +107,7 @@ theorem lang (w : List Char) : (number.seq suffix).Lang w ↔ IntegerConstant w 
 where
   ha {u} (o : Opt IntegerSuffix) :
       DecimalConstant u ∨ OctalConstant u ∨ HexadecimalConstant u → IntegerConstant (u ++ o)
-    | .inl h => .decimal u h o | .inr (.inl h) => .octal u h o | .inr (.inr h) => .hexadecimal u h o
+    | .inl h => .decimal u h o | .inr $ .inl h => .octal u h o | .inr $ .inr h => .hexadecimal u h o
   hb {u} (o : Opt IntegerSuffix)
       (h : DecimalConstant u ∨ OctalConstant u ∨ HexadecimalConstant u) :
       (number.seq suffix).Lang (u ++ o) :=

@@ -53,7 +53,7 @@ theorem countNewLines_eq (a : ByteArray) (i j : USize) (n : Nat) :
     (fun i n h =>
       have h' : j.toNat ≤ i.toNat ∨ a.size ≤ i.toNat :=
         if hj : i < j then .inr (Nat.le_of_not_lt fun hlt => h ⟨hj, hlt⟩)
-        else .inl (Nat.le_of_not_lt fun hlt => hj (USize.lt_iff_toNat_lt.mpr hlt))
+        else .inl $ Nat.le_of_not_lt $ hj ∘ USize.lt_iff_toNat_lt.mpr
       (countNewLines.eq_1 a i j n).trans ((dite_eq_right h).trans (match h' with
         | .inl hj => by simp [Nat.sub_eq_zero_of_le hj]
         | .inr hs => by
@@ -72,9 +72,9 @@ theorem LineCounter.holds_start (a : ByteArray) : LineCounter.Holds a {} := by s
 before `offset`. -/
 theorem LineCounter.advance_line {a : ByteArray} {c : LineCounter} (h : c.Holds a) {offset : USize}
     (hle : c.offset ≤ offset) : (c.advance a offset).Holds a :=
-  (countNewLines_eq a c.offset offset c.line).trans <| (congrArg (· + _) h).trans <|
-    (List.count_append ..).symm.trans <| congrArg (List.count 10) <|
-      (List.take_add ..).symm.trans <| congrArg (a.data.toList.take ·) <|
+  (countNewLines_eq a c.offset offset c.line).trans $ (congrArg (· + _) h).trans $
+    (List.count_append ..).symm.trans $ congrArg (List.count 10) $
+      (List.take_add ..).symm.trans $ congrArg (a.data.toList.take ·) $
         Nat.add_sub_cancel' (USize.le_iff_toNat_le.mp hle)
 
 /-! ## New-line bytes are new-line characters -/
@@ -140,9 +140,9 @@ theorem before (c : Cursor s) :
   | ⟨_, pre, hpre⟩ =>
     have hpre : s.bytes.extract 0 c.pos.toNat = pre.utf8Encode :=
       Eq.subst (motive := fun b : ByteArray => b.extract 0 c.pos.toNat = pre.utf8Encode) hb hpre
-    ⟨pre, utf8Encode_inj <| (utf8Encode_toList_start s).trans <| Eq.symm <|
-      (List.utf8Encode_append ..).trans <|
-        (congr (congrArg HAppend.hAppend hpre.symm) (utf8Encode_toList c)).trans <|
+    ⟨pre, utf8Encode_inj $ (utf8Encode_toList_start s).trans $ Eq.symm $
+      (List.utf8Encode_append ..).trans $
+        (congr (congrArg HAppend.hAppend hpre.symm) (utf8Encode_toList c)).trans $
           (ByteArray.extract_eq_extract_append_extract c.pos.toNat (Nat.zero_le _)
             c.pos_le).symm.trans
             ByteArray.extract_zero_size, hpre.symm⟩

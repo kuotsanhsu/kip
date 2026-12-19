@@ -26,10 +26,10 @@ theorem flatten (h : ∀ w, L w → Star L' w) {w} : Star L w → Star L' w
   | nil => nil
   | cons u v hu hv => append (h u hu) (flatten h hv)
 
-theorem mono (h : ∀ w, L w → L' w) {w} : Star L w → Star L' w := flatten fun w hw => single (h w hw)
+theorem mono (h : ∀ {w}, L w → L' w) {w} : Star L w → Star L' w := flatten fun _ => single ∘ h
 
-theorem congr (h : ∀ w, L w ↔ L' w) {w} : Star L w ↔ Star L' w :=
-  ⟨mono fun w => (h w).mp, mono fun w => (h w).mpr⟩
+theorem congr (h : ∀ {w}, L w ↔ L' w) {w} : Star L w ↔ Star L' w :=
+  ⟨mono fun x => h.mp x, mono fun x => h.mpr x⟩
 
 /-- A word of a left-recursive rule `P: x | P y`, read as `x` then words of `y`. -/
 theorem foldl {P : List γ → Prop} (step : ∀ s t, P s → L t → P (s ++ t)) {u v} :
@@ -121,7 +121,7 @@ theorem iff_star' (hn : ¬L []) : Plus L w ↔ Star L w ∧ w ≠ [] :=
 
 /-- One-character words, as the first and then the characters after it. -/
 theorem single_iff {p : γ → Prop} : Plus (Single p) w ↔ Concat (Single p) (∀ c ∈ ·, p c) w :=
-  iff_star.trans <| exists_congr fun _ => exists_congr fun _ =>
+  iff_star.trans $ exists_congr fun _ => exists_congr fun _ =>
     and_congr_right' (and_congr_left' Star.single_iff)
 
 end Plus

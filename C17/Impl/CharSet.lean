@@ -108,9 +108,9 @@ abbrev CharClass.two (a b : Char) : CharClass (fun c => c = a ∨ c = b) where
 abbrev CharClass.or (p q : Char → Prop) [CharClass p] [CharClass q] :
     CharClass fun c => p c ∨ q c where
   ranges := ranges p ++ ranges q
-  mem _ h := CharSet.mem_append.mpr (h.imp (mem _) (mem _))
+  mem _ := CharSet.mem_append.mpr ∘ Or.imp (mem _) (mem _)
 
 /-- A member of a class is none of the characters its ranges leave out. -/
 theorem CharClass.ne {p : Char → Prop} [CharClass p] {c d : Char} (h : p c)
     (hd : CharSet.Disjoint (ranges p) [(d, d)] := by decide) : c ≠ d :=
-  fun e => CharSet.Disjoint.elim hd (mem c h) (@mem (· = d) _ c e)
+  CharSet.Disjoint.elim hd (mem c h) ∘ @mem (· = d) _ c

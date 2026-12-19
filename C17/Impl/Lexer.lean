@@ -40,12 +40,12 @@ abbrev text (t : Lexeme L origin) : List γ := (toList origin).take t.offset
 
 theorem take_offset (t : Lexeme L origin) : L t.text :=
   t.longest.sound_some.elim fun _ ⟨hp, e⟩ =>
-    (congrArg L <| List.append_cancel_right <| e.symm.trans <|
+    (congrArg L $ List.append_cancel_right $ e.symm.trans $
       (List.take_append_drop ..).symm.trans (congrArg (_ ++ ·) t.drop_offset)).mp hp
 
 theorem le_offset (t : Lexeme L origin) {k : Nat} (hk : k ≤ (toList origin).length)
     (h : L ((toList origin).take k)) : k ≤ t.offset :=
-  Nat.le_of_sub_le_sub_left hk <|
+  Nat.le_of_sub_le_sub_left hk $
     Nat.le_trans (Nat.le_of_eq (List.length_drop.symm.trans (congrArg List.length t.drop_offset)))
       (Nat.le_trans (t.longest.max_some h (List.take_append_drop ..).symm).length_le
         (Nat.le_of_eq List.length_drop))
@@ -151,8 +151,8 @@ decreasing_by exact hf s n t m _h
 /-- **A loop is its unfolding**: a function that unfolds as `iterateN f` does is `iterateN f`. This
 is how a hand-written loop is shown to run as a composition of combinators. -/
 theorem iterateN_unique {f : ρ → Nat → Option (ρ × Nat)} {hf} (r : ρ → Nat → ρ × Nat)
-    (h : ∀ s n, (f s n).elim (s, n) r.uncurry = r s n) : ∀ s n, iterateN f hf s n = r s n :=
-  let g s n (o : Option (ρ × Nat)) := o.elim (s, n) r.uncurry
+    (h : ∀ s n, (f s n).casesOn (s, n) r.uncurry = r s n) : ∀ s n, iterateN f hf s n = r s n :=
+  let g s n := Option.cases (s, n) r.uncurry
   iterateN.induct_unfolding f hf (fun s n x => x = r s n)
     (fun s n e => congrArg (g s n) e.symm |>.trans (h s n))
     (fun s n _ _ e ih => ih.trans $ congrArg (g s n) e.symm |>.trans (h s n))
@@ -480,7 +480,7 @@ decreasing_by exact length_lt _h
 theorem scanSat_eq (p : Char → Prop) [DecidablePred p] [CharClass p] :
     ∀ (s : ρ) n, short (sat p) rfl s n = scanSat p s n :=
   iterateN_unique (scanSat p) fun s n =>
-  let g (o : Option (ρ × Nat)) := o.elim (s, n) (scanSat p).uncurry
+  let g := Option.cases (s, n) (scanSat p).uncurry
   scanSat.fun_cases_unfolding p s n (g ((sat p).runN s n) = ·)
     (fun c t h hc => congrArg g $ show (sat p).runN s n = some (t, n + 1) by simp [sat, h, hc])
     (fun c t h hc => congrArg g $ show (sat p).runN s n = none            by simp [sat, h, hc])
@@ -551,7 +551,7 @@ theorem scanSatOr_eq (p : Char → Prop) [DecidablePred p] [CharClass p] {L₂}
     ∀ s n, short ((sat p).orElse g rfl hd) hn s n = scanSatOr p gFirst gRun ⟨g, hn, hr⟩ s n :=
   let f := scanSatOr p gFirst gRun ⟨g, hn, hr⟩
   iterateN_unique f fun s n =>
-    let k (o : Option (ρ × Nat)) := o.elim (s, n) f.uncurry
+    let k := Option.cases (s, n) f.uncurry
     have unfold (o : Option (ρ × Nat)) (e : ((sat p).orElse g rfl hd).runN s n = o) := congrArg k e
     scanSatOr.fun_cases_unfolding p gFirst gRun ⟨g, hn, hr⟩ s n
       (k (((sat p).orElse g rfl hd).runN s n) = ·)

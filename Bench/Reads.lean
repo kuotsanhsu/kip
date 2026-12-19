@@ -96,7 +96,7 @@ def elementKind : Element.Kind → Nat
 def delta (a b : Array Nat) : Array Nat := (a.zip b).map fun (x, y) => y - x
 
 def Reads.addDriver (r : Reads) (d : Array Nat) : Reads :=
-  { r with driver := (r.driver.zip d).map fun (x, y) => x + y }
+  { r with driver := (r.driver.zip d).map Nat.add.uncurry }
 
 /-- Phase 3 by the verified lexers over `p`, as `scanPure` reads it, counting each lexeme's reads;
 `c` holds the counts before it. What `scanPure` reads besides the lexers (white space with a
@@ -107,7 +107,7 @@ def readsLoop {s : Utf8.Source} (top : Nat) (d : Directive) (p : Stack s) (c : A
   let (space, c₁) := snapshot (Phase3.space p)
   let r := r.add 0 (c₁[2]! - c[2]!) space.offset "" top
   let q := space.after
-  let (d, c₂) := snapshot <|
+  let (d, c₂) := snapshot $
     if d matches .start then d
     else if hasNewLine s.bytes s.small (byteOffset p) (byteOffset q) && space.any (· == '\n') then
       Directive.start

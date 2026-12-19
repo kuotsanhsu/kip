@@ -70,7 +70,7 @@ def parseBuilt (line : String) : Option (String × Nat) := do
     if time.endsWith "ms" then (time.dropEnd 2).toString.toNat?
     else if time.endsWith "s" then
       match (time.dropEnd 1).toString.splitOn "." with
-      | [s, f] => some <| s.toNat?.getD 0 * 1000 + ((f ++ "00").take 3).toString.toNat?.getD 0
+      | [s, f] => some $ s.toNat?.getD 0 * 1000 + ((f ++ "00").take 3).toString.toNat?.getD 0
       | [s] => s.toNat?.map (· * 1000)
       | _ => none
     else none

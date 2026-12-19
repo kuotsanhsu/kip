@@ -28,14 +28,14 @@ instance : CharClass identifier.Ascii := .or Nondigit Digit
 theorem identifier.star_iff {w} :
     Star (fun u => Single Ascii u ∨ UniversalCharacterName u) w ↔
       Star (fun v => IdentifierNondigit v ∨ Single Digit v) w :=
-  Star.congr fun _ =>
+  Star.congr
     ⟨fun
-      | .inl ⟨c, .inl h, e⟩ => .inl (.inl ⟨c, h, e⟩)
+      | .inl ⟨c, .inl h, e⟩ => .inl $ .inl ⟨c, h, e⟩
       | .inl ⟨c, .inr h, e⟩ => .inr ⟨c, h, e⟩
-      | .inr h => .inl (.inr h),
+      | .inr h => .inl $ .inr h,
      fun
-      | .inl (.inl ⟨c, h, e⟩) => .inl ⟨c, .inl h, e⟩
-      | .inl (.inr h) => .inr h
+      | .inl $ .inl ⟨c, h, e⟩ => .inl ⟨c, .inl h, e⟩
+      | .inl $ .inr h => .inr h
       | .inr ⟨c, h, e⟩ => .inl ⟨c, .inr h, e⟩⟩
 
 /-- Identifiers: an *identifier-nondigit*, then ASCII characters, with a universal character name
@@ -84,11 +84,11 @@ theorem ppNumber.iff_concat {w} : PPNumber w ↔
   mpr h := match w, h with
     | _, ⟨u, _, hu, hv, rfl⟩ => Star.foldl (fun s t hs ht => match t, ht with
         | _, .inl ⟨d, .inl hd, rfl⟩ => .tail_digit s d hs hd
-        | _, .inl ⟨_, .inr (.inl rfl), rfl⟩ => .tail_dot s hs
-        | _, .inl ⟨c, .inr (.inr hc), rfl⟩ => .tail_nondigit s _ hs (.inl ⟨c, hc.1, rfl⟩)
-        | _, .inr (.inl h) => .tail_nondigit s _ hs (.inr h)
-        | _, .inr (.inr ⟨_, _, ⟨c, he, rfl⟩, .inl ⟨d, hd, rfl⟩, rfl⟩) => .tail_sign s c d hs he hd
-        | _, .inr (.inr ⟨_, _, ⟨c, he, rfl⟩, .inr rfl, rfl⟩) =>
+        | _, .inl ⟨_, .inr $ .inl rfl, rfl⟩ => .tail_dot s hs
+        | _, .inl ⟨c, .inr $ .inr hc, rfl⟩ => .tail_nondigit s _ hs (.inl ⟨c, hc.1, rfl⟩)
+        | _, .inr $ .inl h => .tail_nondigit s _ hs (.inr h)
+        | _, .inr $ .inr ⟨_, _, ⟨c, he, rfl⟩, .inl ⟨d, hd, rfl⟩, rfl⟩ => .tail_sign s c d hs he hd
+        | _, .inr $ .inr ⟨_, _, ⟨c, he, rfl⟩, .inr rfl, rfl⟩ =>
           .tail_nondigit s _ hs (.inl ⟨c, he.nondigit, rfl⟩))
       (match u, hu with
         | _, .inl ⟨d, hd, rfl⟩ => .digit d hd
