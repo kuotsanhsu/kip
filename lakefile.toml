@@ -55,7 +55,7 @@ globs = ["Bench.+"]
 # Lean language and toolchain quirks, regressions, and standalone reproducers.
 [[lean_lib]]
 name = "Quirks"
-roots = ["Quirks.Lean.ListConsAppend", "Quirks.Toolchain.Regression"]
+roots = ["Quirks.Lean.ListConsAppend", "Quirks.Toolchain.Regression", "Quirks.IO.StdoutFlush"]
 globs = ["Quirks.+"]
 
 [[lean_exe]]
