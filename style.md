@@ -1,5 +1,6 @@
 - Put attribute lists on a separate line.
-- Put access modifiers (`public`, `protected`, `private`) on a separate line.
+- Put access modifiers (`public`, `protected`, `private`) on a separate line, or open a `public section` for a run of public declarations (e.g. the instances in `C17.Impl.PPTokenBase`).
+- Separate declarations with a blank line.
 - Prefer `$` over `<|`, and use `$` to eliminate parentheses in deeply nested constructors in pattern matching.
 - Prefer `<|>` (`Option.orElse`) over `Option.or` in executable code; specifications and theorems matching them may keep `Option.or`.
 - Prefer `>>=` over `Option.bind` to eliminate parentheses.
@@ -7,5 +8,14 @@
 - Prefer `Or.imp` when transforming branches of a disjunction (e.g. `CharSet.mem_append.mpr ∘ Or.imp f g`).
 - Prefer point-free function application and eta-reduction when they save characters, especially parentheses, and let them guide data-last parameter order and implicit binders (e.g. `Trie.next`/`contains`/`insert`, `Trie.runN s n t`, implicit `{w}` in `Star.mono`/`Star.congr`; dot notation still resolves to the first parameter of that type).
 - Prefer generalized field notation, especially for the `Function` namespace (e.g. `r.uncurry` over `fun p => r p.1 p.2`, `f.curry` over `fun a b => f (a, b)`).
-- Align theorem equation orientations with their consumers to avoid `Eq.symm` artifacts, and omit `Eq.subst` motives when Lean infers them.
-- Extract generic standard-type utilities (e.g. `Option.cases`, `Option.casesEq`, `Prod.map₂`) into `C17.Data`.
+- Prefer pattern-matching lambdas (e.g. `fun | (c, t), h => …` over `fun p h => match p, h with …`), `_` for unused binders, and `nofun` for vacuous fields.
+- Put the main term first and transform it with `|>.` (e.g. `(eq '\\').seq tail |>.subst fun _ => {…}`), and let a structure field that matches take its alternatives directly (e.g. `mp | ⟨…⟩ => …`).
+- Write `n + 1`, not `n.succ` or `Nat.succ n`: it is the `simp` normal form and what `induction` and `cases` produce, and `rw` and `simp` cannot use a lemma whose left side starts with `Nat.succ` on `n + 1`. Keep `succ` in lemma names (e.g. `drop_succ`).
+- Align theorem equation orientations with their consumers to avoid `Eq.symm` artifacts, and omit `Eq.subst` motives when Lean infers them, rewriting with `congrArg` so that it does (e.g. `congrArg f h |>.subst x` over `h.subst (motive := …) x`).
+- Prefer `show T from e` over a type ascription `(e : T)`.
+- Prefer term-mode proofs: destructure through core lemmas (e.g. `let ⟨_, hn, h⟩ := Option.bind_eq_some_iff.mp h`, `let ⟨_, rfl⟩ := Option.ite_none_right_eq_some.mp h`) rather than `simp … at h`, and prove congruences by matching on `rfl` (e.g. `have pl {a a' b b'} : a = a' → b = b' → pickLonger a b = pickLonger a' b' | rfl, rfl => rfl`). Prime a variant of a local helper (`pl'`).
+- Keep `simp` lemma lists short (e.g. `by simpa [hf] using h`). Where a list grows, name the step as a lemma (e.g. `sat.runN_eq_some`, `Trigraphs.question_eq`) instead, and avoid tactic macros that wrap long lists; `char_ranges` is for arithmetic on code points.
+- Mirror an `if`/`else if` chain in code with the same chain in its proof: `if h : p then ite_eq_left h ▸ … else ite_eq_right h ▸ …`, after `show _ = ite _ _ _ from` unfolds the definition once (`ite_eq_left`, `ite_eq_right`, `dite_eq_left`, `dite_eq_right` replace the deprecated `if_pos`, `if_neg`, `dif_pos`, `dif_neg`). Write the conditions as `Prop`s (`c = 'u'`, not `c == 'u'`) so the branch hypotheses serve as they are. `▸` binds at 75: a `|>.` or `$` after it ends its argument.
+- Write an equation or `↔` that takes three or more steps as a `calc` rather than a `.trans` chain; two steps may stay `a.trans b`. Put the first term on the `calc` line and each step on its own line as `_ rel rhs := proof`, with `_` one column right of `calc` and a long proof on the next line, one column further.
+- In a `calc`, write each term as the definitions it unfolds write it, with `_` for proof arguments and for the branches a step does not take (e.g. `_ = if _ : c = '/' then _ else _ := Option.casesEq_some ht`). Step proofs are terms (e.g. `congrArg (u ++ ·) e₂`), with a tactic only to finish arithmetic or normalization (e.g. `congrArg (drop s) $ have := hs.le; have := ht.le; by omega`); write `Eq.symm (h ..)` rather than `(h ..).symm` where the step's type must fix `h`'s implicit arguments. Use a `calc` as the body of `have :=` without restating its type.
+- Extract generic standard-type utilities (e.g. `Option.cases`, `Option.casesEq`, `Prod.map₂`) into `C17.Data`, named after their core counterparts and citing them where core has one (e.g. `Char.toNat_le`).
