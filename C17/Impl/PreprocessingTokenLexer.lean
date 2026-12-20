@@ -118,7 +118,7 @@ up in the trie from `c`. Identifiers and pp-numbers past their first character r
 without reading `c` again. -/
 @[specialize]
 public
-def step (s : ρ) (c : Char) (t : ρ) (n : Nat) : Option (ρ × Nat) :=
+def step (s : ρ) (n : Nat) (c : Char) (t : ρ) : Option (ρ × Nat) :=
   if c = 'u' ∨ c = 'U' ∨ c = 'L' then
     pickLonger (identifierTail t (n + 1)) $ pickLonger (characterConstantRunN s n) (stringLiteralRunN s n)
   else if Nondigit c then identifierTail t (n + 1)
@@ -133,7 +133,7 @@ def step (s : ρ) (c : Char) (t : ρ) (n : Nat) : Option (ρ × Nat) :=
 @[specialize]
 public
 def nonOtherRunN (s : ρ) (n : Nat) : Option (ρ × Nat) :=
-  next? s >>= fun (c, t) => step s c t n
+  next? s >>= (step s n).uncurry
 
 /-- After a nondigit, an identifier is the run of its rest. -/
 theorem identifier_runN {s t : ρ} {c : Char} {n : Nat} (hnext : next? s = some (c, t))
@@ -311,9 +311,9 @@ def withHeaderCold : Option (Lexeme (PreprocessingToken true) origin) :=
 /-- Past its first character `c`, `withoutHeader` is `step`, or else `c` alone. -/
 public
 theorem withoutHeader_runN_eq : next? origin = some (c, t) →
-    withoutHeader.runN origin 0 = (step origin c t 0 <|> if OtherChar c then some (t, 1) else none) :=
+    withoutHeader.runN origin 0 = (step origin 0 c t <|> if OtherChar c then some (t, 1) else none) :=
   congrArg fun o =>
-    (o >>= fun (c, t) => step origin c t 0) <|>
+    (o >>= (step origin 0).uncurry) <|>
     (o >>= fun (c, t) => if OtherChar c then some (t, 1) else none)
 
 /-- `lexeme?` for a caller that has read the first character, `c`, with `t` after it. Without
