@@ -82,10 +82,16 @@ theorem backslash_eq : ∀ (t : ρ),
       f (toList t) = r.elim [] (fun p : Char × Splices ρ => p.1 :: splices (toList p.2.inner)))
     (fun _ _ hu hx => (congrArg f (toList_of_next? hx)).trans $
       congrArg (fun l => splices ('\\' :: '\n' :: l)) (next?_eq_none.mp hu))
-    (fun _ _ _ hx hu ih => (congrArg f ((toList_of_next? hx).trans (congrArg _ (toList_of_next? hu)))).trans $
-      (splices.eq_1 _).trans ih)
-    (fun _ _ _ _ hu hc hx => (congrArg f ((toList_of_next? hx).trans (congrArg _ (toList_of_next? hu)))).trans $
-      (splices.eq_1 _).trans (splices_of_ne hc))
+    (fun x _ v hx hu ih =>
+      calc f (toList x)
+       _ = f ('\n' :: '\\' :: toList v) := congrArg f ((toList_of_next? hx).trans (congrArg _ (toList_of_next? hu)))
+       _ = f (toList v) := splices.eq_1 _
+       _ = (backslash v).elim [] (fun p => p.1 :: splices (toList p.2.inner)) := ih)
+    (fun x _ c v hu hc hx =>
+      calc f (toList x)
+       _ = f ('\n' :: c :: toList v) := congrArg f ((toList_of_next? hx).trans (congrArg _ (toList_of_next? hu)))
+       _ = splices (c :: toList v) := splices.eq_1 _
+       _ = c :: splices (toList v) := splices_of_ne hc)
     (fun _ _ _ hx hd => (toList_of_next? hx).symm.subst (motive := m) (splices_bs_of_ne hd))
     (fun _ hx => (next?_eq_none.mp hx).symm.subst (motive := m) rfl)
 

@@ -40,9 +40,13 @@ abbrev text (t : Lexeme L origin) : List γ := (toList origin).take t.offset
 
 public
 theorem take_offset (t : Lexeme L origin) : L t.text :=
-  t.longest.sound_some.elim fun _ ⟨hp, e⟩ =>
-    (congrArg L $ List.append_cancel_right $ e.symm.trans $
-      (List.take_append_drop ..).symm.trans (congrArg (_ ++ ·) t.drop_offset)).mp hp
+  t.longest.sound_some.elim fun p ⟨hp, e⟩ =>
+    have :=
+      calc p ++ toList t.after
+       _ = toList origin := e.symm
+       _ = (toList origin).take t.offset ++ (toList origin).drop t.offset := (List.take_append_drop ..).symm
+       _ = t.text ++ toList t.after := congrArg (_ ++ ·) t.drop_offset
+    (congrArg L (List.append_cancel_right this)).mp hp
 
 public
 theorem le_offset (t : Lexeme L origin) {k : Nat} (hk : k ≤ (toList origin).length)
@@ -173,7 +177,11 @@ theorem iterateN_unique {f : ρ → Nat → Option (ρ × Nat)} {hf} (r : ρ →
   let g s n := Option.cases (s, n) r.uncurry
   iterateN.induct_unfolding f hf (fun s n x => x = r s n)
     (fun s n e => congrArg (g s n) e.symm |>.trans (h s n))
-    (fun s n _ _ e ih => ih.trans $ congrArg (g s n) e.symm |>.trans (h s n))
+    (fun s n s' n' e ih =>
+      calc _
+       _ = r s' n' := ih
+       _ = g s n (f s n) := congrArg (g s n) e.symm
+       _ = r s n := h s n)
 
 end
 

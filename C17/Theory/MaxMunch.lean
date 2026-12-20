@@ -152,8 +152,12 @@ theorem split {u v r} (h : MaxMunch L₁ l (some r₁)) (hu : L₁ u) (hv : L₂
   match h.sound_some, h.max_some hu e with
   | _, ⟨[], ht⟩ => .inl ht
   | ⟨u', hu', e'⟩, ⟨c :: t, ht⟩ =>
-    have e₂ : u' = u ++ c :: t := List.append_cancel_right $ e'.symm.trans $ e.trans $
-      (congrArg (u ++ ·) ht).symm.trans (List.append_assoc ..).symm
+    have e₂ : u' = u ++ c :: t := List.append_cancel_right $
+      calc u' ++ r₁
+       _ = l := e'.symm
+       _ = u ++ (v ++ r) := e
+       _ = u ++ (c :: t ++ r₁) := congrArg (u ++ ·) ht.symm
+       _ = u ++ c :: t ++ r₁ := (List.append_assoc ..).symm
     match v, ht, hv with
     | [], ht, _ => .inr ⟨rfl, c :: t, ht⟩
     | _ :: v, ht, hv =>
@@ -176,7 +180,10 @@ theorem seq {σ τ} (m : σ → List γ) (m' : τ → List γ) {o : Option σ} {
         | .inr ⟨ev, _⟩ => (h₂.max_none (p := []) (Eq.subst (motive := L₂) ev hv) rfl).elim⟩
     | some _, h₂ => h₁.sound_some.elim fun u ⟨hu, e₁⟩ => h₂.sound_some.elim fun v ⟨hv, e₂⟩ =>
       ⟨fun | _, rfl => ⟨u ++ v, ⟨u, v, hu, hv, rfl⟩,
-          e₁.trans $ (congrArg (u ++ ·) e₂).trans (List.append_assoc ..).symm⟩,
+          calc l
+           _ = u ++ m s := e₁
+           _ = u ++ (v ++ m' _) := congrArg (u ++ ·) e₂
+           _ = u ++ v ++ m' _ := (List.append_assoc ..).symm⟩,
        fun | _, _, ⟨_, _, hu, hv, rfl⟩, e => ⟨_, rfl,
           match h₁.split hd hu hv (e.trans (List.append_assoc ..)) with
         | .inl e' => h₂.max_some hv e'
@@ -202,7 +209,10 @@ theorem star {m} (hd : ∀ w c x w', L w → L (w ++ c :: x) → Star L (c :: w'
     MaxMunch (Star L) l (some r) :=
   h₁.sound_some.elim fun u ⟨hu, e₁⟩ => h₂.sound_some.elim fun v ⟨hv, e₂⟩ =>
   ⟨fun | _, rfl => ⟨u ++ v, .cons _ _ hu hv,
-      e₁.trans $ (congrArg (u ++ ·) e₂).trans (List.append_assoc ..).symm⟩, fun
+      calc l
+       _ = u ++ m := e₁
+       _ = u ++ (v ++ r) := congrArg (u ++ ·) e₂
+       _ = u ++ v ++ r := (List.append_assoc ..).symm⟩, fun
     | _, _, .nil, rfl => ⟨r, rfl, h₂.suffix.trans h₁.suffix⟩
     | _, _, .cons _ _ hu hv, e => ⟨r, rfl,
       match h₁.split hd hu hv (e.trans (List.append_assoc ..)) with

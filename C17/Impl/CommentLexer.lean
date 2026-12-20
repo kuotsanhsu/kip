@@ -49,8 +49,11 @@ theorem close_eq : ∀ (star : Bool) (s : ρ) (n : Nat),
     (fun star _ _ _ t h hc => (congrArg (pre star) (toList_of_next? h)).trans $
       match star, Bool.and_eq_true_iff.mp hc with
       | _, ⟨rfl, hc⟩ => congrArg (fun d => BlockComment.afterClose ('*' :: d :: toList t)) (eq_of_beq hc))
-    (fun star _ _ _ _ h hc ih =>
-      (congrArg (pre star) (toList_of_next? h)).trans $ (BlockComment.afterClose_step hc).trans ih)
+    (fun star s _ c t h hc ih =>
+      calc pre star (toList s)
+       _ = pre star (c :: toList t) := congrArg (pre star) (toList_of_next? h)
+       _ = pre (c == '*') (toList t) := BlockComment.afterClose_step hc
+       _ = _ := ih)
 
 theorem steps_close : ∀ (star : Bool) (s : ρ) (n : Nat) {u m},
     close star s n = some (u, m) → StepRel s n u m :=

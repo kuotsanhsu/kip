@@ -17,8 +17,10 @@ theorem utf8Encode_toList (c : Cursor s) :
   | none =>
     have := next?_eq_none h
     have e : toList c = [] := FiniteStream.next?_eq_none (s := c).mp h
-    (congrArg List.utf8Encode e).trans
-      (List.utf8Encode_nil.trans (ByteArray.extract_eq_empty_iff.mpr (by omega)).symm)
+    calc (toList c).utf8Encode
+     _ = List.utf8Encode [] := congrArg List.utf8Encode e
+     _ = .empty := List.utf8Encode_nil
+     _ = s.bytes.extract c.pos.toNat s.bytes.size := (ByteArray.extract_eq_empty_iff.mpr (by omega)).symm
   | some (ch, d) =>
     have ih := utf8Encode_toList d
     have ht : toList c = ch :: toList d :=

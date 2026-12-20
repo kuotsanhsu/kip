@@ -87,12 +87,23 @@ theorem Span.step (c : Utf8.Cursor s) (h : c.pos.toNat < s.bytes.size)
 /-- Spans compose. -/
 theorem Span.trans {c d e : Utf8.Cursor s} {w₁ w₂ : List Char}
     (h₁ : Span c d w₁) (h₂ : Span d e w₂) : Span c e (w₁ ++ w₂) where
-  toList_eq := h₁.toList_eq.trans ((congrArg (w₁ ++ ·) h₂.toList_eq).trans
-    (w₁.append_assoc w₂ _).symm)
-  drop_eq := (congrArg (drop (ofCursor c)) List.length_append).trans ((drop_add _ _ _).trans
-    ((congrArg (drop · w₂.length) h₁.drop_eq).trans h₂.drop_eq))
-  pos_eq := h₂.pos_eq.trans ((congrArg (· + w₂.length) h₁.pos_eq).trans
-    ((Nat.add_assoc ..).trans (congrArg (_ + ·) List.length_append.symm)))
+  toList_eq :=
+    calc toList (ofCursor c)
+     _ = w₁ ++ toList (ofCursor d) := h₁.toList_eq
+     _ = w₁ ++ (w₂ ++ toList (ofCursor e)) := congrArg (w₁ ++ ·) h₂.toList_eq
+     _ = w₁ ++ w₂ ++ toList (ofCursor e) := (w₁.append_assoc w₂ _).symm
+  drop_eq :=
+    calc drop (ofCursor c) (w₁ ++ w₂).length
+     _ = drop (ofCursor c) (w₁.length + w₂.length) := congrArg (drop (ofCursor c)) List.length_append
+     _ = drop (drop (ofCursor c) w₁.length) w₂.length := drop_add _ _ _
+     _ = drop (ofCursor d) w₂.length := congrArg (drop · w₂.length) h₁.drop_eq
+     _ = ofCursor e := h₂.drop_eq
+  pos_eq :=
+    calc e.pos.toNat
+     _ = d.pos.toNat + w₂.length := h₂.pos_eq
+     _ = c.pos.toNat + w₁.length + w₂.length := congrArg (· + w₂.length) h₁.pos_eq
+     _ = c.pos.toNat + (w₁.length + w₂.length) := Nat.add_assoc ..
+     _ = c.pos.toNat + (w₁ ++ w₂).length := congrArg (_ + ·) List.length_append.symm
 
 /-- Two plain bytes. -/
 theorem Span.step₂ (c : Utf8.Cursor s) (h : c.pos.toNat < s.bytes.size)

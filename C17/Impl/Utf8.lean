@@ -68,8 +68,10 @@ theorem extract_of_decode {a : ByteArray} {i : Nat} {c : Char}
   have hle := ByteArray.le_size_of_utf8DecodeChar?_eq_some hd
   have hs := String.toByteArray_utf8EncodeChar_of_utf8DecodeChar?_eq_some
     (ByteArray.utf8DecodeChar?_eq_utf8DecodeChar?_extract.symm.trans hd)
-  (hs.trans (by simp [ByteArray.extract_extract, Nat.min_eq_left hle])).symm.trans
-    List.utf8Encode_singleton.symm
+  calc a.extract i (i + c.utf8Size)
+   _ = (a.extract i a.size).extract 0 c.utf8Size := by simp [ByteArray.extract_extract, Nat.min_eq_left hle]
+   _ = (String.utf8EncodeChar c).toByteArray := hs.symm
+   _ = [c].utf8Encode := List.utf8Encode_singleton.symm
 
 /-- After a decoded character, the bytes before it still decode. -/
 theorem valid_extract_step {a : ByteArray} {i : Nat} {c : Char} (hv : (a.extract 0 i).IsValidUTF8)
@@ -121,12 +123,18 @@ variable {a : ByteArray} {i : Nat} {hi : i ≤ a.size}
 
 theorem go_of_none (hlt : i < a.size) (hd : a.utf8DecodeChar? i = none) :
     firstError?.go a i hi = some i :=
-  (firstError?.go.eq_1 a i hi).trans ((ite_eq_left hlt).trans (Option.casesEq_none hd))
+  calc firstError?.go a i hi
+   _ = if i < a.size then _ else _ := firstError?.go.eq_1 a i hi
+   _ = (a.utf8DecodeChar? i).casesEq _ _ := ite_eq_left hlt
+   _ = some i := Option.casesEq_none hd
 
 theorem go_of_some {c : Char} (hlt : i < a.size) (hd : a.utf8DecodeChar? i = some c) :
     firstError?.go a i hi =
       firstError?.go a (i + c.utf8Size) (ByteArray.le_size_of_utf8DecodeChar?_eq_some hd) :=
-  (firstError?.go.eq_1 a i hi).trans ((ite_eq_left hlt).trans (Option.casesEq_some hd))
+  calc firstError?.go a i hi
+   _ = if i < a.size then _ else _ := firstError?.go.eq_1 a i hi
+   _ = (a.utf8DecodeChar? i).casesEq _ _ := ite_eq_left hlt
+   _ = firstError?.go a (i + c.utf8Size) _ := Option.casesEq_some hd
 
 theorem go_of_ge (h : ¬i < a.size) : firstError?.go a i hi = none :=
   (firstError?.go.eq_1 a i hi).trans (ite_eq_right h)
@@ -236,15 +244,22 @@ theorem loop_eq {a : ByteArray} {hs : a.size < USize.size} :
   firstErrorFast.loop.induct_unfolding a hs
     (motive := fun i hi r => firstError?.go a i.toNat hi = r)
     (fun i _ _ hlt hb ih =>
-      (go_of_some hlt (utf8DecodeChar?_of_lt hlt hb)).trans $
-        (go_congr $ (congrArg (i.toNat + ·) (utf8Size_ofUInt8 hb)).trans
-          (toNat_succ_of_lt hs hlt).symm).trans ih)
+      calc firstError?.go a i.toNat _
+       _ = firstError?.go a (i.toNat + (Char.ofUInt8 _).utf8Size) _ :=
+        go_of_some hlt (utf8DecodeChar?_of_lt hlt hb)
+       _ = firstError?.go a (i + 1).toNat _ :=
+        go_congr $ (congrArg (i.toNat + ·) (utf8Size_ofUInt8 hb)).trans (toNat_succ_of_lt hs hlt).symm
+       _ = firstErrorFast.loop a hs (i + 1) _ := ih)
     (fun i _ _ hlt _ ih => (a.utf8DecodeChar? i.toNat).casesEq
       (fun hd => (Option.casesEq_none hd).symm.subst (motive := (_ = ·)) (go_of_none hlt hd))
       (fun c hd =>
-        (go_of_some hlt hd).trans $
-          (go_congr (toNat_add_of_le hs (ByteArray.le_size_of_utf8DecodeChar?_eq_some hd)).symm).trans $
-          (Option.casesEq_some hd).symm.subst (motive := (_ = ·)) (ih c hd)))
+        calc firstError?.go a i.toNat _
+         _ = firstError?.go a (i.toNat + c.utf8Size) _ := go_of_some hlt hd
+         _ = firstError?.go a (i + c.utf8Size.toUSize).toNat _ :=
+          go_congr (toNat_add_of_le hs (ByteArray.le_size_of_utf8DecodeChar?_eq_some hd)).symm
+         _ = firstErrorFast.loop a hs (i + c.utf8Size.toUSize) _ := ih c hd
+         _ = (a.utf8DecodeChar? i.toNat).casesEq (fun _ => some i.toNat)
+            (fun c _ => firstErrorFast.loop a hs (i + c.utf8Size.toUSize) _) := Eq.symm (Option.casesEq_some hd)))
     (fun _ _ h => go_of_ge $ h ∘ (ByteArray.lt_usize_iff hs).mpr)
 
 @[csimp]

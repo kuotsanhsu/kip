@@ -126,9 +126,12 @@ theorem Step.not_whiteSpace (x : Step header s) {c w} (h : toList x.space.after 
   have hs : WhiteSpaces (x.space.text ++ [c]) := fun d hd =>
     (List.mem_append.mp hd).elim (x.space.take_offset d) fun hd =>
       Eq.subst (motive := WhiteSpace) (List.eq_of_mem_singleton hd).symm hc
-  have hl := (x.space.longest.max_some hs (r' := w)
-    ((x.space.text_append.symm.trans (congrArg (x.space.text ++ ·) h)).trans
-      (List.append_assoc x.space.text [c] w).symm)).length_le
+  have e :=
+    calc toList s
+     _ = x.space.text ++ toList x.space.after := x.space.text_append.symm
+     _ = x.space.text ++ c :: w := congrArg (x.space.text ++ ·) h
+     _ = x.space.text ++ [c] ++ w := (List.append_assoc x.space.text [c] w).symm
+  have hl := (x.space.longest.max_some hs e).length_le
   Nat.not_succ_le_self w.length (Eq.subst (motive := fun l => l.length ≤ w.length) h hl)
 
 /-- `step` reads a lexeme after the white space, unless at the end. -/
@@ -145,8 +148,10 @@ theorem element_eq_none_iff :
 public
 theorem Step.text_append (x : Step header s) {l} (_ : x.element = some l) :
     x.space.text ++ l.text ++ toList l.after = toList s :=
-  (List.append_assoc ..).trans $
-    (congrArg (x.space.text ++ ·) l.text_append).trans x.space.text_append
+  calc x.space.text ++ l.text ++ toList l.after
+   _ = x.space.text ++ (l.text ++ toList l.after) := List.append_assoc ..
+   _ = x.space.text ++ toList x.space.after := congrArg (x.space.text ++ ·) l.text_append
+   _ = toList s := x.space.text_append
 
 end
 

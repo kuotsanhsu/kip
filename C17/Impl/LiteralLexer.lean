@@ -82,9 +82,12 @@ def escapedSequence (P : Char → Prop) [DecidablePred P] [CharClass P]
     Lexer (Plus fun w => Single P w ∨ EscapeSequence w) :=
   let x := (sat P).orElse escape rfl hd
   (x.seq (starOr P escape rfl (· == '\\') (hd := hd) (hff := rfl)
-    (gRun := escapeRunN)) rfl).subst fun _ =>
-    (((Plus.iff_star' EscapeSequence.not_nil).trans (and_congr_left' (escape.star_iff hP))).trans
-      (Star.cons_iff (x.not_nil rfl))).symm
+    (gRun := escapeRunN)) rfl).subst fun w => Iff.symm $
+    calc Plus (fun w => Single P w ∨ EscapeSequence w) w
+     _ ↔ Star (fun w => Single P w ∨ EscapeSequence w) w ∧ w ≠ [] := Plus.iff_star' EscapeSequence.not_nil
+     _ ↔ Star (fun w => Single P w ∨ escape.Lang w) w ∧ w ≠ [] := and_congr_left' (escape.star_iff hP)
+     _ ↔ ∃ u v, (Single P u ∨ escape.Lang u) ∧ Star (fun w => Single P w ∨ escape.Lang w) v ∧ w = u ++ v :=
+      Star.cons_iff (x.not_nil rfl)
 
 /-! ## Character constants (6.4.4.4) and string literals (6.4.5) -/
 

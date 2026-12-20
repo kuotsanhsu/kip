@@ -113,11 +113,14 @@ theorem munch_afterClose (l : List Char) :
 /-- No word of `Tail` continues another. -/
 public
 theorem Tail.stop {w c x} : Tail w → Tail (w ++ c :: x) → False
-  | ⟨s, e, hs⟩, ⟨_, e', hs'⟩ =>
-    nomatch (afterClose_of (r := c :: x) hs).symm.trans (Eq.subst
-      (motive := fun u => afterClose u = some [])
-      ((e'.symm.trans (congrArg (· ++ c :: x) e)).trans (List.append_assoc s ['*', '/'] (c :: x)))
-      (afterClose_of hs'))
+  | ⟨s, e, hs⟩, ⟨s', e', hs'⟩ =>
+    have :=
+      calc s' ++ ['*', '/']
+       _ = w ++ c :: x := e'.symm
+       _ = s ++ ['*', '/'] ++ c :: x := congrArg (· ++ c :: x) e
+       _ = s ++ '*' :: '/' :: c :: x := List.append_assoc s ['*', '/'] (c :: x)
+    nomatch (afterClose_of (r := c :: x) hs).symm.trans
+      (Eq.subst (motive := fun u => afterClose u = some []) this (afterClose_of hs'))
 
 end BlockComment
 

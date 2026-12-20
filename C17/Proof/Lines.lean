@@ -42,22 +42,28 @@ theorem countNewLines_eq (a : ByteArray) (i j : USize) (n : Nat) :
           (a.data.toList.drop (i.toNat + 1)).take (j.toNat - (i.toNat + 1)) :=
         Eq.subst (motive := fun k => (a.data.toList.drop i.toNat).take k = _) hk
           (congrArg (List.take _) (List.drop_eq_getElem_cons hl))
-      (countNewLines.eq_1 a i j n).trans ((dite_eq_left h).trans (ih.trans
-        (by
-          rw [hs, e, List.count_cons, hu]
-          by_cases hx : a.data.toList[i.toNat] = 10
-          · rw [dite_eq_left hx, ite_eq_left (beq_iff_eq.mpr hx)]
-            exact (Nat.add_right_comm n 1 _).trans (Nat.add_assoc ..)
-          · rw [dite_eq_right hx, ite_eq_right (mt beq_iff_eq.mp hx)]; rfl))))
+      calc countNewLines a i j n
+       _ = countNewLines a (i + 1) j (if _ : a.uget i h.2 = 10 then n + 1 else n) :=
+        (countNewLines.eq_1 a i j n).trans (dite_eq_left h)
+       _ = (if _ : a.uget i h.2 = 10 then n + 1 else n) +
+          ((a.data.toList.drop (i + 1).toNat).take (j.toNat - (i + 1).toNat)).count 10 := ih
+       _ = n + ((a.data.toList.drop i.toNat).take (j.toNat - i.toNat)).count 10 := by
+        rw [hs, e, List.count_cons, hu]
+        by_cases hx : a.data.toList[i.toNat] = 10
+        · rw [dite_eq_left hx, ite_eq_left (beq_iff_eq.mpr hx)]
+          exact (Nat.add_right_comm n 1 _).trans (Nat.add_assoc ..)
+        · rw [dite_eq_right hx, ite_eq_right (mt beq_iff_eq.mp hx)]; rfl)
     (fun i n h =>
       have h' : j.toNat ≤ i.toNat ∨ a.size ≤ i.toNat :=
         if hj : i < j then .inr (Nat.le_of_not_lt fun hlt => h ⟨hj, hlt⟩)
         else .inl $ Nat.le_of_not_lt $ hj ∘ USize.lt_iff_toNat_lt.mpr
-      (countNewLines.eq_1 a i j n).trans ((dite_eq_right h).trans (match h' with
+      calc countNewLines a i j n
+       _ = n := (countNewLines.eq_1 a i j n).trans (dite_eq_right h)
+       _ = n + ((a.data.toList.drop i.toNat).take (j.toNat - i.toNat)).count 10 := match h' with
         | .inl hj => by simp [Nat.sub_eq_zero_of_le hj]
         | .inr hs => by
           simp [List.drop_eq_nil_of_le
-            (Eq.subst (motive := (· ≤ i.toNat)) Array.length_toList.symm hs)])))
+            (Eq.subst (motive := (· ≤ i.toNat)) Array.length_toList.symm hs)])
     i n
 
 /-- What a counter holds: the new-line bytes before its offset. -/
@@ -74,10 +80,18 @@ before `offset`. -/
 public
 theorem LineCounter.advance_line {a : ByteArray} {c : LineCounter} (h : c.Holds a) {offset : USize}
     (hle : c.offset ≤ offset) : (c.advance a offset).Holds a :=
-  (countNewLines_eq a c.offset offset c.line).trans $ (congrArg (· + _) h).trans $
-    (List.count_append ..).symm.trans $ congrArg (List.count 10) $
-      (List.take_add ..).symm.trans $ congrArg (a.data.toList.take ·) $
-        Nat.add_sub_cancel' (USize.le_iff_toNat_le.mp hle)
+  let l := a.data.toList
+  calc countNewLines a c.offset offset c.line
+   _ = c.line + ((l.drop c.offset.toNat).take (offset.toNat - c.offset.toNat)).count 10 :=
+    countNewLines_eq a c.offset offset c.line
+   _ = (l.take c.offset.toNat).count 10 + ((l.drop c.offset.toNat).take (offset.toNat - c.offset.toNat)).count 10 :=
+    congrArg (· + _) h
+   _ = (l.take c.offset.toNat ++ (l.drop c.offset.toNat).take (offset.toNat - c.offset.toNat)).count 10 :=
+    (List.count_append ..).symm
+   _ = (l.take (c.offset.toNat + (offset.toNat - c.offset.toNat))).count 10 :=
+    congrArg (List.count 10) (List.take_add ..).symm
+   _ = (l.take offset.toNat).count 10 :=
+    congrArg (fun k => (l.take k).count 10) (Nat.add_sub_cancel' (USize.le_iff_toNat_le.mp hle))
 
 /-! ## New-line bytes are new-line characters -/
 
@@ -100,9 +114,12 @@ theorem count_utf8Encode : ∀ l : List Char, l.utf8Encode.data.toList.count 10 
   | [] => by simp
   | c :: l =>
     have ih := count_utf8Encode l
-    (congrArg (fun b : ByteArray => b.data.toList.count 10)
-      (List.utf8Encode_cons.trans (congrArg (· ++ _) List.utf8Encode_singleton))).trans
-      (by simp [ih, count_utf8EncodeChar, List.count_cons, Nat.add_comm])
+    calc (c :: l).utf8Encode.data.toList.count 10
+     _ = ([c].utf8Encode ++ l.utf8Encode).data.toList.count 10 :=
+      congrArg (fun b : ByteArray => b.data.toList.count 10) List.utf8Encode_cons
+     _ = ((String.utf8EncodeChar c).toByteArray ++ l.utf8Encode).data.toList.count 10 :=
+      congrArg (fun b : ByteArray => (b ++ l.utf8Encode).data.toList.count 10) List.utf8Encode_singleton
+     _ = (c :: l).count '\n' := by simp [ih, count_utf8EncodeChar, List.count_cons, Nat.add_comm]
 
 /-- A trigraph sequence neither ends in nor stands for a new-line. -/
 theorem trigraph?_ne_nl {c d : Char} (h : trigraph? c = some d) : c ≠ '\n' ∧ d ≠ '\n' := by
@@ -128,8 +145,11 @@ variable {s : Source}
 /-- UTF-8 encoding is one-to-one. -/
 public
 theorem utf8Encode_inj {l m : List Char} (h : l.utf8Encode = m.utf8Encode) : l = m :=
-  String.ofList_inj.mp (String.toByteArray_inj.mp
-    (String.toByteArray_ofList.trans (h.trans String.toByteArray_ofList.symm)))
+  String.ofList_inj.mp $ String.toByteArray_inj.mp $
+    calc (String.ofList l).toByteArray
+     _ = l.utf8Encode := String.toByteArray_ofList
+     _ = m.utf8Encode := h
+     _ = (String.ofList m).toByteArray := String.toByteArray_ofList.symm
 
 /-- The characters before a cursor: the file's bytes before its offset, decoded. -/
 public
@@ -147,12 +167,16 @@ theorem before (c : Cursor s) :
   | ⟨_, pre, hpre⟩ =>
     have hpre : s.bytes.extract 0 c.pos.toNat = pre.utf8Encode :=
       Eq.subst (motive := fun b : ByteArray => b.extract 0 c.pos.toNat = pre.utf8Encode) hb hpre
-    ⟨pre, utf8Encode_inj $ (utf8Encode_toList_start s).trans $ Eq.symm $
-      (List.utf8Encode_append ..).trans $
-        (congr (congrArg HAppend.hAppend hpre.symm) (utf8Encode_toList c)).trans $
-          (ByteArray.extract_eq_extract_append_extract c.pos.toNat (Nat.zero_le _)
-            c.pos_le).symm.trans
-            ByteArray.extract_zero_size, hpre.symm⟩
+    ⟨pre, utf8Encode_inj $
+      calc (toList (start s)).utf8Encode
+       _ = s.bytes := utf8Encode_toList_start s
+       _ = s.bytes.extract 0 s.bytes.size := ByteArray.extract_zero_size.symm
+       _ = s.bytes.extract 0 c.pos.toNat ++ s.bytes.extract c.pos.toNat s.bytes.size :=
+        ByteArray.extract_eq_extract_append_extract c.pos.toNat (Nat.zero_le _) c.pos_le
+       _ = pre.utf8Encode ++ (toList c).utf8Encode :=
+        congr (congrArg HAppend.hAppend hpre) (utf8Encode_toList c).symm
+       _ = (pre ++ toList c).utf8Encode := (List.utf8Encode_append ..).symm,
+      hpre.symm⟩
 
 /-- **Before any cursor, the characters read have as many new-lines as the bytes before its
 offset have bytes 10.** With `count_trigraphs`, these are the new-lines phase 1 read. -/

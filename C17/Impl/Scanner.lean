@@ -363,16 +363,29 @@ theorem element?_eq_ppToken? {c w} (h : toList s = c :: w)
   match next?_eq_some h with
   | ⟨t, ht, ht'⟩ =>
     if hc : c = '/' then match ho : next? t with
-      | none => (Option.casesEq_some ht).trans $ (dite_eq_left hc).trans $
-        (Option.casesEq_none ho).trans (ppTokenFrom?_eq ..)
+      | none =>
+        calc element? header s
+         _ = if _ : c = '/' then _ else _ := Option.casesEq_some ht
+         _ = slash? header s t _ := dite_eq_left hc
+         _ = ppTokenFrom? header s '/' t _ := Option.casesEq_none ho
+         _ = ppToken? header s := ppTokenFrom?_eq ..
       | some (d, _) =>
         have hd : w.head? = some d := (congrArg List.head? ht'.symm).trans
           (congrArg List.head? (toList_of_next? ho))
         have hd₁ : d ≠ '*' := (hn hc).1 ∘ hd.trans ∘ congrArg some
         have hd₂ : d ≠ '/' := (hn hc).2 ∘ hd.trans ∘ congrArg some
-        (Option.casesEq_some ht).trans $ (dite_eq_left hc).trans $ (Option.casesEq_some ho).trans $
-          (dite_eq_right hd₁).trans $ (ite_eq_right hd₂).trans (ppTokenFrom?_eq ..)
-    else (Option.casesEq_some ht).trans $ (dite_eq_right hc).trans (ppTokenFrom?_eq ..)
+        calc element? header s
+         _ = if _ : c = '/' then _ else _ := Option.casesEq_some ht
+         _ = slash? header s t _ := dite_eq_left hc
+         _ = if _ : d = '*' then _ else _ := Option.casesEq_some ho
+         _ = if d = '/' then _ else _ := dite_eq_right hd₁
+         _ = ppTokenFrom? header s '/' t _ := ite_eq_right hd₂
+         _ = ppToken? header s := ppTokenFrom?_eq ..
+    else
+      calc element? header s
+       _ = if _ : c = '/' then _ else _ := Option.casesEq_some ht
+       _ = ppTokenFrom? header s c t ht := dite_eq_right hc
+       _ = ppToken? header s := ppTokenFrom?_eq ..
 
 /-- A preprocessing token that is no quote of the last kind is what `ppToken?` reads. -/
 theorem ppToken?_of_lexeme (t : Lexeme (PreprocessingToken header) s)
@@ -409,9 +422,14 @@ theorem element?_of_lineComment (t : Lexeme LineComment s) {w} (h : toList s = '
   | ⟨_, hu, hu'⟩ => match next?_eq_some hu', Lexer.lineComment.lexeme?_longest t.offset_le
       t.take_offset with
     | ⟨_, hv, _⟩, ⟨t', ht', _⟩ =>
-      (Option.casesEq_some hu).trans $ (dite_eq_left rfl).trans $ (Option.casesEq_some hv).trans $
-        (dite_eq_right (by decide)).trans $ (ite_eq_left rfl).trans $
-        (congrArg _ (Option.mem_def.mp ht')).trans (Subsingleton.elim t' t ▸ rfl)
+      calc element? header s
+       _ = if _ : '/' = '/' then _ else _ := Option.casesEq_some hu
+       _ = slash? header s _ hu := dite_eq_left rfl
+       _ = if _ : '/' = '*' then _ else _ := Option.casesEq_some hv
+       _ = if '/' = '/' then _ else _ := dite_eq_right (by decide)
+       _ = (lineCommentCold s).map .lineComment := ite_eq_left rfl
+       _ = some (.lineComment t') := congrArg _ (Option.mem_def.mp ht')
+       _ = some (.lineComment t) := Subsingleton.elim t' t ▸ rfl
 
 /-- At `/*`, a block comment `t` is the lexeme there. -/
 public
@@ -421,9 +439,13 @@ theorem element?_of_blockComment (t : Lexeme BlockComment s) {w} (h : toList s =
   | ⟨_, hu, hu'⟩ => match next?_eq_some hu', Lexer.blockComment.lexeme?_longest t.offset_le
       t.take_offset with
     | ⟨_, hv, _⟩, ⟨t', ht', _⟩ =>
-      (Option.casesEq_some hu).trans $ (dite_eq_left rfl).trans $ (Option.casesEq_some hv).trans $
-        (dite_eq_left rfl).trans $ (Option.casesEq_some (Option.mem_def.mp ht')).trans $
-        Subsingleton.elim t' t ▸ rfl
+      calc element? header s
+       _ = if _ : '/' = '/' then _ else _ := Option.casesEq_some hu
+       _ = slash? header s _ hu := dite_eq_left rfl
+       _ = if _ : '*' = '*' then _ else _ := Option.casesEq_some hv
+       _ = blockOrPartial header s _ _ := dite_eq_left rfl
+       _ = some (.blockComment t') := Option.casesEq_some (Option.mem_def.mp ht')
+       _ = some (.blockComment t) := Subsingleton.elim t' t ▸ rfl
 
 /-- At `/*` with no closing `*/`, a partial comment is the lexeme there. -/
 public
@@ -433,8 +455,14 @@ theorem element?_of_partialComment {w} (h : toList s = '/' :: '*' :: w)
   match next?_eq_some h with
   | ⟨_, hu, hu'⟩ => match next?_eq_some hu' with
     | ⟨_, hv, _⟩ =>
-      (congrArg (Option.map Element.kind) $ (Option.casesEq_some hu).trans $ (dite_eq_left rfl).trans $
-        (Option.casesEq_some hv).trans $ (dite_eq_left rfl).trans (Option.casesEq_none hb)).trans rfl
+      have :=
+        calc element? header s
+         _ = if _ : '/' = '/' then _ else _ := Option.casesEq_some hu
+         _ = slash? header s _ hu := dite_eq_left rfl
+         _ = if _ : '*' = '*' then _ else _ := Option.casesEq_some hv
+         _ = blockOrPartial header s _ _ := dite_eq_left rfl
+         _ = some (.partialComment _) := Option.casesEq_none hb
+      congrArg (Option.map Element.kind) this
 
 end
 
