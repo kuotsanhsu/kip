@@ -15,7 +15,7 @@ def commas (n : Nat) : String :=
     match cs with
     | [] => []
     | c :: cs => if k > 0 && k % 3 == 0 then c :: ',' :: go cs (k - 1) else c :: go cs (k - 1)
-  String.ofList (go s.toList (s.length - 1))
+  String.ofList $ go s.toList (s.length - 1)
 
 def padLeft (s : String) (n : Nat) : String := "".pushn ' ' (n - s.length) ++ s
 def padRight (s : String) (n : Nat) : String := s ++ "".pushn ' ' (n - s.length)
@@ -37,9 +37,9 @@ def instructions (bin : String) (args : Array String) : IO Nat := do
   let callgrind := #["--tool=callgrind", "--callgrind-out-file=/dev/null"]
   let out ← IO.Process.output { cmd := "valgrind", args := callgrind ++ #[bin] ++ args }
   let some line := (out.stderr.splitOn "\n").find? (·.contains "Collected")
-    | throw (IO.userError s!"valgrind: no count for {bin} {args}\n{out.stderr}")
-  let some n := (line.splitOn ":").getLast!.trimAscii.toString.toNat?
-    | throw (IO.userError s!"valgrind: cannot read {line}")
+    | throw $ IO.userError s!"valgrind: no count for {bin} {args}\n{out.stderr}"
+  let some n := (line.splitOn ":").getLast? >>= fun s => s.trimAscii.toString.toNat?
+    | throw $ IO.userError s!"valgrind: cannot read {line}"
   return n
 
 /-- Nanoseconds for one run of `bin`, its output thrown away. -/
@@ -58,6 +58,13 @@ def dropTime (line : String) : String :=
 def dump (bin : String) (args : Array String) : IO String := do
   let out ← IO.Process.output { cmd := bin, args := #["--dump"] ++ args }
   return "\n".intercalate ((out.stdout.splitOn "\n").map dropTime) ++ out.stderr
+
+/-- Write `bytes` to `path` via a sibling temporary file and `rename`, so concurrent readers or a
+mid-write crash never observe a truncated file. -/
+def writeBinFileAtomic (path : System.FilePath) (bytes : ByteArray) : IO Unit := do
+  let tmp : System.FilePath := s!"{path}.tmp"
+  IO.FS.writeBinFile tmp bytes
+  IO.FS.rename tmp path
 
 /-! ## Builds -/
 

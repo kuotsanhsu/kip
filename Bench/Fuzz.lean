@@ -58,7 +58,8 @@ def mutateOnce (corpus : Array ByteArray) (seed : ByteArray) (maxSize : Nat) : G
       if len == 0 then pure ⟨#[← pick edgeBytes]⟩
       else do
         let i ← below len
-        pure $ seed.set! i (← pick edgeBytes)
+        let b ← pick edgeBytes
+        pure $ if h : i < seed.size then seed.set i b else seed
     | 5 =>
       if len == 0 then pure seed
       else do
@@ -93,9 +94,10 @@ def mutate (corpus : Array ByteArray) (seed : ByteArray) (maxSize : Nat) : Gen B
 /-- Shrink a diverging input via `ddmin` (lines → lexeme/splice chunks → bytes). -/
 def shrinkDivergence (input : ByteArray) : IO ByteArray := do
   let fails ← memoizeBytes (pure ∘ diverges)
-  let ls ← ddmin (fun xs => fails (joinBytes xs)) (lines input)
-  let ts ← ddmin (fun xs => fails (joinBytes xs)) (tokenChunks (joinBytes ls))
-  let bs ← ddmin (fun xs => fails ⟨xs⟩) (joinBytes ts).data
+  let joinFails := fails ∘ joinBytes
+  let ls ← ddmin joinFails (lines input)
+  let ts ← ddmin joinFails (tokenChunks $ joinBytes ls)
+  let bs ← ddmin (fails ∘ ByteArray.mk) (joinBytes ts).data
   return ⟨bs⟩
 
 end Bench.Fuzz

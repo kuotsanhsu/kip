@@ -45,9 +45,7 @@ variable {ρ : Type} [FiniteStream ρ Char] {k : Nat}
 
 @[inline]
 def Counted.next? (s : Counted k ρ) : Option (Char × Counted k ρ) :=
-  tick k (match FiniteStream.next? s.inner with
-    | none => none
-    | some (c, t) => some (c, ⟨t⟩))
+  tick k $ (FiniteStream.next? s.inner).map fun (c, t) => (c, ⟨t⟩)
 
 instance : FiniteStream (Counted k ρ) Char where
   next? := Counted.next?
@@ -55,7 +53,7 @@ instance : FiniteStream (Counted k ρ) Char where
   toList_eq s := by
     rw [toList_eq s.inner]; unfold Counted.next? tick; cases FiniteStream.next? s.inner <;> rfl
 
-instance [ByteOffset ρ] : ByteOffset (Counted k ρ) := ⟨fun t => byteOffset t.inner⟩
+instance [ByteOffset ρ] : ByteOffset (Counted k ρ) := ⟨byteOffset ∘ Counted.inner⟩
 
 /-- Phases 1 and 2 with a counter under each layer. -/
 abbrev Stack (s : Utf8.Source) :=
@@ -98,7 +96,10 @@ def elementKind : Element.Kind → Nat
   | .looseLiteral => 5
 
 /-- `b - a`, layer by layer. -/
-def delta (a b : Array Nat) : Array Nat := (a.zip b).map fun (x, y) => y - x
+def delta (a b : Array Nat) : Array Nat := (b.zip a).map Nat.sub.uncurry
+
+/-- `b[2] - a[2]`, panic-free. -/
+def layer2 (a b : Array Nat) : Nat := b[2]?.getD 0 - a[2]?.getD 0
 
 def Reads.addDriver (r : Reads) (d : Array Nat) : Reads :=
   { r with driver := (r.driver.zip d).map Nat.add.uncurry }
@@ -110,7 +111,7 @@ counted apart, and the spellings come from the file's bytes, not from the counte
 def readsLoop {s : Utf8.Source} (top : Nat) (d : Directive) (p : Stack s) (c : Array Nat)
     (r : Reads) : Reads :=
   let (space, c₁) := snapshot (Phase3.space p)
-  let r := r.add 0 (c₁[2]! - c[2]!) space.offset "" top
+  let r := r.add 0 (layer2 c c₁) space.offset "" top
   let q := space.after
   let (d, c₂) := snapshot $
     if d matches .start then d
@@ -121,12 +122,12 @@ def readsLoop {s : Utf8.Source} (top : Nat) (d : Directive) (p : Stack s) (c : A
   let (e, c₃) := snapshot (FiniteStream.element? (d matches .include) q)
   match e with
   | none =>
-    let r := r.add 6 (c₃[2]! - c₂[2]!) 0 "" top
+    let r := r.add 6 (layer2 c₂ c₃) 0 "" top
     { r with total := delta r.driver c₃ }
   | some x =>
     let i := (byteOffset q).toNat
     let text := String.fromUTF8? (s.bytes.extract i (min (i + 40) (byteOffset x.after).toNat))
-    let r := r.add (elementKind x.kind) (c₃[2]! - c₂[2]!) x.toPos.offset (text.getD "") top
+    let r := r.add (elementKind x.kind) (layer2 c₂ c₃) x.toPos.offset (text.getD "") top
     let ((d, _), c₄) := snapshot (d.after x, x.undefined.length)
     readsLoop top d x.after c₄ (r.addDriver (delta c₃ c₄))
 termination_by (toList p).length
@@ -141,6 +142,6 @@ def reads (bytes : ByteArray) (top : Nat) : IO (Except String Reads) := do
     readCounts.set #[0, 0, 0]
     let (_, once) := snapshot (FiniteStream.drop (Stack.start s) (s.bytes.size + 1))
     readCounts.set #[0, 0, 0]
-    return .ok (readsLoop top .start (Stack.start s) #[0, 0, 0] { once })
+    return .ok $ readsLoop top .start (Stack.start s) #[0, 0, 0] { once }
 
 end Bench

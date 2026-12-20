@@ -38,17 +38,14 @@ def corpusModel : String := "\
 The cases are the files of DIR, in the order of their names, that --only keeps: those that
 `c17bench gen` writes, and any other file put there (SQLite's amalgamation, say)."
 
-/-- `--dump` output of `bin`, standard error after standard output, without the `, N ms` at the end
-of a summary line (the times that builds older than `c17scan --time` print). -/
-def dumpOutput (bin : String) (args : Array String) : IO String := dump bin args
-
 /-- A build's label in tables: `NAME` for `…/NAME/.lake/build/bin/c17scan`, `DIR/c17scan` for
 another file named `c17scan`, else the file's name. -/
 def label (bin : String) : String :=
-  let parts := ((bin.splitOn "/").filter (· ≠ "")).toArray
-  if parts.size ≥ 5 && parts[parts.size - 4]! == ".lake" then parts[parts.size - 5]!
-  else if parts.size ≥ 2 && parts.back? == some "c17scan" then s!"{parts[parts.size - 2]!}/c17scan"
-  else parts.back?.getD bin
+  match ((bin.splitOn "/").filter (· ≠ "")).reverse with
+  | _ :: _ :: _ :: ".lake" :: name :: _ => name
+  | "c17scan" :: dir :: _ => s!"{dir}/c17scan"
+  | last :: _ => last
+  | [] => bin
 
 /-! ## `gen` -/
 
@@ -132,19 +129,19 @@ def profileRun (a : ProfileArgs) : IO UInt32 := do
         IO.println s!"{padRight name 22} unexpected valid UTF-8{if a.check then "  FAIL" else ""}"
       else
         let lex := pr.lexemes.foldl (· + ·) 0
-        let fast := Route.all.foldl (fun n r => if r.fast then n + pr.lexemes[r.index]! else n) 0
+        let fast := Route.all.foldl (fun n r => if r.fast then n + pr.getLex r else n) 0
         let bytes := pr.bytes.foldl (· + ·) 0
         let share (n total : Nat) := n * 100 / max total 1
-        let top := (Route.all.qsort fun r s => pr.lexemes[r.index]! > pr.lexemes[s.index]!).toList
-        let tops := (top.take 4).filter (pr.lexemes[·.index]! > 0) |>.map fun r =>
-          s!"{r.name} {share pr.lexemes[r.index]! lex}%/{share pr.bytes[r.index]! bytes}%"
+        let top := (Route.all.qsort fun r s => pr.getLex r > pr.getLex s).toList
+        let tops := (top.take 4).filter (pr.getLex · > 0) |>.map fun r =>
+          s!"{r.name} {share (pr.getLex r) lex}%/{share (pr.getBytes r) bytes}%"
         let verdict ← match expectations.find? (·.1 == name) with
           | some (_, rs, want) =>
             let got := pr.percent rs
             if got ≥ want then pure s!"  ok {rs.map Route.name} {got}% ≥ {want}%"
             else do failed := failed + 1; pure s!"  FAIL {rs.map Route.name} {got}% < {want}%"
           | none => pure ""
-        let fastShare := padLeft (toString (share fast lex)) 4
+        let fastShare := padLeft (toString $ share fast lex) 4
         IO.println s!"{padRight name 22} {padLeft (commas lex) 9} {fastShare}%  \
           {", ".intercalate tops}{if a.check then verdict else ""}"
   return if a.check && failed > 0 then 1 else 0
@@ -182,21 +179,20 @@ def instr (a : BuildsArgs) : IO UInt32 := do
   let startup ← IO.FS.withTempFile fun _ empty => a.bins.mapM fun b =>
     instructions b #[empty.toString]
   IO.println s!"{padRight "(startup)" 22} {padRight "" 5} \
-    {" ".intercalate (startup.toList.map fun c => padLeft (commas c) 15)}"
+    {" ".intercalate $ startup.toList.map fun c => padLeft (commas c) 15}"
   let mut logs : Array (Array Float) := #[#[], #[]]
   for path in ← a.corpus.files do
     for (mode, extra, k) in [("fast", #[], 0), ("model", #["--model"], 1)] do
-      let mut counts := #[]
-      for b in a.bins do counts := counts.push (← instructions b (extra.push path.toString))
-      let r := counts.back!.toFloat / counts[0]!.toFloat
+      let counts ← a.bins.mapM fun b => instructions b (extra.push path.toString)
+      let r := (counts.back?.getD 0).toFloat / (max (counts[0]?.getD 1) 1).toFloat
       logs := logs.modify k (·.push r.log)
       IO.println s!"{padRight (path.fileName.getD "") 22} {padRight mode 5} \
-        {" ".intercalate (counts.toList.map fun c => padLeft (commas c) 15)}  \
+        {" ".intercalate $ counts.toList.map fun c => padLeft (commas c) 15}  \
         {padLeft (signedPercent r) 7}"
   for (mode, k) in [("fast", 0), ("model", 1)] do
-    let ls := logs[k]!
+    let ls := logs[k]?.getD #[]
     if ls.size > 0 then
-      let mean := Float.exp (ls.foldl (· + ·) 0 / ls.size.toFloat)
+      let mean := Float.exp $ ls.foldl (· + ·) 0 / ls.size.toFloat
       IO.println s!"geometric mean, {mode}: {signedPercent mean}"
   return 0
 
@@ -221,11 +217,13 @@ def wall (a : BuildsArgs) : IO UInt32 := do
     for (mode, extra) in [("fast", #[]), ("model", #["--model"])] do
       let mut times : Array (Array Nat) := .replicate a.bins.size #[]
       for _ in [0:a.runs] do
-        for i in [0:a.bins.size] do
-          times := times.modify i (·.push (← wallTime a.bins[i]! (extra.push path.toString)))
+        for h : i in [0:a.bins.size] do
+          times := times.modify i (·.push (← wallTime a.bins[i] (extra.push path.toString)))
       let cells := times.toList.map fun ts =>
         let ts := ts.qsort (· < ·)
-        s!"{padLeft (milli (ts[0]! / 1000)) 8} {padLeft (milli (ts[ts.size / 2]! / 1000)) 8} ms"
+        let lo := ts[0]?.getD 0 / 1000
+        let med := ts[ts.size / 2]?.getD 0 / 1000
+        s!"{padLeft (milli lo) 8} {padLeft (milli med) 8} ms"
       IO.println s!"{padRight (path.fileName.getD "") 22} {padRight mode 5} min/median \
         {" | ".intercalate cells}"
   return 0
@@ -250,9 +248,9 @@ def dumpRun (a : BuildsArgs) : IO UInt32 := do
   for path in ← a.corpus.files do
     for extra in [#[], #["--model"]] do
       let args := extra.push path.toString
-      if (← dumpOutput x args) != (← dumpOutput y args) then
+      if (← dump x args) != (← dump y args) then
         IO.println s!"differ: {path} {extra}"; differ := differ + 1
-  IO.println (if differ == 0 then "dumps: identical" else s!"dumps: {differ} differ")
+  IO.println $ if differ == 0 then "dumps: identical" else s!"dumps: {differ} differ"
   return if differ == 0 then 0 else 1
 
 /-! ## `shrink` -/
@@ -287,15 +285,12 @@ Exit status 0 when FILE failed and the result is written, 1 when FILE does not f
   init := {}
   opts := [
     .nat "slower" "PCT" "the failure is a slowdown of at least PCT percent"
-      fun a p => { a with slower := some p },
+      ({ · with slower := some · }),
     .nat "min-diff" "N" "with --slower, also require at least N extra instructions (0)"
-      fun a n => { a with minDiff := n },
-    .flag "model" "test the --model mode instead of the fast path"
-      fun a => { a with model := true },
-    .flag "bytes" "after the lines, remove single bytes"
-      fun a => { a with bytes := true },
-    .text "out" "FILE" "where to write the result (FILE.shrunk)"
-      fun a o => { a with out := some o }]
+      ({ · with minDiff := · }),
+    .flag "model" "test the --model mode instead of the fast path" ({ · with model := true }),
+    .flag "bytes" "after the lines, remove single bytes" ({ · with bytes := true }),
+    .text "out" "FILE" "where to write the result (FILE.shrunk)" ({ · with out := some · })]
   args := { value := "BIN", usage? := some "BIN [BIN] FILE", min := 2, max := some 3,
             help := "one or two c17scan builds, then the FILE that fails",
             add := fun a w => .ok { a with words := a.words.push w } }
@@ -312,35 +307,36 @@ def shrinkFails (a : ShrinkArgs) (bins : Array String) (startup : Array Nat) (pa
   let mode := if a.model then #["--model"] else #[]
   match a.slower, bins with
   | some pct, #[x, y] =>
-    let cx := (← instructions x (mode.push path)) - startup[0]!
-    let cy := (← instructions y (mode.push path)) - startup[1]!
+    let cx := (← instructions x (mode.push path)) - startup[0]?.getD 0
+    let cy := (← instructions y (mode.push path)) - startup[1]?.getD 0
     return cy * 100 ≥ cx * (100 + pct) && cy ≥ cx + a.minDiff
   | _, #[x] => return (← dump x #[path]) != (← dump x #["--model", path])
   | _, #[x, y] => return (← dump x (mode.push path)) != (← dump y (mode.push path))
   | _, _ => return false
 
 def shrink (a : ShrinkArgs) : IO UInt32 := do
-  let file := a.words.back!
+  let some file := a.words.back? | return 2
   let bins := a.words.pop
   let original ← IO.FS.readBinFile file
   IO.FS.withTempFile fun _ path => do
     let startup ← if a.slower.isSome then
         IO.FS.withTempFile fun _ empty => bins.mapM fun b => instructions b #[empty.toString]
       else pure #[]
-    let fails ← memoizeBytes (shrinkFails a bins startup path.toString)
+    let fails ← memoizeBytes $ shrinkFails a bins startup path.toString
     unless ← fails original do
       IO.eprintln s!"c17bench shrink: {file} does not fail"
       return 1
     IO.println s!"{file}: {original.size} bytes, {(lines original).size} lines, fails"
-    let mut best := lines original
-    best ← ddmin (fun ls => do
-      let ok ← fails (joinBytes ls)
-      if ok then IO.println s!"  {(joinBytes ls).size} bytes, {ls.size} lines"
-      return ok) best
+    let best ← ddmin (fun ls => do
+      let bs := joinBytes ls
+      let ok ← fails bs
+      if ok then IO.println s!"  {bs.size} bytes, {ls.size} lines"
+      return ok) (lines original)
     let toks ← ddmin (fun ts => do
-      let ok ← fails (joinBytes ts)
-      if ok then IO.println s!"  {(joinBytes ts).size} bytes, {ts.size} chunks"
-      return ok) (tokenChunks (joinBytes best))
+      let bs := joinBytes ts
+      let ok ← fails bs
+      if ok then IO.println s!"  {bs.size} bytes, {ts.size} chunks"
+      return ok) (tokenChunks $ joinBytes best)
     let mut result := joinBytes toks
     if a.bytes then
       let bs ← ddmin (fun bs => do
@@ -349,10 +345,10 @@ def shrink (a : ShrinkArgs) : IO UInt32 := do
         return ok) result.data
       result := ⟨bs⟩
     let out := a.out.getD s!"{file}.shrunk"
-    IO.FS.writeBinFile out result
+    writeBinFileAtomic out result
     IO.println s!"{out}: {result.size} bytes"
     if result.size < 1000 then
-      IO.println (String.fromUTF8? result |>.getD "(not UTF-8)")
+      IO.println $ (String.fromUTF8? result).getD "(not UTF-8)"
     return 0
 
 /-! ## `ir` -/
@@ -367,8 +363,9 @@ def irCmd : Cli.Command IrArgs where
   name := "c17bench ir"
   summary := "the C that Lean emits, by declaration: size, allocations, closure and generic calls"
   model := "\
-DIR is a Lake ir directory, as .lake/build/ir. Every C function there that is the project's (its
-name starts lp_kip_ or lp_c17_) is read, and named by its Lean declaration. For each, the report counts:
+DIR is a Lake ir directory, as .lake/build/ir. The package symbol prefix (as lp_kip_) is extracted
+programmatically from DIR/Bench/Ir.c when present (falling back to lp_kip_ / lp_c17_). Every
+matching C function is read and named by its Lean declaration. For each, the report counts:
   lines;
   allocations: lean_alloc_ctor, lean_alloc_closure, and boxed USize, UInt64 and Float;
   closure calls: lean_apply_N, a call through a function pointer;
@@ -384,10 +381,9 @@ one, else 0: a specialized copy that calls generic code is the regression to cat
 module's own generic definitions are not run by the executable."
   init := {}
   opts := [
-    .nat "top" "N" "how many functions to list (12)" fun a n => { a with top := n },
-    .text "only" "TEXT" "only modules whose path contains TEXT" fun a t => { a with only := t },
-    .flag "check" "fail if a specialized function makes a generic call"
-      fun a => { a with check := true }]
+    .nat "top" "N" "how many functions to list (12)" ({ · with top := · }),
+    .text "only" "TEXT" "only modules whose path contains TEXT" ({ · with only := · }),
+    .flag "check" "fail if a specialized function makes a generic call" ({ · with check := true })]
   args := { value := "DIR", min := 1, max := some 2,
             help := "a Lake ir directory; a second one to compare with the first",
             add := fun a d => .ok { a with dirs := a.dirs.push d } }
@@ -398,32 +394,35 @@ def irTotals (fs : Array CFun) : Nat × Nat × Nat × Nat × Nat :=
     (n + 1, l + f.lines, a + f.allocs, c + f.closureCalls, g + f.generic)
 
 def irModules (fs : Array CFun) : Array String :=
-  (fs.foldl (init := #[]) fun ms f => if ms.contains f.module then ms else ms.push f.module)
+  fs.foldl (init := #[]) fun ms f => if ms.contains f.module then ms else ms.push f.module
 
 def ir (a : IrArgs) : IO UInt32 := do
-  let keep (fs : Array CFun) := fs.filter fun f => a.only.isEmpty || (f.module.splitOn a.only).length > 1
+  let keep (fs : Array CFun) :=
+    fs.filter fun f => a.only.isEmpty || (f.module.splitOn a.only).length > 1
   let builds ← a.dirs.mapM fun d => return keep (← irFunctions ⟨d⟩)
-  let mods := irModules (builds.foldl (· ++ ·) #[])
-  let rows := mods.map fun m => (m, builds.map fun fs => irTotals (fs.filter (·.module == m)))
-  let rows := rows.qsort fun x y => (x.2.back!.2.1) > (y.2.back!.2.1)
+  let mods := irModules $ builds.foldl (· ++ ·) #[]
+  let rows := mods.map fun m => (m, builds.map fun fs => irTotals $ fs.filter (·.module == m))
+  let lastLines (ts : Array (Nat × Nat × Nat × Nat × Nat)) := (ts.back?.map (·.2.1)).getD 0
+  let rows := rows.qsort fun x y => lastLines x.2 > lastLines y.2
   IO.println s!"{"module".pushn ' ' 36} fns   lines  allocs closures generic"
   for (m, ts) in rows do
     for (t, k) in ts.zipIdx do
       let (n, l, al, c, g) := t
       let tag := if ts.size > 1 then s!" [{k + 1}]" else ""
       IO.println s!"{(m ++ tag).pushn ' ' (40 - (m ++ tag).length)}{n}\t{l}\t{al}\t{c}\t{g}"
-  let fs := builds.back!
+  let fs := builds.back?.getD #[]
   if builds.size == 1 then
     IO.println s!"\nlargest {a.top} functions: lines, allocations, closure calls, generic calls"
     for f in (fs.qsort (·.lines > ·.lines)).extract 0 a.top do
       IO.println s!"  {f.lines}\t{f.allocs}\t{f.closureCalls}\t{f.generic}\t{f.name}  ({f.module})"
   else
-    let old := builds[0]!
+    let old := builds[0]?.getD #[]
     let size (xs : Array CFun) (n : String) := (xs.filter (·.name == n)).foldl (· + ·.lines) 0
-    let names := irModules ((old ++ fs).map fun f => { f with module := f.name })
+    let names := irModules $ (old ++ fs).map fun f => { f with module := f.name }
     let deltas := names.map fun n => (n, size old n, size fs n)
+    let diff (x y : Nat) := max (x - y) (y - x)
     let moved := (deltas.filter fun (_, x, y) => x != y).qsort fun (_, x, y) (_, u, v) =>
-      (if x > y then x - y else y - x) > (if u > v then u - v else v - u)
+      diff x y > diff u v
     IO.println s!"\n{moved.size} functions changed size; the {a.top} that changed most (lines):"
     for (n, x, y) in moved.extract 0 a.top do
       IO.println s!"  {x} -> {y}\t{n}"
@@ -457,7 +456,7 @@ default) of all cases with the most reads beyond their length. These are counts 
 same on every run."
   init := {}
   opts := corpusOpts (·.corpus) ({ · with corpus := · }) ++
-    [.nat "top" "N" "how many lexemes to list (5)" fun a n => { a with top := n }]
+    [.nat "top" "N" "how many lexemes to list (5)" ({ · with top := · })]
 
 /-- `n / d` with two decimals. -/
 def ratio (n d : Nat) : String :=
@@ -474,17 +473,21 @@ def readsRun (a : ReadsArgs) : IO UInt32 := do
     match ← reads (← IO.FS.readBinFile path) a.top with
     | .error e => IO.println s!"{padRight name 22} {e}"
     | .ok r =>
+      let kindAt (i : Nat) := r.kinds[i]?.getD (0, 0, 0)
       let excess (k : Nat × Nat × Nat) := k.2.2 - k.2.1
       let lexers := r.kinds.foldl (· + ·.2.2) 0
-      let lexemes := r.kinds.foldl (· + ·.1) 0 - r.kinds[0]!.1 - r.kinds[6]!.1
+      let lexemes := r.kinds.foldl (· + ·.1) 0 - (kindAt 0).1 - (kindAt 6).1
       let k := (List.range 7).foldl (init := 0) fun b i =>
-        if excess r.kinds[i]! > excess r.kinds[b]! then i else b
+        if excess (kindAt i) > excess (kindAt b) then i else b
       let all := lexers - r.chars
+      let o0 := r.once[0]?.getD 0
+      let o1 := r.once[1]?.getD 0
+      let o2 := r.once[2]?.getD 0
       IO.println s!"{padRight name 22} {padLeft (toString r.chars) 8} \
-        {padLeft (toString lexemes) 8}  {padLeft (ratio lexers r.once[2]!) 6} \
-        {padLeft (ratio r.driver[2]! r.once[2]!) 5}  {padLeft (ratio r.total[1]! r.once[1]!) 6}  \
-        {padLeft (ratio r.total[0]! r.once[0]!) 6}  {kindNames[k]!} \
-        {ratio (excess r.kinds[k]! * 100) all}%"
+        {padLeft (toString lexemes) 8}  {padLeft (ratio lexers o2) 6} \
+        {padLeft (ratio (r.driver[2]?.getD 0) o2) 5}  {padLeft (ratio (r.total[1]?.getD 0) o1) 6}  \
+        {padLeft (ratio (r.total[0]?.getD 0) o0) 6}  {kindNames[k]?.getD "?"} \
+        {ratio (excess (kindAt k) * 100) all}%"
       let named := r.worst.map fun ((e, x, l, t) : Nat × Nat × Nat × String) =>
         (e, x, l, t, name)
       worst := (worst ++ named).qsort (·.1 > ·.1)
@@ -525,10 +528,9 @@ right-hand side of `|`-joined patterns is elaborated once for each, as are the t
 Times are measured: they change by a few percent from run to run, and the trace adds to them."
   init := {}
   opts := [
-    .nat "min" "MS" "the profiler's threshold, in milliseconds (10)" fun a n => { a with min := n },
-    .nat "top" "N" "how many of each to list (20)" fun a n => { a with top := n },
-    .text "only" "TEXT" "only steps whose class or text contains TEXT"
-      fun a t => { a with only := t }]
+    .nat "min" "MS" "the profiler's threshold, in milliseconds (10)" ({ · with min := · }),
+    .nat "top" "N" "how many of each to list (20)" ({ · with top := · }),
+    .text "only" "TEXT" "only steps whose class or text contains TEXT" ({ · with only := · })]
   args := { value := "FILE", help := "a Lean file of the project; by default every file of C17",
             add := fun a f => .ok { a with files := a.files.push f } }
 
@@ -611,8 +613,8 @@ this directory has it. An error of `lake` is an error of the command."
 def lake (args : Array String) : IO String := do
   let out ← IO.Process.output { cmd := "lake", args }
   unless out.exitCode == 0 do
-    throw (IO.userError s!"lake {" ".intercalate args.toList} failed ({out.exitCode}):\n\
-      {out.stdout}{out.stderr}")
+    throw $ IO.userError s!"lake {" ".intercalate args.toList} failed ({out.exitCode}):\n\
+      {out.stdout}{out.stderr}"
   return out.stdout
 
 def build (a : BuildArgs) : IO UInt32 := do
@@ -628,10 +630,9 @@ def build (a : BuildArgs) : IO UInt32 := do
     critical path {milli path} s"
   IO.println s!"  {" → ".intercalate chain}"
   let top := (jobs.qsort fun a b => a.2 > b.2).toList.take 10
-  IO.println s!"  slowest: {", ".intercalate (top.map fun (j, t) => s!"{j} {milli t}")}"
+  IO.println s!"  slowest: {", ".intercalate $ top.map fun (j, t) => s!"{j} {milli t}"}"
   if a.clean then discard $ IO.Process.output { cmd := "lake", args := #["build", "c17bench"] }
   return 0
-
 
 /-! ## `fuzz` -/
 
@@ -646,29 +647,38 @@ structure FuzzArgs where
 def fuzzCmd : Cli.Command FuzzArgs where
   name := "c17bench fuzz"
   summary := "coverage-guided differential fuzzer (fast path vs --model)"
-  model := "Mutates a seed corpus using the specification dictionaries, line splices, trigraphs, and UTF-8
+  model := "\
+Mutates a seed corpus using the specification dictionaries, line splices, trigraphs, and UTF-8
 fragments, tracking newly covered `(route, kind)` pairs via `Bench.Profile`. For each candidate,
 compares fast-path `scanPure` against `Phase2.model`; on divergence, automatically shrinks the
 counterexample with `ddmin` and writes it to --out."
   init := {}
   opts := corpusOpts (·.corpus) ({ · with corpus := · }) ++ [
-    .nat "iters" "N" "number of fuzzing iterations (5000)" fun a n => { a with iters := n },
-    .nat "seed" "N" "PRNG seed (1)" fun a n => { a with seed := n },
-    .nat "max-size" "BYTES" "maximum mutated input size (4096)" fun a n => { a with maxSize := n },
+    .nat "iters" "N" "number of fuzzing iterations (5000)" ({ · with iters := · }),
+    .nat "seed" "N" "PRNG seed (1)" ({ · with seed := · }),
+    .nat "max-size" "BYTES" "maximum mutated input size (4096)" ({ · with maxSize := · }),
     .text "out" "FILE" "where to write a shrunk divergence (.lake/bench/fuzz-crash)"
-      fun a o => { a with out := o },
+      ({ · with out := · }),
     .text "save-corpus" "DIR" "optional directory to save newly-covering inputs"
-      fun a d => { a with saveCorpus := some d }]
+      ({ · with saveCorpus := some · })]
+
+/-- Record any newly hit `(route, kind)` pairs from `pr` into `covered`, returning the updated
+bitmap, total count, and whether at least one new pair was covered. -/
+def markCovered (covered : Array Bool) (covCount : Nat) (pr : Profile) : Array Bool × Nat × Bool :=
+  (List.range covered.size).foldl (init := (covered, covCount, false)) fun (cov, cnt, novel) i =>
+    if pr.pairs[i]?.getD 0 > 0 && !(cov[i]?.getD false) then
+      (cov.setIfInBounds i true, cnt + 1, true)
+    else (cov, cnt, novel)
 
 def fuzzRun (a : FuzzArgs) : IO UInt32 := do
   let mut queue : Array ByteArray := #[]
   if ← System.FilePath.pathExists a.corpus.dir then
     for path in ← a.corpus.files do
       let bs ← IO.FS.readBinFile path
-      queue := queue.push (if bs.size > a.maxSize then bs.extract 0 a.maxSize else bs)
+      queue := queue.push $ if bs.size > a.maxSize then bs.extract 0 a.maxSize else bs
   if queue.isEmpty then
     for f in families do
-      queue := queue.push (generate f (min 256 a.maxSize))
+      queue := queue.push $ generate f (min 256 a.maxSize)
   if let some dir := a.saveCorpus then
     IO.FS.createDirAll dir
   let totalPairs := Route.all.size * 5
@@ -677,36 +687,31 @@ def fuzzRun (a : FuzzArgs) : IO UInt32 := do
   let mut rng : Rng := ⟨a.seed.toUInt64 + 1⟩
   for bs in queue do
     if let .ok pr := profile bs then
-      for i in [0:totalPairs] do
-        if pr.pairs[i]! > 0 && !covered[i]! then
-          covered := covered.set! i true
-          covCount := covCount + 1
+      let (cov', cnt', _) := markCovered covered covCount pr
+      covered := cov'; covCount := cnt'
   for iter in [0:a.iters] do
     let (idx, st) := (below queue.size).run ⟨rng, ""⟩
-    let (cand, st) := (Fuzz.mutate queue queue[idx]! a.maxSize).run st
+    let (cand, st) := (Fuzz.mutate queue (queue[idx]?.getD .empty) a.maxSize).run st
     rng := st.rng
     if Fuzz.diverges cand then
       IO.println s!"DIVERGENCE at iter {iter} ({cand.size} bytes), shrinking..."
       let shrunk ← Fuzz.shrinkDivergence cand
       if let some parent := (System.FilePath.mk a.out).parent then
         IO.FS.createDirAll parent
-      IO.FS.writeBinFile a.out shrunk
+      writeBinFileAtomic a.out shrunk
       IO.println s!"wrote shrunk counterexample ({shrunk.size} bytes) to {a.out}"
       if shrunk.size < 1000 then
-        IO.println (String.fromUTF8? shrunk |>.getD "(not UTF-8)")
+        IO.println $ (String.fromUTF8? shrunk).getD "(not UTF-8)"
       return 1
     if let .ok pr := profile cand then
-      let mut novel := false
-      for i in [0:totalPairs] do
-        if pr.pairs[i]! > 0 && !covered[i]! then
-          covered := covered.set! i true
-          covCount := covCount + 1
-          novel := true
+      let (cov', cnt', novel) := markCovered covered covCount pr
+      covered := cov'; covCount := cnt'
       if novel then
         queue := queue.push cand
         if let some dir := a.saveCorpus then
           IO.FS.writeBinFile (System.FilePath.mk dir / s!"cov_{queue.size}") cand
-  IO.println s!"fuzz: {a.iters} iters, 0 divergences, {covCount}/{totalPairs} (route,kind) pairs,     corpus {queue.size}"
+  IO.println s!"fuzz: {a.iters} iters, 0 divergences, {covCount}/{totalPairs} (route,kind) pairs, \
+    corpus {queue.size}"
   return 0
 
 end Bench

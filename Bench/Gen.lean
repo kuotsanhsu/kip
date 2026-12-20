@@ -67,7 +67,7 @@ def emit (s : String) : Gen Unit := modify fun st => { st with out := st.out ++ 
 def emitChar (c : Char) : Gen Unit := modify fun st => { st with out := st.out.push c }
 
 @[inline]
-def pick {α} [Inhabited α] (xs : Array α) : Gen α := return xs[← below xs.size]!
+def pick {α} [Inhabited α] (xs : Array α) : Gen α := return xs[← below xs.size]?.getD default
 
 /-- `piece`, `n` times. -/
 @[inline]

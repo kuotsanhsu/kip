@@ -21,7 +21,7 @@ def chunks (xs : Array α) (n : Nat) : Array (Array α) :=
 
 /-- The pieces of `cs` but the `i`th, joined in order. -/
 def without (cs : Array (Array α)) (i : Nat) : Array α :=
-  (cs.toList.eraseIdx i).foldl (· ++ ·) #[]
+  (if h : i < cs.size then cs.eraseIdx i else cs).foldl (· ++ ·) #[]
 
 /-- **ddmin**: a 1-minimal part of `xs` on which `fails` holds, given that it holds on `xs`, with
 `xs` cut into `n` pieces to start. It tries each piece, then each piece's complement (skipped when
@@ -52,11 +52,11 @@ partial def ddmin {m : Type → Type} [Monad m] (fails : Array α → m Bool) (x
 def lines (b : ByteArray) : Array ByteArray := Id.run do
   let mut out := #[]
   let mut start := 0
-  for i in [0:b.size] do
-    if b[i]! == 0x0A then
-      out := out.push (b.extract start (i + 1))
+  for h : i in [0:b.size] do
+    if b[i] == 0x0A then
+      out := out.push $ b.extract start (i + 1)
       start := i + 1
-  if start < b.size then out := out.push (b.extract start b.size)
+  if start < b.size then out := out.push $ b.extract start b.size
   return out
 
 def joinBytes (xs : Array ByteArray) : ByteArray := xs.foldl (· ++ ·) .empty
@@ -70,23 +70,27 @@ def tokenChunks (b : ByteArray) : Array ByteArray := Id.run do
     (c >= 0x30 && c <= 0x39) || (c >= 0x41 && c <= 0x5A) ||
     (c >= 0x61 && c <= 0x7A) || c == 0x5F
   let isWs (c : UInt8) := c == 0x20 || (c >= 0x09 && c <= 0x0D)
-  while i < b.size do
+  while h : i < b.size do
     let start := i
-    let c := b[i]!
-    if c == 0x5C && i + 1 < b.size && b[i + 1]! == 0x0A then
+    let c := b[i]
+    if c == 0x5C && b[i + 1]? == some 0x0A then
       i := i + 2
-    else if c == 0x3F && i + 3 < b.size && b[i + 1]! == 0x3F &&
-        b[i + 2]! == 0x2F && b[i + 3]! == 0x0A then
+    else if c == 0x3F && b[i + 1]? == some 0x3F && b[i + 2]? == some 0x2F &&
+        b[i + 3]? == some 0x0A then
       i := i + 4
-    else if c == 0x3F && i + 2 < b.size && b[i + 1]! == 0x3F then
+    else if c == 0x3F && b[i + 1]? == some 0x3F && i + 2 < b.size then
       i := i + 3
     else if isWord c then
-      while i < b.size && isWord b[i]! do i := i + 1
+      while hw : i < b.size do
+        if !isWord b[i] then break
+        i := i + 1
     else if isWs c then
-      while i < b.size && isWs b[i]! do i := i + 1
+      while hs : i < b.size do
+        if !isWs b[i] then break
+        i := i + 1
     else
       i := i + 1
-    out := out.push (b.extract start i)
+    out := out.push $ b.extract start i
   return out
 
 /-- Wrap `f` with a `Std.HashMap` cache so repeated subsets in `ddmin` are not re-tested. -/

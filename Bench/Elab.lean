@@ -25,13 +25,12 @@ structure Node where
   depth : Nat
   deriving Inhabited
 
-/-! ## Strings, as lists of characters -/
+/-! ## Strings -/
 
 def ofList (cs : List Char) : String := String.ofList cs
 
 /-- `s` without white space at either end. -/
-def trim (s : String) : String :=
-  ofList ((s.toList.dropWhile Char.isWhitespace).reverse.dropWhile Char.isWhitespace).reverse
+def trim (s : String) : String := s.trimAscii.toString
 
 /-- `s` with each run of white space one space, and none at either end. -/
 def squash (s : String) : String :=
@@ -58,7 +57,7 @@ def header? (line : String) : Option Node := do
     | c :: _ => if c.toNat ≥ 0x80 then (cs.dropWhile (· != ' ')).drop 1 else cs
     | [] => []
   let int := secs.takeWhile Char.isDigit
-  let frac := (secs.drop (int.length + 1))
+  let frac := secs.drop (int.length + 1)
   let num (ds : List Char) : Nat := ds.foldl (fun n c => n * 10 + (c.toNat - 48)) 0
   let ms := ((num int).toFloat + (num frac).toFloat / (10 : Float) ^ frac.length.toFloat) * 1000
   return { cls := ofList cls, ms, text := ofList text, depth := indent / 2 }
@@ -102,7 +101,7 @@ def ownTimes (ns : Array Node) : Array Float := Id.run do
     while stack.size > n.depth do stack := stack.pop
     if owner n then
       -- the nearest owning ancestor gives up this node's time
-      match stack.reverse.find? fun j => owner ns[j]! with
+      match stack.reverse.find? fun j => ns[j]?.any owner with
       | some j => own := own.modify j (· - n.ms)
       | none => pure ()
     stack := stack.push i
@@ -129,13 +128,13 @@ partial def jsonString : List Char → List Char → List Char × List Char
 /-- What follows the first `pat` in `s`. -/
 def after? (s pat : String) : Option String :=
   match s.splitOn pat with
-  | _ :: r :: rs => some (pat.intercalate (r :: rs))
+  | _ :: r :: rs => some $ pat.intercalate (r :: rs)
   | _ => none
 
 /-- The number that starts `s`. -/
 def natPrefix? (s : String) : Option Nat :=
   let ds := s.toList.takeWhile Char.isDigit
-  if ds.isEmpty then none else some (ds.foldl (fun n c => n * 10 + (c.toNat - 48)) 0)
+  if ds.isEmpty then none else some $ ds.foldl (fun n c => n * 10 + (c.toNat - 48)) 0
 
 /-- A message: its text, its start line, its end line and its severity. -/
 def message? (line : String) : Option (String × Nat × Nat × String) := do
@@ -158,7 +157,7 @@ def namespaces (lines : Array String) : Array String := Id.run do
   let mut stack : Array String := #[]
   let mut out : Array String := #[]
   for line in lines do
-    out := out.push (".".intercalate (stack.filter (· != "")).toList)
+    out := out.push $ ".".intercalate (stack.filter (· != "")).toList
     let ws := (line.splitOn " ").filter (· != "")
     let ws := ws.dropWhile fun w => w.startsWith "@[" || w == "public" || w == "noncomputable" ||
       w == "private"
@@ -180,7 +179,7 @@ def modifiers : List String :=
 def declName (lines ns : Array String) (l e : Nat) : String := Id.run do
   let mut inDoc := false
   for k in [l - 1:min e lines.size] do
-    let mut t := trim lines[k]!
+    let mut t := trim $ lines[k]?.getD ""
     if inDoc then
       match after? t "-/" with
       | some r => inDoc := false; t := trim r
@@ -199,12 +198,12 @@ def declName (lines ns : Array String) (l e : Nat) : String := Id.run do
     match ws with
     | kw :: rest =>
       if keywords.contains kw then
-        let anonymous := match rest with
-          | n :: _ => "({[⦃:".toList.contains (n.toList.headD ' ')
-          | [] => true
-        if anonymous then return ofList (t.toList.take 50)
-        let pre := ns[k]!
-        return if pre.isEmpty then rest.head! else pre ++ "." ++ rest.head!
+        match rest with
+        | n :: _ =>
+          if "({[⦃:".toList.contains (n.toList.headD ' ') then return ofList (t.toList.take 50)
+          let pre := ns[k]?.getD ""
+          return if pre.isEmpty then n else pre ++ "." ++ n
+        | [] => return ofList (t.toList.take 50)
       return ofList (t.toList.take 50)
     | [] => continue
   return "?"
@@ -264,8 +263,8 @@ def read (file : String) (src : String) (out : String) : Array Decl × Array Ste
       errors := errors.push s!"{file}:{l}: {ofList (data.toList.take 200)}"
       continue
     let tree := nodes data
-    if tree.isEmpty then continue
-    let command := tree[0]!.cls == "Elab.command"
+    let some root := tree[0]? | continue
+    let command := root.cls == "Elab.command"
     -- a tree that is not a command's, as a constant realized on demand (`f.induct`, equation
     -- lemmas) is reported apart, at the place that asked for it: it is that command's
     let decl := if command then declName lines ns l e else
@@ -278,26 +277,27 @@ def read (file : String) (src : String) (out : String) : Array Decl × Array Ste
       match decls.findIdx? (fun d => d.last == e) with
       | some i =>
         decls := decls.modify i fun d =>
-          { d with ms := max d.ms tree[0]!.ms, kernel := max d.kernel kernel,
+          { d with ms := max d.ms root.ms, kernel := max d.kernel kernel,
                    line := min d.line l, decl := if l < d.line then decl else d.decl }
-      | none => decls := decls.push { ms := tree[0]!.ms, kernel, file, line := l, last := e, decl }
+      | none => decls := decls.push { ms := root.ms, kernel, file, line := l, last := e, decl }
     let own := ownTimes tree
     let mut next : Nat := l
-    for i in [if command then 1 else 0:tree.size] do
-      let n := tree[i]!
+    for h : i in [if command then 1 else 0:tree.size] do
+      let n := tree[i]
+      let ownI := own[i]?.getD 0
       -- a step that only wraps another (a macro's expansion) owns next to nothing
-      if own[i]! < 0.5 || !(owns n.cls || n.depth == 0) then continue
+      if ownI < 0.5 || !(owns n.cls || n.depth == 0) then continue
       -- a kernel check, compilation or definition's processing is the whole command's
       let key := if n.cls == "Elab.step" then stepKey n.text else ""
       -- from where the last step was found, then from the command's start
       let order := (List.range (e + 1 - next)).map (next + ·) ++ (List.range (next - l)).map (l + ·)
       let found := if key.isEmpty then none else
         order.find? fun j => (squash (lines[j - 1]?.getD "")).contains key
-      next := match found with | some j => j + 1 | none => next
+      next := found.elim next (· + 1)
       let first := if n.text.startsWith "expected type:" then "term: " ++ stepKey n.text
         else ofList (((n.text.splitOn "\n").headD "").toList.take 90)
       steps := steps.push
-        { own := own[i]!, ms := n.ms, file, line := found.getD l,
+        { own := ownI, ms := n.ms, file, line := found.getD l,
           found := found.isSome || n.cls != "Elab.step", decl, cls := n.cls, text := first }
   return (decls, steps, errors)
 

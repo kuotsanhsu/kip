@@ -55,7 +55,7 @@ def Route.ofFast (a : ByteArray) (header : Bool) (i : Nat) : Phase2.Route → Ro
   | .slashModel => .slashModel | .dot => .dot | .dotModel => .dotModel | .lt => .lt
   | .ltModel => .ltModel
   | .model =>
-    let b := a[i]!
+    let b := if h : i < a.size then a[i] else 0
     if b == 0x3F then .modelQuestion else if b == 0x5C then .modelBackslash
     else if b ≥ 0x80 then .modelNonAscii else if header && b == 0x3C then .modelHeader
     else .modelOther
@@ -68,6 +68,9 @@ structure Profile where
   pairs : Array Nat := .replicate (Route.all.size * 5) 0
   undefined : Nat := 0
   deriving Inhabited
+
+def Profile.getLex (pr : Profile) (r : Route) : Nat := pr.lexemes[r.index]?.getD 0
+def Profile.getBytes (pr : Profile) (r : Route) : Nat := pr.bytes[r.index]?.getD 0
 
 def Profile.add (pr : Profile) (r : Route) (len : Nat) : Profile :=
   { pr with
@@ -106,7 +109,7 @@ def profile (bytes : ByteArray) : Except String Profile :=
   match Utf8.Source.check bytes with
   | .error (.malformed i) => .error s!"invalid UTF-8 at byte {i}"
   | .error .tooLarge => .error "too large"
-  | .ok s => .ok (profileLoop .start (Phase2.start s) {})
+  | .ok s => .ok $ profileLoop .start (Phase2.start s) {}
 
 /-- The share of lexemes (white space apart, unless `rs` holds only white-space routes) that `rs`
 read, in percent. -/
@@ -114,8 +117,8 @@ def Profile.percent (pr : Profile) (rs : List Route) : Nat :=
   let onlySpace := !rs.isEmpty && rs.all fun r => r == .space || r == .spaceModel
   let total := Route.all.foldl (init := 0) fun n r =>
     let isSpace := r == .space || r == .spaceModel
-    if isSpace == onlySpace then n + pr.lexemes[r.index]! else n
-  let hit := rs.foldl (fun n r => n + pr.lexemes[r.index]!) 0
+    if isSpace == onlySpace then n + pr.getLex r else n
+  let hit := rs.foldl (fun n r => n + pr.getLex r) 0
   if total == 0 then 0 else hit * 100 / total
 
 /-- What each family is for: the routes that must read at least the given share of its lexemes
