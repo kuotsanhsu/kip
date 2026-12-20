@@ -2,27 +2,37 @@ import Cli.Scan
 
 /-! # Examples: the command line of `c17scan`
 
-What `c17scan`'s arguments mean (`C17Scan.command`, `Cli.Command.parse`) and what it prints
-(`C17Scan.summaryLine`, `behaviorLine`, `errorLine`), checked on examples. -/
+What `c17scan`'s arguments mean (`C17Scan.command`, `C17Scan.parse`, `Cli.Command.parse`) and what it
+prints (`C17Scan.summaryLine`, `behaviorLine`, `errorLine`), checked on examples. -/
 
 open C17Scan
 
-/-- The invocation a command line parses to (`none` for help), or the error. -/
-def parsed (args : List String) : Option Invocation ⊕ String :=
-  match command.parse args with
+/-- The validated action a command line parses to (`none` for help), or the error. -/
+def parsed (args : List String) : Option Action ⊕ String :=
+  match C17Scan.parse args with
   | .ok .help => .inl none
-  | .ok (.run i) => .inl (some i)
+  | .ok (.run a) => .inl (some a)
   | .error e => .inr e
+
+private
+def mkAction (mode : Mode) (files : Array String) (h : 0 < files.size := by decide) : Action :=
+  { mode, files := ⟨files, h⟩ }
 
 -- Options and files in any order; the files in order.
 #guard parsed ["a.c", "--dump", "b.c"] ==
-  .inl (some { dump := true, files := #["a.c", "b.c"] })
+  .inl (some $ mkAction (.scan true false false) #["a.c", "b.c"])
 -- `--` ends the options: a file may start with `-`. A lone `-` is a file.
-#guard parsed ["--", "--dump", "-"] == .inl (some { files := #["--dump", "-"] })
-#guard parsed ["-"] == .inl (some { files := #["-"] })
+#guard parsed ["--", "--dump", "-"] ==
+  .inl (some $ mkAction (.scan false false false) #["--dump", "-"])
+#guard parsed ["-"] ==
+  .inl (some $ mkAction (.scan false false false) #["-"])
+-- `--validate-only` selects the validate mode.
+#guard parsed ["--validate-only", "a.c"] ==
+  .inl (some $ mkAction .validate #["a.c"])
 -- Help, wherever it is asked for; nothing else is read.
 #guard parsed ["a.c", "--frob", "-h"] == .inl none
-#guard parsed ["--", "-h"] == .inl (some { files := #["-h"] })
+#guard parsed ["--", "-h"] ==
+  .inl (some $ mkAction (.scan false false false) #["-h"])
 -- Usage errors.
 #guard parsed [] == .inr "expects at least 1 FILE"
 #guard parsed ["--dumb", "a.c"] == .inr "unknown option --dumb"

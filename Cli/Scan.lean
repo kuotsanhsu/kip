@@ -3,14 +3,16 @@ import C17.Impl.Scan
 
 /-! # `c17scan`, specified
 
-The command line of `c17scan`, the record it fills in (`Invocation`), and the functions it runs.
-`Main` routes a parsed `Invocation` to `scanFile` or `validateFile`; everything printed is built by
-the pure functions `summaryLine`, `behaviorLine` and `errorLine`, which `C17.Example.Cli` checks. -/
+The command line of `c17scan`, its raw parsed options (`Raw`), its validated middle-layer `Action`
+(making illegal flag combinations and empty file lists unrepresentable), and the outer-layer
+functions it runs. `Main` routes a validated `Action` to `scanFile` or `validateFile`; everything
+printed is built by the pure functions `summaryLine`, `behaviorLine` and `errorLine`, which
+`C17.Example.Cli` checks. -/
 
 namespace C17Scan
 
-/-- What `c17scan` was asked to do. -/
-structure Invocation where
+/-- Raw options accumulated while parsing the command line. -/
+structure Raw where
   dump : Bool := false
   model : Bool := false
   time : Bool := false
@@ -18,12 +20,32 @@ structure Invocation where
   files : Array String := #[]
   deriving Repr, BEq
 
-/-- **Constraint**: `--validate-only` reads no lexemes, so it takes neither `--dump` nor `--model`;
-it always prints times, so `--time` adds nothing either. -/
-def Invocation.check (i : Invocation) : Except String Invocation :=
-  if i.validate && (i.dump || i.model || i.time) then
+/-- What `c17scan` does with each file: validate UTF-8 only, or run phases 1 to 3. -/
+inductive Mode where
+  | validate
+  | scan (dump model time : Bool)
+  deriving Repr, BEq
+
+/-- A validated `c17scan` invocation: mutually exclusive mode and non-empty file list. -/
+structure Action where
+  mode : Mode
+  files : { files : Array String // 0 < files.size }
+
+instance : BEq Action where
+  beq a b := a.mode == b.mode && a.files.val == b.files.val
+
+/-- **Middle-layer validation**: `--validate-only` reads no lexemes, so it takes neither `--dump`
+nor `--model`; it always prints times, so `--time` adds nothing either. At least one file is
+required. -/
+def Raw.check (r : Raw) : Except String Action :=
+  if r.validate && (r.dump || r.model || r.time) then
     .error "--validate-only takes no --dump, --model or --time"
-  else .ok i
+  else if h : 0 < r.files.size then
+    .ok {
+      mode := if r.validate then .validate else .scan r.dump r.model r.time
+      files := ⟨r.files, h⟩
+    }
+  else .error "expects at least 1 FILE"
 
 def model : String := "\
 Each FILE is read as bytes and checked as UTF-8; ill-formed UTF-8 stops that file at the first
@@ -52,21 +74,26 @@ files are still read. Exit status: 0 if every FILE was read and is UTF-8, 1 if o
 for a usage error."
 
 /-- The command line, from which parsing and `--help` are derived. -/
-def command : Cli.Command Invocation where
+def command : Cli.Command Raw where
   name := "c17scan"
   summary := "Translation phases 1 to 3 of C17 (ISO/IEC 9899:2018) over source files."
   model := model
   init := {}
   opts := [
-    .flag "dump" "print every lexeme before the report" fun i => { i with dump := true },
-    .flag "model" "run the verified lexers alone, not the fast path"
-      fun i => { i with model := true },
-    .flag "time" "end each summary line with the time taken" fun i => { i with time := true },
+    .flag "dump" "print every lexeme before the report" ({ · with dump := true }),
+    .flag "model" "run the verified lexers alone, not the fast path" ({ · with model := true }),
+    .flag "time" "end each summary line with the time taken" ({ · with time := true }),
     .flag "validate-only" "only check each FILE as UTF-8, timed against Lean's validator"
-      fun i => { i with validate := true }]
+      ({ · with validate := true })]
   args := { value := "FILE", min := 1, help := "source files, read in order",
-            add := fun i f => .ok { i with files := i.files.push f } }
-  check := Invocation.check
+            add := fun r f => .ok { r with files := r.files.push f } }
+  check := fun r => r.check *> .ok r
+
+/-- Parse and validate a command line into `Action` (or `.help`). -/
+def parse (args : List String) : Except String (Cli.Parsed Action) :=
+  command.parse args >>= fun
+    | .help => .ok .help
+    | .run r => .run <$> r.check
 
 /-! ## What is printed -/
 
@@ -74,7 +101,7 @@ def command : Cli.Command Invocation where
 def summaryLine (path : String) (bytes : Nat) (st : Stats) (ms? : Option Nat) : String :=
   s!"{path}: {bytes} bytes, {st.lines} lines, {st.tokens} preprocessing tokens, \
     {st.comments} comments, {st.spaces} white-space runs\
-    {match ms? with | some ms => s!", {ms} ms" | none => ""}"
+    {ms?.elim "" (s!", {·} ms")}"
 
 /-- One undefined behavior of a report. -/
 def behaviorLine (line offset : Nat) (b : Behavior) : String :=
@@ -96,27 +123,27 @@ def errorLine (path : String) : FileError → String
 /-- The bytes of `path`, or why they could not be read. -/
 def readFile (path : String) : IO (Except FileError ByteArray) := do
   try return .ok (← IO.FS.readBinFile path)
-  catch e => return .error (.io (toString e))
+  catch e => return .error $ .io $ toString e
 
 /-- Phases 1 to 3 over one file, printed as `model` says; `false` if it could not be read. -/
 def scanFile (dump model time : Bool) (path : String) : IO Bool := do
   let t₀ ← IO.monoMsNow
   match ← readFile path with
-  | .error e => IO.eprintln (errorLine path e); return false
+  | .error e => IO.eprintln $ errorLine path e; return false
   | .ok a =>
     match Utf8.Source.check a with
     | .error (.malformed i) =>
-      IO.eprintln (errorLine path (.malformed (LineCounter.advance a {} i.toUSize).line i))
+      IO.eprintln $ errorLine path $ .malformed (LineCounter.advance a {} i.toUSize).line i
       return false
-    | .error .tooLarge => IO.eprintln (errorLine path .tooLarge); return false
+    | .error .tooLarge => IO.eprintln $ errorLine path .tooLarge; return false
     | .ok s =>
       let st : Stats :=
         if endsBadly a then { undefined := #[((LineCounter.advance a {} a.usize).line, a.size,
           .sourceFileEnd)] } else {}
       let st ← FiniteStream.scanPhase2 s dump model st
       let ms? ← if time then some <$> ((· - t₀) <$> IO.monoMsNow) else pure none
-      IO.println (summaryLine path a.size st ms?)
-      for (line, offset, b) in st.undefined do IO.println (behaviorLine line offset b)
+      IO.println $ summaryLine path a.size st ms?
+      for (line, offset, b) in st.undefined do IO.println $ behaviorLine line offset b
       return true
 
 /-- `x` nanoseconds as milliseconds with two decimals. -/
@@ -128,7 +155,7 @@ def msOf (ns : Nat) : String :=
 not be read or kip's validator rejects it. -/
 def validateFile (path : String) : IO Bool := do
   match ← readFile path with
-  | .error e => IO.eprintln (errorLine path e); return false
+  | .error e => IO.eprintln $ errorLine path e; return false
   | .ok a =>
     let t₀ ← IO.monoNanosNow
     let err? := Utf8.firstError? a
@@ -142,9 +169,7 @@ def validateFile (path : String) : IO Bool := do
 
 /-- `f` over every file, in order: status 0 if it returned `true` for all, else 1. -/
 def forFiles (files : Array String) (f : String → IO Bool) : IO UInt32 := do
-  let mut ok := true
-  for path in files do
-    ok := (← f path) && ok
+  let ok ← files.foldlM (init := true) fun ok path => return (← f path) && ok
   return if ok then 0 else 1
 
 end C17Scan

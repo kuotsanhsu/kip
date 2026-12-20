@@ -5,7 +5,14 @@ import C17.Impl.FastPath
 The loops that `c17scan` runs over the stream of phases 1 and 2: white space, then a comment or
 preprocessing token, until the end, recognizing header names after `#include` (6.10.2). They are
 here rather than in `Main` so that the command line and the benchmarks share one compiled copy, and
-a change to either does not compile them again. -/
+a change to either does not compile them again.
+
+**Panic and allocation discipline** (see `design.md`): `scanPure`, `hasNewLine`, `endsBadly`, and
+`Behavior.name` are total and panic-free. Unavoidable Lean 4 heap allocations remain at the
+runtime boundary: `Stats.undefined` grows on undefined behavior (`Array.push` and `(Nat × Nat ×
+Behavior)` tuples), `Directive.after` materializes `String.ofList x.read` only for tokens of
+length ≤ 2 at line start or length 7 after `#`, `Stats`/`Lexeme`/`Option` wrappers allocate when
+not unboxed by the compiler, and `scanDump` allocates formatted strings for standard output. -/
 
 structure Stats where
   lines : Nat := 0
@@ -156,17 +163,20 @@ def Behavior.names : Thunk (Array String) := .mk fun _ =>
 
 /-- `reprStr b`, from `Behavior.names`. -/
 @[inline]
-def Behavior.name (b : Behavior) : String := Behavior.names.get[b.ctorIdx]!
+def Behavior.name (b : Behavior) : String :=
+  Behavior.names.get.getD b.ctorIdx $ reprStr b
 
 /-- **UB 5.1.1.2p1, phase 2** `Behavior.sourceFileEnd`: a nonempty file must end in a new-line that
 no backslash (or `??/`) precedes. -/
 def endsBadly (a : ByteArray) : Bool :=
   let n := a.size
-  n > 0 && (
-    a[n - 1]! != 10 ||
-    (n ≥ 2 && a[n - 2]! == 92) ||
-    (n ≥ 4 && a[n - 4]! == 63 && a[n - 3]! == 63 && a[n - 2]! == 47)
-  )
+  if h1 : 0 < n then
+    a[n - 1]'(by omega) != 10 ||
+    (if h2 : 2 ≤ n then a[n - 2]'(by omega) == 92 else false) ||
+    (if h4 : 4 ≤ n then
+      a[n - 4]'(by omega) == 63 && a[n - 3]'(by omega) == 63 && a[n - 2]'(by omega) == 47
+    else false)
+  else false
 
 /-- Phase 3 over phases 1 and 2: the fast path, or with `model` the verified lexers alone. -/
 def FiniteStream.scanPhase2 (s : Utf8.Source) (dump model : Bool) (st : Stats) : IO Stats :=

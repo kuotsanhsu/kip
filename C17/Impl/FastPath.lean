@@ -18,7 +18,13 @@ them: `Phase2.space` and `Phase2.element?` are the specification, `Phase2.spaceF
 `Phase2.elementFast?` what runs. The common case is fast by proof, and the worst case is the
 verified lexers, by the same proof. The specification, `Phase2.space` and `Phase2.element?`, is in
 `C17.Impl.Model`, so that its code, the verified lexers specialized to these streams, compiles
-alongside this module. -/
+alongside this module.
+
+**Panic and allocation discipline** (see `design.md`): all fast readers are total and panic-free
+(every byte read carries a proof of `c.pos.toNat < s.bytes.size`). Unavoidable Lean 4 heap
+allocations occur only in boxed return wrappers (`lexemeSpan` constructing `Lexeme`, `skipBlock`
+returning `Option.some`, `mkPP` wrapping `Option`/`Element`) and when a non-plain byte falls back
+to the verified model lexers. -/
 
 namespace FiniteStream.Phase2
 
