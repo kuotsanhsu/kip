@@ -159,7 +159,7 @@ end FiniteStream
 the pretty-printer at every call, which made most of the cost of a long report. `ofNat` sends every
 index past the last constructor to the last one. -/
 def Behavior.names : Thunk (Array String) := .mk fun _ =>
-  (List.range ((Behavior.ofNat (Nat.succ 0x1000)).ctorIdx + 1)).toArray.map $ reprStr ∘ Behavior.ofNat
+  (List.range ((Behavior.ofNat 0x1001).ctorIdx + 1)).toArray.map $ reprStr ∘ Behavior.ofNat
 
 /-- `reprStr b`, from `Behavior.names`. -/
 @[inline]

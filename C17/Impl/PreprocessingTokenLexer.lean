@@ -127,7 +127,7 @@ def step (s : ρ) (c : Char) (t : ρ) (n : Nat) : Option (ρ × Nat) :=
   else if c = '.' then pickLonger (ppNumberRunN s n) (punctuatorRunN s n)
   else if c = '"' then stringLiteralRunN s n
   else if c = '\'' then characterConstantRunN s n
-  else punctuator.trie.next c >>= Trie.runN t n.succ
+  else punctuator.trie.next c >>= Trie.runN t (n + 1)
 
 /-- `step` at the first character of `s`. -/
 @[specialize]

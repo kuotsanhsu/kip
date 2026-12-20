@@ -107,7 +107,7 @@ theorem drop_add (s : ρ) : ∀ m n, drop s (m + n) = drop (drop s m) n
     | none, h => (drop_of_none h n).symm
 
 public
-theorem drop_succ {n} (h : next? (drop s n) = some (c, t)) : drop s n.succ = t :=
+theorem drop_succ {n} (h : next? (drop s n) = some (c, t)) : drop s (n + 1) = t :=
   (drop_add s n 1).trans $
     match (motive := ∀ o : Option (γ × ρ), o = some (c, t) →
         (match o with | some (_, t) => drop t 0 | none => drop s n) = t) next? (drop s n), h with

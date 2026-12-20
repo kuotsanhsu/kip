@@ -110,7 +110,7 @@ theorem refl : StepRel s m s m where
   eq := congrArg (drop s) m.sub_self
 
 public
-theorem step {c} (h : next? s = some (c, t)) (n : Nat) : StepRel s n t n.succ where
+theorem step {c} (h : next? s = some (c, t)) (n : Nat) : StepRel s n t (n + 1) where
   le := n.le_succ
   sub_le := by simp [toList_of_next? h]
   eq := congrArg (drop s) (n.add_sub_cancel_left 1) |>.trans (drop_succ h)
@@ -194,7 +194,7 @@ def runN (s : ρ) (n : Nat) (t : Trie) : Option (ρ × Nat) :=
   | cs => (
     match _h : next? s with
     | none => none
-    | some (c, s) => cs.lookup c >>= runN s n.succ
+    | some (c, s) => cs.lookup c >>= runN s (n + 1)
    ) <|> o
 termination_by (toList s).length
 decreasing_by exact length_lt _h
@@ -233,7 +233,7 @@ theorem munch_runN (t : Trie) (s : ρ) (n : Nat) :
 /-- From a trie without the empty word, the run is its child's at the first character. -/
 public
 theorem runN_of_next? {t : Trie} (ha : t.accept = false) {s s' : ρ} {c : Char} {n : Nat}
-    (h : next? s = some (c, s')) : runN s n t = t.next c >>= runN s' n.succ := by
+    (h : next? s = some (c, s')) : runN s n t = t.next c >>= runN s' (n + 1) := by
   fun_cases runN s n t with
   | case1 _ ha' => nomatch ha.symm.trans ha'
   | case2 hcs _ => simp [Trie.next, hcs]
@@ -259,7 +259,7 @@ theorem steps_runN (t : Trie) (s : ρ) (n : Nat) {u m} :
     split
     next => exact steps_cond
     next c s' h =>
-      match ho : t.children.lookup c >>= runN s' n.succ with
+      match ho : t.children.lookup c >>= runN s' (n + 1) with
       | none => exact steps_cond
       | some p =>
         intro hr
@@ -722,7 +722,7 @@ theorem lt_runN (f : Lexer L) (hn : f.nullable = false) {ρ : Type} [FiniteStrea
 /-- `sat p` reads one character. -/
 public
 theorem count_runN {p} [DecidablePred p] [CharClass p] {ρ : Type} [FiniteStream ρ Char]
-    {s t : ρ} {m n} (h : (sat p).runN s m = some (t, n)) : m.succ = n :=
+    {s t : ρ} {m n} (h : (sat p).runN s m = some (t, n)) : m + 1 = n :=
   let ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
   let ⟨_, rfl⟩ := Option.ite_none_right_eq_some.mp h
   rfl
