@@ -786,7 +786,7 @@ def lexemeOf (f : Lexer L) (origin : ρ) :
       offset := m
       offset_le := hs.sub_le
       drop_offset := hs.drop_eq
-      after_eq := hs.eq.symm
+      after_eq := hs.eq
       longest := congrArg (Option.map (toList ∘ Prod.fst)) h |>.subst (f.munch origin 0)
     }
 

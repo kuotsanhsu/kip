@@ -150,7 +150,7 @@ def lexemeSpan {L : List Char → Prop} (p : Phase2 s) (d : Utf8.Cursor s) (n : 
   offset := n
   offset_le := match h with | ⟨_, hs, hn⟩ => by simp [hn, hs.toList_eq]
   drop_offset := match h with | ⟨_, hs, hn⟩ => by simp [hn, hs.toList_eq]
-  after_eq := match n, h with | _, ⟨_, hs, rfl⟩ => hs.drop_eq.symm
+  after_eq := match n, h with | _, ⟨_, hs, rfl⟩ => hs.drop_eq
   longest := hm
 
 /-- A word of `L` read from `c` to `d` is the longest, if `d` is the end, or a plain byte through

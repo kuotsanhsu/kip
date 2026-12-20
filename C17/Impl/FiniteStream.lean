@@ -144,7 +144,7 @@ structure Pos (origin : ρ) where
   offset_le : offset ≤ (toList origin).length
   drop_offset : (toList origin).drop offset = toList after
   /-- The position is the one `offset` steps from `origin`: so a position is its offset. -/
-  after_eq : after = drop origin offset
+  after_eq : drop origin offset = after
 
 namespace Pos
 
@@ -180,7 +180,7 @@ def nextOf (p : Pos origin) : ∀ o, FiniteStream.next? p.after = o → Option (
         offset := p.offset + 1
         offset_le := Nat.lt_of_not_le fun hle => nomatch this.symm.trans (List.drop_eq_nil_of_le hle)
         drop_offset := List.drop_add_one_eq_tail_drop.trans (congrArg List.tail this)
-        after_eq := Eq.symm $ drop_succ (p.after_eq.rec e)
+        after_eq := drop_succ (p.after_eq ▸ e)
       }
     }
 
