@@ -82,22 +82,27 @@ theorem backslash_eq : ∀ (t : ρ),
       f (toList t) = r.elim [] (fun p : Char × Splices ρ => p.1 :: splices (toList p.2.inner)))
     (fun _ _ hu hx => (congrArg f (toList_of_next? hx)).trans $
       congrArg (fun l => splices ('\\' :: '\n' :: l)) (next?_eq_none.mp hu))
-    (fun _ _ _ hx hu ih => by simp [f, toList_of_next? hx, toList_of_next? hu, splices, ih])
-    (fun _ _ _ _ hu hc hx => by
-      simp [f, toList_of_next? hx, toList_of_next? hu, splices, splices_of_ne hc])
+    (fun _ _ _ hx hu ih => (congrArg f ((toList_of_next? hx).trans (congrArg _ (toList_of_next? hu)))).trans $
+      (splices.eq_1 _).trans ih)
+    (fun _ _ _ _ hu hc hx => (congrArg f ((toList_of_next? hx).trans (congrArg _ (toList_of_next? hu)))).trans $
+      (splices.eq_1 _).trans (splices_of_ne hc))
     (fun _ _ _ hx hd => (toList_of_next? hx).symm.subst (motive := m) (splices_bs_of_ne hd))
     (fun _ hx => (next?_eq_none.mp hx).symm.subst (motive := m) rfl)
+
+/-- A backslash is read by `backslash`. -/
+theorem next?_of_backslash {s : Splices ρ} {t : ρ} (h : FiniteStream.next? s.inner = some ('\\', t)) :
+    s.next? = backslash t := by
+  simp [next?, h, next?_backslash]
 
 public
 instance : FiniteStream (Splices ρ) Char where
   next?
   toList s := splices (toList s.inner)
   toList_eq s := match h₁ : FiniteStream.next? s.inner with
-    | none => by simp [next?, h₁, next?_eq_none.mp h₁]
+    | none => by simp [next?_of_none h₁, next?_eq_none.mp h₁]
     | some (c, t) =>
-      if hc : c = '\\' then by
-        simp [next?, h₁, hc, toList_of_next? h₁, next?_backslash, backslash_eq t]
-      else by simp [next?, h₁, hc, toList_of_next? h₁, splices_of_ne hc]
+      if hc : c = '\\' then by simp [next?_of_backslash (hc ▸ h₁), toList_of_next? h₁, hc, backslash_eq]
+      else by simp [next?_of_ne h₁ hc, toList_of_next? h₁, splices_of_ne hc]
 
 end Splices
 

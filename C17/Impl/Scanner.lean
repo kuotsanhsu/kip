@@ -363,16 +363,16 @@ theorem element?_eq_ppToken? {c w} (h : toList s = c :: w)
   match next?_eq_some h with
   | ⟨t, ht, ht'⟩ =>
     if hc : c = '/' then match ho : next? t with
-      | none => by
-        simp [element?, slash?, Option.casesEq_some ht, Option.casesEq_none ho, hc, ppTokenFrom?_eq]
+      | none => (Option.casesEq_some ht).trans $ (dite_eq_left hc).trans $
+        (Option.casesEq_none ho).trans (ppTokenFrom?_eq ..)
       | some (d, _) =>
         have hd : w.head? = some d := (congrArg List.head? ht'.symm).trans
           (congrArg List.head? (toList_of_next? ho))
         have hd₁ : d ≠ '*' := (hn hc).1 ∘ hd.trans ∘ congrArg some
         have hd₂ : d ≠ '/' := (hn hc).2 ∘ hd.trans ∘ congrArg some
-        by simp [element?, slash?, Option.casesEq_some ht, Option.casesEq_some ho, hc, hd₁, hd₂,
-          ppTokenFrom?_eq]
-    else by simp [element?, Option.casesEq_some ht, hc, ppTokenFrom?_eq]
+        (Option.casesEq_some ht).trans $ (dite_eq_left hc).trans $ (Option.casesEq_some ho).trans $
+          (dite_eq_right hd₁).trans $ (ite_eq_right hd₂).trans (ppTokenFrom?_eq ..)
+    else (Option.casesEq_some ht).trans $ (dite_eq_right hc).trans (ppTokenFrom?_eq ..)
 
 /-- A preprocessing token that is no quote of the last kind is what `ppToken?` reads. -/
 theorem ppToken?_of_lexeme (t : Lexeme (PreprocessingToken header) s)
@@ -408,9 +408,10 @@ theorem element?_of_lineComment (t : Lexeme LineComment s) {w} (h : toList s = '
   match next?_eq_some h with
   | ⟨_, hu, hu'⟩ => match next?_eq_some hu', Lexer.lineComment.lexeme?_longest t.offset_le
       t.take_offset with
-    | ⟨_, hv, _⟩, ⟨t', ht', _⟩ => by
-      simp [element?, slash?, Option.casesEq_some hu, Option.casesEq_some hv, lineCommentCold,
-        Option.mem_def.mp ht', Subsingleton.elim t' t]
+    | ⟨_, hv, _⟩, ⟨t', ht', _⟩ =>
+      (Option.casesEq_some hu).trans $ (dite_eq_left rfl).trans $ (Option.casesEq_some hv).trans $
+        (dite_eq_right (by decide)).trans $ (ite_eq_left rfl).trans $
+        (congrArg _ (Option.mem_def.mp ht')).trans (Subsingleton.elim t' t ▸ rfl)
 
 /-- At `/*`, a block comment `t` is the lexeme there. -/
 public
@@ -419,9 +420,10 @@ theorem element?_of_blockComment (t : Lexeme BlockComment s) {w} (h : toList s =
   match next?_eq_some h with
   | ⟨_, hu, hu'⟩ => match next?_eq_some hu', Lexer.blockComment.lexeme?_longest t.offset_le
       t.take_offset with
-    | ⟨_, hv, _⟩, ⟨t', ht', _⟩ => by
-      simp [element?, slash?, blockOrPartial, Option.casesEq_some hu, Option.casesEq_some hv,
-        Option.casesEq_some (Option.mem_def.mp ht'), Subsingleton.elim t' t]
+    | ⟨_, hv, _⟩, ⟨t', ht', _⟩ =>
+      (Option.casesEq_some hu).trans $ (dite_eq_left rfl).trans $ (Option.casesEq_some hv).trans $
+        (dite_eq_left rfl).trans $ (Option.casesEq_some (Option.mem_def.mp ht')).trans $
+        Subsingleton.elim t' t ▸ rfl
 
 /-- At `/*` with no closing `*/`, a partial comment is the lexeme there. -/
 public
@@ -430,9 +432,9 @@ theorem element?_of_partialComment {w} (h : toList s = '/' :: '*' :: w)
     (element? header s).map Element.kind = some .partialComment :=
   match next?_eq_some h with
   | ⟨_, hu, hu'⟩ => match next?_eq_some hu' with
-    | ⟨_, hv, _⟩ => by
-      simp [element?, slash?, blockOrPartial, Option.casesEq_some hu, Option.casesEq_some hv,
-        Option.casesEq_none hb, Element.kind]
+    | ⟨_, hv, _⟩ =>
+      (congrArg (Option.map Element.kind) $ (Option.casesEq_some hu).trans $ (dite_eq_left rfl).trans $
+        (Option.casesEq_some hv).trans $ (dite_eq_left rfl).trans (Option.casesEq_none hb)).trans rfl
 
 end
 

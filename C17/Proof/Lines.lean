@@ -114,7 +114,7 @@ theorem count_trigraphs (l : List Char) : (trigraphs l).count '\n' = l.count '\n
   trigraphs.induct (motive := fun l => (trigraphs l).count '\n' = l.count '\n')
     (fun c w d h ih =>
       have hcd := trigraph?_ne_nl h
-      by simp [trigraphs.eq_1, h, ih, hcd.1, hcd.2])
+      by simp [trigraphs_qq_of_some h, ih, hcd.1, hcd.2])
     (fun _ _ h ih => by simp [trigraphs_qq_of_none h, ih, List.count_cons])
     (fun c w h ih => by simp [trigraphs.eq_2 c w h, ih, List.count_cons])
     (congrArg (List.count '\n') trigraphs_nil) l

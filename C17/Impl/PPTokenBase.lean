@@ -86,15 +86,16 @@ instance : DecidablePred UOrL := fun _ => inferInstanceAs (Decidable (_ ∨ _))
 
 instance : CharClass Nondigit where
   ranges := [('_', '_'), ('a', 'z'), ('A', 'Z')]
-  mem c h := by char_ranges c [Nondigit]
+  mem
+    | _, .inl rfl => by decide
+    | _, .inr (.inl h) => ⟨_, .tail _ (.head _), h⟩
+    | _, .inr (.inr h) => ⟨_, .tail _ (.tail _ (.head [])), h⟩
 
-instance : CharClass Sign where
-  ranges := [('+', '+'), ('-', '-')]
-  mem c h := by char_ranges c [Sign]
+instance : CharClass Sign := .two '+' '-'
 
 instance : CharClass ExponentChar where
   ranges := [('e', 'e'), ('E', 'E'), ('p', 'p'), ('P', 'P')]
-  mem c h := by char_ranges c [ExponentChar]
+  mem | _, .inl rfl | _, .inr (.inl rfl) | _, .inr (.inr (.inl rfl)) | _, .inr (.inr (.inr rfl)) => by decide
 
 instance : CharClass NonexponentNondigit where
   ranges := [('_', '_'), ('a', 'd'), ('f', 'o'), ('q', 'z'), ('A', 'D'), ('F', 'O'), ('Q', 'Z')]
@@ -115,11 +116,9 @@ instance : CharClass SPlain where
 
 instance : CharClass CharPrefix where
   ranges := [('L', 'L'), ('u', 'u'), ('U', 'U')]
-  mem c h := by char_ranges c [CharPrefix]
+  mem | _, .inl rfl | _, .inr (.inl rfl) | _, .inr (.inr rfl) => by decide
 
-instance : CharClass UOrL where
-  ranges := [('U', 'U'), ('L', 'L')]
-  mem c h := by char_ranges c [UOrL]
+instance : CharClass UOrL := .two 'U' 'L'
 
 instance : CharClass HChar where
   ranges := [('\x00', '\t'), ('\x0B', '='), ('?', Char.maxValue)]

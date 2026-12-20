@@ -86,18 +86,11 @@ theorem Disjoint.elim (h : Disjoint s t) : s.Mem c → t.Mem c → False
 
 end CharSet
 
-/-- Proves `s.Mem c` for literal ranges `s`, from hypotheses on `c` that compare it with literal
-characters: arithmetic on code points. -/
-macro "char_ranges " c:ident : tactic => `(tactic| (
-  have := Char.toNat_le $c
-  simp only [CharSet.mem_cons, CharSet.mem_nil, or_false, Char.le_iff_toNat_le, ne_eq,
-    ← Char.toNat_inj, Char.reduceToNat, Char.maxValue_toNat] at *
-  omega))
-/-- `char_ranges c`, unfolding the definitions `ls` in the hypotheses first. -/
+/-- Proves `s.Mem c` for literal ranges `s` from hypotheses that compare `c` with literal characters,
+after unfolding `ls`: arithmetic on code points. -/
 macro "char_ranges " c:ident " [" ls:Lean.Parser.Tactic.simpLemma,+ "]" : tactic => `(tactic| (
   have := Char.toNat_le $c
-  simp only [CharSet.mem_cons, CharSet.mem_nil, or_false, Char.le_iff_toNat_le, ne_eq,
-    ← Char.toNat_inj, Char.reduceToNat, Char.maxValue_toNat, $ls,*] at *
+  simp [Char.le_iff_toNat_le, ← Char.toNat_inj, $ls,*] at *
   omega))
 
 /-- A character class with ranges covering it, for checking that lexers compose. -/

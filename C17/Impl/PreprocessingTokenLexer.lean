@@ -137,27 +137,29 @@ def nonOtherRunN (s : ρ) (n : Nat) : Option (ρ × Nat) :=
 
 /-- After a nondigit, an identifier is the run of its rest. -/
 theorem identifier_runN {s t : ρ} {c : Char} {n : Nat} (hnext : next? s = some (c, t))
-    (hc : Nondigit c) : some (identifierTail t (n + 1)) = identifier.runN s n := by
-  simp [identifierTail, identifier, identifierNondigit, subst, seq, orElse, sat, starOr, hnext, hc]
+    (hc : Nondigit c) : some (identifierTail t (n + 1)) = identifier.runN s n :=
+  show _ = ((sat Nondigit).runN s n <|> _) >>= _ from sat.runN_eq_some hnext hc ▸ rfl
 
 /-- After a digit, a pp-number is the run of its rest. -/
 theorem ppNumber_runN {s t : ρ} {c : Char} {n : Nat} (hnext : next? s = some (c, t))
-    (hc : Digit c) : some (ppNumberTail t (n + 1)) = ppNumber.runN s n := by
-  simp [ppNumberTail, ppNumber, ppNumber.head, subst, seq, orElse, sat, starOr, hnext, hc]
+    (hc : Digit c) : some (ppNumberTail t (n + 1)) = ppNumber.runN s n :=
+  show _ = ((sat Digit).runN s n <|> _) >>= _ from sat.runN_eq_some hnext hc ▸ rfl
 
 /-- An identifier starts with a nondigit or a backslash. -/
 theorem not_mem_identifier_first {c : Char} (hnd : ¬Nondigit c) (hbs : c ≠ '\\') :
-    ¬identifier.first.Mem c := fun hm =>
-  have : CharSet.Mem [('_', '_'), ('a', 'z'), ('A', 'Z'), ('\\', '\\')] c :=
-    Eq.subst (motive := (CharSet.Mem · c)) (by decide : identifier.first = _) hm
-  by char_ranges c [Nondigit]
+    ¬identifier.first.Mem c :=
+  (by decide : identifier.first = [('_', '_'), ('a', 'z'), ('A', 'Z'), ('\\', '\\')]) ▸ fun
+    | ⟨_, .head _, h⟩ => hnd (.inl (Char.le_antisymm h.2 h.1))
+    | ⟨_, .tail _ (.head _), h⟩ => hnd (.inr (.inl h))
+    | ⟨_, .tail _ (.tail _ (.head _)), h⟩ => hnd (.inr (.inr h))
+    | ⟨_, .tail _ (.tail _ (.tail _ (.head _))), h⟩ => hbs (Char.le_antisymm h.2 h.1)
 
 /-- A pp-number starts with a digit or `.`. -/
 theorem not_mem_ppNumber_first {c : Char} (hd : ¬Digit c) (hdot : c ≠ '.') :
-    ¬ppNumber.first.Mem c := fun hm =>
-  have : CharSet.Mem [('0', '9'), ('.', '.')] c :=
-    Eq.subst (motive := (CharSet.Mem · c)) (by decide : ppNumber.first = _) hm
-  by char_ranges c [Digit]
+    ¬ppNumber.first.Mem c :=
+  (by decide : ppNumber.first = [('0', '9'), ('.', '.')]) ▸ fun
+    | ⟨_, .head _, h⟩ => hd h
+    | ⟨_, .tail _ (.head _), h⟩ => hdot (Char.le_antisymm h.2 h.1)
 
 /-- **First-character dispatch lexes as the longest match**: `nonOtherRunN` runs as
 `nonOtherSpec`. In each case of `step`, the lexers it skips cannot start with `c`. -/
@@ -182,7 +184,7 @@ theorem nonOtherRunN_eq (s : ρ) (n : Nat) : nonOtherSpec.runN s n = nonOtherRun
       disj f (p := (· = d)) h hn hd
     show _ = ite _ _ _ from
     if h1 : c = 'u' ∨ c = 'U' ∨ c = 'L' then ite_eq_left h1 ▸
-      have hnd : Nondigit c := by char_ranges c [Nondigit]
+      have hnd : Nondigit c := h1.elim (· ▸ by decide) (·.elim (· ▸ by decide) (· ▸ by decide))
       pl' (pl (identifier_runN hnext hnd).symm rfl) (pl (disj ppNumber hnd) (disj punctuator hnd))
     else ite_eq_right h1 ▸
     have noLit {L} (f : Lexer L) (q : Char) (hq : c ≠ q) (hn : f.nullable = false := by rfl)

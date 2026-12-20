@@ -62,30 +62,31 @@ theorem next?_of_ne {s : Trigraphs ρ} {c : Char} {t : ρ}
     (h : FiniteStream.next? s.inner = some (c, t)) (hc : c ≠ '?') : s.next? = some (c, ⟨t⟩) := by
   simp [next?, h, hc]
 
+/-- A `?` is read by `question`. -/
+theorem next?_of_question {s : Trigraphs ρ} {t : ρ} (h : FiniteStream.next? s.inner = some ('?', t)) :
+    s.next? = some (questionChar t, questionRest t) := by
+  simp [next?, h]
+
+/-- `question` reads what trigraph replacement makes of a `?` and the characters after it. -/
+theorem question_eq (t : ρ) :
+    trigraphs ('?' :: toList t) = questionChar t :: trigraphs (toList (questionRest t).inner) :=
+  question.fun_cases_unfolding t (fun q => trigraphs ('?' :: toList t) = q.1 :: trigraphs (toList q.2.inner))
+    (fun h => next?_eq_none.mp h ▸ trigraphs.eq_2 '?' [] nofun)
+    (fun _ hv ht => (toList_of_next? ht).trans (congrArg _ (next?_eq_none.mp hv)) ▸
+      trigraphs.eq_2 '?' ['?'] fun _ _ _ e => nomatch (List.cons.inj e).2)
+    (fun _ _ _ hv _ h ht => (toList_of_next? ht).trans (congrArg _ (toList_of_next? hv)) ▸ trigraphs_qq_of_some h)
+    (fun _ _ _ hv h ht => (toList_of_next? ht).trans (congrArg _ (toList_of_next? hv)) ▸ trigraphs_qq_of_none h)
+    (fun _ _ ht hd => toList_of_next? ht ▸ trigraphs_q_of_ne hd)
+
 public
 instance : FiniteStream (Trigraphs ρ) Char where
   next?
   toList s := trigraphs (toList s.inner)
   toList_eq s := match h₁ : FiniteStream.next? s.inner with
-    | none => by simp [next?, h₁, next?_eq_none.mp h₁]
+    | none => by simp [next?_of_none h₁, next?_eq_none.mp h₁]
     | some (c, t) =>
-      if hc : c = '?' then match h₂ : FiniteStream.next? t with
-        | none => by
-          simp [next?, questionChar, questionRest, question, h₁, hc, h₂, toList_of_next? h₁,
-            next?_eq_none.mp h₂, trigraphs]
-        | some (d, u) =>
-          if hd : d = '?' then match h₃ : FiniteStream.next? u with
-            | none => by simp [next?, questionChar, questionRest, question, h₁, hc, h₂, hd, h₃,
-                toList_of_next? h₁, toList_of_next? h₂, next?_eq_none.mp h₃, trigraphs]
-            | some (e, v) => match h : trigraph? e with
-              | some _ => by simp [next?, questionChar, questionRest, question, h₁, hc, h₂, hd, h₃,
-                  h, toList_of_next? h₁, toList_of_next? h₂, toList_of_next? h₃, trigraphs]
-              | none => by simp [next?, questionChar, questionRest, question, h₁, hc, h₂, hd, h₃,
-                  h, toList_of_next? h₁, toList_of_next? h₂, toList_of_next? h₃,
-                  trigraphs_qq_of_none h]
-          else by simp [next?, questionChar, questionRest, question, h₁, hc, h₂, hd,
-            toList_of_next? h₁, toList_of_next? h₂, trigraphs_q_of_ne hd]
-      else by simp [next?, h₁, hc, toList_of_next? h₁, trigraphs_of_ne hc]
+      if hc : c = '?' then by simp [next?_of_question (hc ▸ h₁), toList_of_next? h₁, hc, question_eq]
+      else by simp [next?_of_ne h₁ hc, toList_of_next? h₁, trigraphs_of_ne hc]
 
 end Trigraphs
 

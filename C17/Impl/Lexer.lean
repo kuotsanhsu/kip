@@ -340,6 +340,22 @@ def sat (p : Char → Prop) [DecidablePred p] [CharClass p] : Lexer (Single p) w
   first_ok {c v} h := match c, v, h with | _, [], ⟨w, hd, rfl⟩ => CharClass.mem w hd
   follow_ok := nofun
 
+section
+variable {p : Char → Prop} [DecidablePred p] [CharClass p] {ρ : Type} [FiniteStream ρ Char]
+  {s t : ρ} {c : Char} {n : Nat}
+
+/-- `sat p` reads a character of `p`. -/
+public
+theorem sat.runN_eq_some (h : next? s = some (c, t)) (hc : p c) : (sat p).runN s n = some (t, n + 1) :=
+  Option.bind_eq_some_iff.mpr ⟨_, h, ite_eq_left hc⟩
+
+/-- `sat p` reads nothing at a character not of `p`. -/
+public
+theorem sat.runN_eq_none (h : next? s = some (c, t)) (hc : ¬p c) : (sat p).runN s n = none :=
+  Option.bind_eq_none_iff.mpr fun _ e => Option.some.inj (h.symm.trans e) ▸ ite_eq_right hc
+
+end
+
 /-- The empty word. -/
 @[expose, inline]
 public
@@ -513,9 +529,9 @@ theorem scanSat_eq (p : Char → Prop) [DecidablePred p] [CharClass p] :
   iterateN_unique (scanSat p) fun s n =>
   let g := Option.cases (s, n) (scanSat p).uncurry
   scanSat.fun_cases_unfolding p s n (g ((sat p).runN s n) = ·)
-    (fun c t h hc => congrArg g $ show (sat p).runN s n = some (t, n + 1) by simp [sat, h, hc])
-    (fun c t h hc => congrArg g $ show (sat p).runN s n = none            by simp [sat, h, hc])
-    (fun     h    => congrArg g $ show (sat p).runN s n = none            by simp [sat, h    ])
+    (fun _ _ h hc => congrArg g $ sat.runN_eq_some h hc)
+    (fun _ _ h hc => congrArg g $ sat.runN_eq_none h hc)
+    (fun h => congrArg g $ show next? s >>= _ = none from h ▸ rfl)
 
 /-- The longest run of characters satisfying `p`, using the unboxed `scanSat` loop. -/
 @[expose, inline]
@@ -594,14 +610,15 @@ theorem scanSatOr_eq (p : Char → Prop) [DecidablePred p] [CharClass p] {L₂}
   iterateN_unique f fun s n =>
     let k := Option.cases (s, n) f.uncurry
     have unfold (o : Option (ρ × Nat)) (e : ((sat p).orElse g rfl hd).runN s n = o) := congrArg k e
+    have orNone {o} (hs : (sat p).runN s n = none) (hg : g.runN s n = o) :=
+      unfold o $ (congrArg (· <|> _) hs).trans hg
     scanSatOr.fun_cases_unfolding p gFirst gRun ⟨g, hn, hr⟩ s n
       (k (((sat p).orElse g rfl hd).runN s n) = ·)
-      (fun c t h hc => unfold (t, n + 1) $ by simp [orElse, sat, h, hc])
-      (fun c t h hc _ t' m' e => unfold (t', m') $ by simpa [orElse, sat, h, hc, runNCold, hr] using e)
-      (fun c t h hc _ e => unfold none $ by simpa [orElse, sat, h, hc, runNCold, hr] using e)
-      (fun c t h hc hf => unfold none $ by
-        simp [orElse, sat, h, hc, runN_eq_none_of_not_first g hn h (hf ∘ hgf c)])
-      (fun h => unfold none $ by simp [orElse, sat, h, runN_eq_none_of_eof g hn h])
+      (fun _ _ h hc => unfold _ $ congrArg (· <|> _) (sat.runN_eq_some h hc))
+      (fun _ _ h hc _ _ _ e => orNone (sat.runN_eq_none h hc) ((hr s n).symm.trans e))
+      (fun _ _ h hc _ e => orNone (sat.runN_eq_none h hc) ((hr s n).symm.trans e))
+      (fun c _ h hc hf => orNone (sat.runN_eq_none h hc) (runN_eq_none_of_not_first g hn h (hf ∘ hgf c)))
+      (fun h => orNone (runN_eq_none_of_eof (sat p) rfl h) (runN_eq_none_of_eof g hn h))
 
 end Loops
 

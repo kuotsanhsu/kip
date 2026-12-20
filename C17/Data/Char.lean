@@ -9,6 +9,7 @@ theorem le_iff_toNat_le {a b : Char} : a ≤ b ↔ a.toNat ≤ b.toNat := le_def
 public
 def maxValue : Char := .ofNat 0x10FFFF
 
+@[simp]
 public
 theorem maxValue_toNat : maxValue.toNat = 0x10FFFF := rfl
 
