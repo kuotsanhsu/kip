@@ -317,12 +317,10 @@ theorem shorter (f : Lexer L) (hn : f.nullable = false) {ρ} [FiniteStream ρ Ch
 @[expose, inline]
 public
 def sat (p : Char → Prop) [DecidablePred p] [CharClass p] : Lexer (Single p) where
-  runN s n := match next? s with
-    | some (c, t) => if p c then some (t, n + 1) else none
-    | none => none
-  munch {ρ} _ s n := match next? s, toList_eq s with
+  runN s n := next? s >>= fun (c, t) => if p c then some (t, n + 1) else none
+  munch {ρ} _ s _ := match next? s, toList_eq s with
     | none, e => ⟨nofun, fun | _, _, ⟨_, _, rfl⟩, e' => nomatch e.symm.trans e'⟩
-    | some (c, t), e =>
+    | some (c, _), e =>
       let motive (o : Option (ρ × Nat)) := MaxMunch (Single p) (toList s) $ o.map (toList ∘ Prod.fst)
       if hc : p c then (ite_eq_left hc).symm.subst (motive := motive)
         ⟨fun | _, rfl => ⟨[c], ⟨c, hc, rfl⟩, e⟩,
@@ -331,19 +329,16 @@ def sat (p : Char → Prop) [DecidablePred p] [CharClass p] : Lexer (Single p) w
         ⟨nofun, fun
           | _, _, ⟨_, hd, rfl⟩, e' =>
             (hc (Eq.mp (congrArg p (List.cons.inj (e.symm.trans e')).1.symm) hd)).elim⟩
-  steps {ρ} _ s n := fun {t m} h => match hn : next? s with
-    | none => by simp [hn] at h
-    | some (c, s') =>
-      if hc : p c then
-        (Option.some.inj (by simpa [hn, hc] using h : some (s', n + 1) = some (t, m))).subst
-          (motive := (StepRel s n).uncurry) (StepRel.step hn n)
-      else by simp [hn, hc] at h
+  steps {_} _ _ n {_ _} h :=
+    let ⟨_, hn, h⟩ := Option.bind_eq_some_iff.mp h
+    let ⟨_, rfl⟩ := Option.ite_none_right_eq_some.mp h
+    StepRel.step hn n
   nullable := false
   first := CharClass.ranges p
   follow := []
   nullable_ok := nofun
   first_ok {c v} h := match c, v, h with | _, [], ⟨w, hd, rfl⟩ => CharClass.mem w hd
-  follow_ok | _, _, _, ⟨_, _, rfl⟩, ⟨_, _, e⟩ => nomatch e
+  follow_ok := nofun
 
 /-- The empty word. -/
 @[expose, inline]
@@ -678,7 +673,7 @@ def longest (f : Lexer L₁) (g : Lexer L₂) : Lexer fun w => L₁ w ∨ L₂ w
             (fun | _, rfl => ⟨_, rfl, StepRel.suffix_of_le (g.steps s n eg) (f.steps s n ef)
               (Nat.le_of_not_le hle)⟩)
             (⟨·, ·, List.suffix_refl _⟩)
-  steps s n := fun {t m} h => match ef : f.runN s n, eg : g.runN s n with
+  steps {_} _ s n {t m} h := match ef : f.runN s n, eg : g.runN s n with
     | none, _ => g.steps s n (by simpa [pickLonger, ef] using h)
     | some (t₁, m₁), none =>
       match (by simpa [pickLonger, ef, eg] using h : t₁ = t ∧ m₁ = m) with
@@ -709,16 +704,11 @@ theorem lt_runN (f : Lexer L) (hn : f.nullable = false) {ρ : Type} [FiniteStrea
 
 /-- `sat p` reads one character. -/
 public
-theorem count_runN {p : Char → Prop} [DecidablePred p] [CharClass p] {ρ : Type}
-    [FiniteStream ρ Char]
-    {s t : ρ} {n m : Nat} : (sat p).runN s n = some (t, m) → n + 1 = m :=
-  show (match next? s with | some (c, t) => if p c then some (t, n + 1) else none | none => none) =
-      some (t, m) → n + 1 = m from
-  match next? s with
-  | some (c, _) => fun h =>
-    if hc : p c then congrArg Prod.snd $ Option.some.inj $ (ite_eq_left hc).symm.trans h
-    else nomatch (ite_eq_right hc).symm.trans h
-  | none => nofun
+theorem count_runN {p} [DecidablePred p] [CharClass p] {ρ : Type} [FiniteStream ρ Char]
+    {s t : ρ} {m n} (h : (sat p).runN s m = some (t, n)) : m.succ = n :=
+  let ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+  let ⟨_, rfl⟩ := Option.ite_none_right_eq_some.mp h
+  rfl
 
 /-- `longest f (sat p)` where `f` has no empty word: one character of `p` only when `f` finds
 nothing, since any match of `f` is at least as long. Runs `sat p` only then. -/
@@ -772,7 +762,7 @@ def lexemeOf (f : Lexer L) (origin : ρ) :
       offset_le := hs.sub_le
       drop_offset := hs.drop_eq
       after_eq := hs.eq.symm
-      longest := h.subst (f.munch origin 0) (motive := MaxMunch L _ ∘ Option.map (toList ∘ Prod.fst))
+      longest := congrArg (Option.map (toList ∘ Prod.fst)) h |>.subst (f.munch origin 0)
     }
 
 /-- The lexeme of `L` at `origin`, if there is one: its position is built once, from the stream
@@ -790,8 +780,7 @@ theorem lexemeOf_eq : ∀ o h, f.lexemeOf origin o h = f.lexeme? origin
   | _, rfl => rfl
 
 theorem lexemeOf_eq_none : ∀ o h, f.lexemeOf origin o h = none → MaxMunch L (toList origin) none
-  | none, h, _ =>
-    h.subst (motive := MaxMunch L _ ∘ Option.map (toList ∘ Prod.fst)) (f.munch origin 0)
+  | none, h, _ => congrArg (Option.map (toList ∘ Prod.fst)) h |>.subst (f.munch origin 0)
 
 /-- `lexeme?` finds nothing only when no prefix at `origin` is a word of `L`. -/
 public

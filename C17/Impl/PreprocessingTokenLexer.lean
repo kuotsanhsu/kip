@@ -134,7 +134,7 @@ def step (s : ρ) (c : Char) (t : ρ) (n : Nat) : Option (ρ × Nat) :=
 @[specialize]
 public
 def nonOtherRunN (s : ρ) (n : Nat) : Option (ρ × Nat) :=
-  match next? s with | none => none | some (c, t) => step s c t n
+  next? s >>= fun (c, t) => step s c t n
 
 /-- After a nondigit, an identifier is the run of its rest. -/
 theorem identifier_runN {s t : ρ} {c : Char} {n : Nat} (hnext : next? s = some (c, t))
@@ -160,94 +160,76 @@ theorem not_mem_ppNumber_first {c : Char} (hd : ¬Digit c) (hdot : c ≠ '.') :
     Eq.subst (motive := (CharSet.Mem · c)) (by decide : ppNumber.first = _) hm
   by char_ranges c [Digit]
 
-/-- Of four characters that `c` may be, the fourth, when it is none of the first three. -/
-theorem beq_fourth {c a b d q : Char} (h : (c == a || c == b || c == d || c == q) = true)
-    (h3 : (c == a || c == b || c == d) = false) : (c == q) = true :=
-  Eq.subst (motive := fun x => (x || c == q) = true) h3 h
-
 /-- **First-character dispatch lexes as the longest match**: `nonOtherRunN` runs as
 `nonOtherSpec`. In each case of `step`, the lexers it skips cannot start with `c`. -/
 public
 theorem nonOtherRunN_eq (s : ρ) (n : Nat) : nonOtherSpec.runN s n = nonOtherRunN s n :=
-  show nonOtherSpec.runN s n = match next? s with | none => none | some (c, t) => step s c t n from
+  let pl {a a' b b' : Option (ρ × Nat)} (ha : a = a') (hb : b = b') := congr (congrArg pickLonger ha) hb
+  have rhs {o} (h : next? s = o) : (o >>= fun (c, t) => step s c t n) = nonOtherRunN s n :=
+    congrArg (· >>= fun (c, t) => step s c t n) h.symm
   match hnext : next? s with
-  | none => by
-    simp only [longest, runN_eq_none_of_eof identifier rfl hnext,
-      runN_eq_none_of_eof characterConstant rfl hnext, runN_eq_none_of_eof stringLiteral rfl hnext,
-      runN_eq_none_of_eof ppNumber rfl hnext, runN_eq_none_of_eof punctuator rfl hnext,
-      pickLonger_none_left]
+  | none =>
+    have eof {L} (f : Lexer L) (hn : f.nullable = false := by rfl) : f.runN s n = none :=
+      runN_eq_none_of_eof f hn hnext
+    pl (pl (eof identifier) (pl (eof characterConstant) (eof stringLiteral))) (pl (eof ppNumber) (eof punctuator))
+    |>.trans (rhs hnext)
   | some (c, t) =>
-    have no {L} (f : Lexer L) (hn : f.nullable = false) (h : ¬f.first.Mem c) : f.runN s n = none :=
+    have no {L} (f : Lexer L) (h : ¬f.first.Mem c) (hn : f.nullable = false := by rfl) : f.runN s n = none :=
       runN_eq_none_of_not_first f hn hnext h
-    have disj {L} (f : Lexer L) {p} [CharClass p] (h : p c)
-        (hd : (CharClass.ranges p).Disjoint f.first := by decide +kernel) : ¬f.first.Mem c :=
-      CharSet.Disjoint.elim hd (CharClass.mem _ h)
-    have disjEq {L} (f : Lexer L) {d : Char} (h : c = d)
-        (hd : CharSet.Disjoint [(d, d)] f.first := by decide +kernel) : ¬f.first.Mem c :=
-      disj f (p := (· = d)) h hd
-    if h1 : (c == 'u' || c == 'U' || c == 'L') = true then
-      have hnd : Nondigit c := (by decide : ∀ d ∈ ['u', 'U', 'L'], Nondigit d) c
-        (by simpa [or_assoc] using h1)
-      by simp only [step, longest, characterConstantRunN, stringLiteralRunN, h1, ↓reduceIte,
-        identifier_runN hnext hnd, no ppNumber rfl (disj ppNumber hnd),
-        no punctuator rfl (disj punctuator hnd), pickLonger_none_right]
-    else if h2 : Nondigit c then
-      have hcc : ¬characterConstant.first.Mem c := fun hm =>
-        have hq : c ≠ '\'' := fun e => absurd (Eq.subst (motive := Nondigit) e h2) (by decide)
-        hq (eq_of_beq (beq_fourth (hm.singletons fun c => c == 'u' || c == 'U' || c == 'L' ||
-          c == '\'') (Bool.eq_false_of_ne_true h1)))
-      have hsl : ¬stringLiteral.first.Mem c := fun hm =>
-        have hq : c ≠ '"' := fun e => absurd (Eq.subst (motive := Nondigit) e h2) (by decide)
-        hq (eq_of_beq (beq_fourth (hm.singletons fun c => c == 'u' || c == 'U' || c == 'L' ||
-          c == '"') (Bool.eq_false_of_ne_true h1)))
-      by simp only [step, longest, h1, h2, ↓reduceIte, identifier_runN hnext h2,
-        no characterConstant rfl hcc, no stringLiteral rfl hsl, no ppNumber rfl (disj ppNumber h2),
-        no punctuator rfl (disj punctuator h2), Bool.false_eq_true, pickLonger_none_right]
-    else if h3 : (c == '\\') = true then
-      have hc := eq_of_beq h3
-      by simp only [step, longest, identifierRunN, h1, h2, h3, ↓reduceIte,
-        no characterConstant rfl (disjEq characterConstant hc),
-        no stringLiteral rfl (disjEq stringLiteral hc), no ppNumber rfl (disjEq ppNumber hc),
-        no punctuator rfl (disjEq punctuator hc), Bool.false_eq_true, pickLonger_none_right]
-    else if h4 : Digit c then
-      by simp only [step, longest, h1, h2, h3, h4, ↓reduceIte, ppNumber_runN hnext h4,
-        no identifier rfl (disj identifier h4),
-        no characterConstant rfl (disj characterConstant h4),
-        no stringLiteral rfl (disj stringLiteral h4), no punctuator rfl (disj punctuator h4),
-        Bool.false_eq_true, pickLonger_none_left, pickLonger_none_right]
-    else if h5 : (c == '.') = true then
-      have hc := eq_of_beq h5
-      by simp only [step, longest, ppNumberRunN, punctuatorRunN, h1, h2, h3, h4, h5, ↓reduceIte,
-        no identifier rfl (disjEq identifier hc),
-        no characterConstant rfl (disjEq characterConstant hc),
-        no stringLiteral rfl (disjEq stringLiteral hc), Bool.false_eq_true, pickLonger_none_left]
-    else if h6 : (c == '"') = true then
-      have hc := eq_of_beq h6
-      by simp only [step, longest, stringLiteralRunN, h1, h2, h3, h4, h5, h6, ↓reduceIte,
-        no identifier rfl (disjEq identifier hc),
-        no characterConstant rfl (disjEq characterConstant hc),
-        no ppNumber rfl (disjEq ppNumber hc), no punctuator rfl (disjEq punctuator hc),
-        Bool.false_eq_true, pickLonger_none_left, pickLonger_none_right]
-    else if h7 : (c == '\'') = true then
-      have hc := eq_of_beq h7
-      by simp only [step, longest, characterConstantRunN, h1, h2, h3, h4, h5, h6, h7, ↓reduceIte,
-        no identifier rfl (disjEq identifier hc), no stringLiteral rfl (disjEq stringLiteral hc),
-        no ppNumber rfl (disjEq ppNumber hc), no punctuator rfl (disjEq punctuator hc),
-        Bool.false_eq_true, pickLonger_none_left, pickLonger_none_right]
-    else
-      have hcc : ¬characterConstant.first.Mem c := fun hm =>
-        h7 (beq_fourth (hm.singletons fun c => c == 'u' || c == 'U' || c == 'L' || c == '\'')
-          (Bool.eq_false_of_ne_true h1))
-      have hsl : ¬stringLiteral.first.Mem c := fun hm =>
-        h6 (beq_fourth (hm.singletons fun c => c == 'u' || c == 'U' || c == 'L' || c == '"')
-          (Bool.eq_false_of_ne_true h1))
-      have hpunct : punctuator.runN s n = punctuator.trie.next c >>= Trie.runN t n.succ :=
-        Trie.runN_of_next? (by decide) hnext
-      by simp only [step, longest, h1, h2, h3, h4, h5, h6, h7, ↓reduceIte, hpunct,
-        no identifier rfl (not_mem_identifier_first h2 fun e => h3 (beq_iff_eq.mpr e)),
-        no characterConstant rfl hcc, no stringLiteral rfl hsl,
-        no ppNumber rfl (not_mem_ppNumber_first h4 fun e => h5 (beq_iff_eq.mpr e)),
-        Bool.false_eq_true, pickLonger_none_left]
+    have disj {L} (f : Lexer L) {p} [CharClass p] (h : p c) (hn : f.nullable = false := by rfl)
+        (hd : (CharClass.ranges p).Disjoint f.first := by decide +kernel) : f.runN s n = none :=
+      no f (CharSet.Disjoint.elim hd (CharClass.mem c h)) hn
+    have disjEq {L} (f : Lexer L) {d : Char} (h : (c == d) = true) (hn : f.nullable = false := by rfl)
+        (hd : CharSet.Disjoint [(d, d)] f.first := by decide +kernel) : f.runN s n = none :=
+      disj f (p := (· = d)) (eq_of_beq h) hn hd
+    suffices nonOtherSpec.runN s n = step s c t n from this.trans (rhs hnext)
+    have ite_ {α c} [h : Decidable c] {x t e : α} (ht : c → x = t) (he : ¬c → x = e) : x = ite c t e :=
+      match h with | isTrue h => ht h | isFalse h => he h
+    let suf (c : Char) := c == 'u' || c == 'U' || c == 'L'
+    ite_ (fun h1 =>
+      have hnd : Nondigit c := (show ∀ c ∈ ['u', 'U', 'L'], Nondigit c by decide) c (by simpa [or_assoc] using h1)
+      pl (pl (identifier_runN hnext hnd).symm rfl) (pl (disj ppNumber hnd) (disj punctuator hnd))
+      |>.trans (pickLonger_none_right _)
+    ) fun h1 =>
+    have noLit {L} (f : Lexer L) (q : Char) (hq : c ≠ q) (hn : f.nullable = false := by rfl)
+        (h : ∀ r ∈ f.first, r.1 = r.2 ∧ (suf r.1 || r.1 == q) = true := by decide) : f.runN s n = none :=
+      suffices _ from no f this hn
+      fun hm => hq $ eq_of_beq $
+        Bool.or_eq_true_iff.mp (hm.singletons (fun c => suf c || c == q) h) |>.resolve_left h1
+    ite_ (fun h2 =>
+      pl (pl (identifier_runN hnext h2).symm (pl
+        (noLit characterConstant '\'' fun e => absurd (e.subst h2) (by decide))
+        (noLit stringLiteral '"' fun e => absurd (e.subst h2) (by decide))
+      )) (pl (disj ppNumber h2) (disj punctuator h2))
+    ) fun h2 : ¬Nondigit c =>
+    ite_ (fun h3 =>
+      pl (pl rfl (pl (disjEq characterConstant h3) (disjEq stringLiteral h3)))
+        (pl (disjEq ppNumber h3) (disjEq punctuator h3))
+      |>.trans (pickLonger_none_right _)
+      |>.trans (pickLonger_none_right _)
+    ) fun h3 => have h3 : c ≠ '\\' := h3 ∘ beq_of_eq
+    (pl (pl (no identifier (not_mem_identifier_first h2 h3)) rfl) rfl).trans $
+    ite_ (fun h4 =>
+      pl (pl (disj characterConstant h4) (disj stringLiteral h4))
+        (pl (ppNumber_runN hnext h4).symm (disj punctuator h4))
+    ) fun h4 =>
+    ite_ (fun h5 =>
+      congrArg (pickLonger · _) (pl (disjEq characterConstant h5) (disjEq stringLiteral h5))
+    ) fun h5 => have h5 : c ≠ '.' := h5 ∘ beq_of_eq
+      pl rfl (pl (no ppNumber $ not_mem_ppNumber_first h4 h5) rfl)
+      |>.trans $
+    ite_ (fun h6 =>
+      pl (pl (disjEq characterConstant h6) rfl) (disjEq punctuator h6)
+      |>.trans (pickLonger_none_right _)
+    ) fun h6 => have h6 : c ≠ '\"' := h6 ∘ beq_of_eq
+      pl (pl rfl (noLit stringLiteral '"' h6) |>.trans (pickLonger_none_right _)) rfl
+      |>.trans $
+    ite_ (fun h7 =>
+      pl rfl (disjEq punctuator h7)
+      |>.trans (pickLonger_none_right _)
+    ) fun h7 => have h7 : c ≠ '\'' := h7 ∘ beq_of_eq
+      pl (noLit characterConstant '\'' h7) rfl
+      |>.trans $ Trie.runN_of_next? (by decide) hnext
 
 /-- `nonOtherSpec`, run by first-character dispatch. -/
 @[expose, inline]
@@ -310,8 +292,7 @@ end FiniteStream.Lexer.preprocessingToken
 /-- The verified lexer for preprocessing tokens, recognizing header names if `header`. -/
 @[expose, inline]
 public
-def FiniteStream.Lexer.preprocessingToken :
-    (header : Bool) → Lexer (PreprocessingToken header)
+def FiniteStream.Lexer.preprocessingToken : ∀ header, Lexer (PreprocessingToken header)
   | false => preprocessingToken.withoutHeader
   | true => preprocessingToken.withHeader
 
@@ -340,9 +321,11 @@ def withHeaderCold : Option (Lexeme (PreprocessingToken true) origin) :=
 
 /-- Past its first character `c`, `withoutHeader` is `step`, or else `c` alone. -/
 public
-theorem withoutHeader_runN_eq (hnext : next? origin = some (c, t)) :
-    withoutHeader.runN origin 0 = (step origin c t 0 <|> if OtherChar c then some (t, 1) else none) := by
-  simp only [withoutHeader, subst, orFallback, nonOther, nonOtherRunN, sat, hnext, Nat.zero_add]
+theorem withoutHeader_runN_eq : next? origin = some (c, t) →
+    withoutHeader.runN origin 0 = (step origin c t 0 <|> if OtherChar c then some (t, 1) else none) :=
+  congrArg fun o =>
+    (o >>= fun (c, t) => step origin c t 0) <|>
+    (o >>= fun (c, t) => if OtherChar c then some (t, 1) else none)
 
 /-- `lexeme?` for a caller that has read the first character, `c`, with `t` after it. Without
 header names, it goes straight to `step`. -/

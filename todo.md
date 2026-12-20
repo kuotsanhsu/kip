@@ -9,6 +9,10 @@ More use cases for `Option.casesEq`.
 
 Replace ad-hoc constructs with builtins.
 
+Reverse `StepRel.eq` to eliminate `Eq.symm`.
+
+`nonOtherRunN` suggest reordering the args of `FiniteStream.Lexer.preprocessingToken.step`.
+
 Clean the mess in `nonOtherRunN_eq`.
 
 ## Output as the Inverse of a Parser (`Cli/Scan.lean` + `C17/Impl/Scan.lean`)
