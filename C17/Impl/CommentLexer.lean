@@ -20,7 +20,7 @@ instance : DecidablePred NotNewLine := fun _ => inferInstanceAs (Decidable (¬_)
 
 public
 instance : CharClass NotNewLine where
-  ranges := [('\x00', '\t'), ('\x0B', CharSet.maxChar)]
+  ranges := [('\x00', '\t'), ('\x0B', Char.maxValue)]
   mem c h := by char_ranges c [NotNewLine]
 
 namespace FiniteStream.Lexer

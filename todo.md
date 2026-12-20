@@ -3,6 +3,8 @@
 fun s n => f.runN s n <|> (sat p).runN s n
 ```
 
+Simplify the macro `char_ranges`.
+
 Clean the mess in `nonOtherRunN_eq`.
 
 ## Output as the Inverse of a Parser (`Cli/Scan.lean` + `C17/Impl/Scan.lean`)

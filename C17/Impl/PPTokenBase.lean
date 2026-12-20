@@ -22,114 +22,120 @@ together. -/
 @[expose]
 public
 def ExponentChar (c : Char) : Prop := c = 'e' ∨ c = 'E' ∨ c = 'p' ∨ c = 'P'
+
 /-- A *nondigit* that cannot start `e` *sign* and its kin. -/
 @[expose]
 public
 def NonexponentNondigit (c : Char) : Prop := Nondigit c ∧ ¬ExponentChar c
+
 /-- The characters after the backslash of a *simple-escape-sequence* (§6.4.4.4p1). -/
 @[expose]
 public
 def simpleEscapeChars : List Char := ['\'', '"', '?', '\\', 'a', 'b', 'f', 'n', 'r', 't', 'v']
+
 /-- The character after the backslash of a *simple-escape-sequence*. -/
 @[expose]
 public
 def SimpleEscapeChar (c : Char) : Prop := c ∈ simpleEscapeChars
+
 /-- The character of a *c-char* that is not an *escape-sequence*. -/
 @[expose]
 public
 def CPlain (c : Char) : Prop := c ≠ '\'' ∧ c ≠ '\\' ∧ c ≠ '\n'
+
 /-- The character of an *s-char* that is not an *escape-sequence*. -/
 @[expose]
 public
 def SPlain (c : Char) : Prop := c ≠ '"' ∧ c ≠ '\\' ∧ c ≠ '\n'
+
 /-- The prefixes of a character constant (§6.4.4.4p1). -/
 @[expose]
 public
 def CharPrefix (c : Char) : Prop := c = 'L' ∨ c = 'u' ∨ c = 'U'
+
 /-- The *encoding-prefix*es of one letter that cannot go on to `u8` (§6.4.5p1). -/
 @[expose]
 public
 def UOrL (c : Char) : Prop := c = 'U' ∨ c = 'L'
+
 /-- The punctuators of one character. -/
 @[expose]
 public
-def singlePunctuators : List Char :=
-  ['[', ']', '(', ')', '{', '}', '.', '&', '*', '+', '-', '~', '!', '/', '%', '<', '>', '^', '|',
-   '?', ':', ';', '=', ',', '#']
+def singlePunctuators : List Char := [
+  '[', ']', '(', ')', '{', '}', '.', '&', '*', '+', '-', '~', '!', '/', '%', '<', '>', '^', '|',
+  '?', ':', ';', '=', ',', '#'
+]
+
 /-- A non-white-space character that is no one-character token of another kind: by `other_iff`, the
 characters of the last kind of preprocessing token.
 
 **DD 6.4p1, 6.4p3** `Behavior.otherCategory`. -/
 @[expose]
 public
-def OtherChar (c : Char) : Prop :=
-  ¬WhiteSpace c ∧ ¬Nondigit c ∧ ¬Digit c ∧ c ∉ singlePunctuators
+def OtherChar (c : Char) : Prop := ¬WhiteSpace c ∧ ¬Nondigit c ∧ ¬Digit c ∧ c ∉ singlePunctuators
 
-public
+public section
+
 instance : DecidablePred ExponentChar := fun _ => inferInstanceAs (Decidable (_ ∨ _))
-public
 instance : DecidablePred NonexponentNondigit := fun _ => inferInstanceAs (Decidable (_ ∧ _))
-public
 instance : DecidablePred SimpleEscapeChar := fun _ => inferInstanceAs (Decidable (_ ∈ _))
-public
 instance : DecidablePred CPlain := fun _ => inferInstanceAs (Decidable (_ ∧ _))
-public
 instance : DecidablePred SPlain := fun _ => inferInstanceAs (Decidable (_ ∧ _))
-public
 instance : DecidablePred CharPrefix := fun _ => inferInstanceAs (Decidable (_ ∨ _))
-public
 instance : DecidablePred UOrL := fun _ => inferInstanceAs (Decidable (_ ∨ _))
 
-public
 instance : CharClass Nondigit where
   ranges := [('_', '_'), ('a', 'z'), ('A', 'Z')]
   mem c h := by char_ranges c [Nondigit]
-public
+
 instance : CharClass Sign where
   ranges := [('+', '+'), ('-', '-')]
   mem c h := by char_ranges c [Sign]
-public
+
 instance : CharClass ExponentChar where
   ranges := [('e', 'e'), ('E', 'E'), ('p', 'p'), ('P', 'P')]
   mem c h := by char_ranges c [ExponentChar]
-public
+
 instance : CharClass NonexponentNondigit where
   ranges := [('_', '_'), ('a', 'd'), ('f', 'o'), ('q', 'z'), ('A', 'D'), ('F', 'O'), ('Q', 'Z')]
   mem c h := by char_ranges c [NonexponentNondigit, Nondigit, ExponentChar]
-public
+
 instance : CharClass SimpleEscapeChar where
   ranges := [('\'', '\''), ('"', '"'), ('?', '?'), ('\\', '\\'), ('a', 'b'), ('f', 'f'), ('n', 'n'),
     ('r', 'r'), ('t', 't'), ('v', 'v')]
   mem c h := (by decide +kernel : ∀ d ∈ simpleEscapeChars, CharSet.Mem _ d) c h
-public
+
 instance : CharClass CPlain where
-  ranges := [('\x00', '\t'), ('\x0B', '&'), ('(', '['), (']', CharSet.maxChar)]
+  ranges := [('\x00', '\t'), ('\x0B', '&'), ('(', '['), (']', Char.maxValue)]
   mem c h := by char_ranges c [CPlain]
-public
+
 instance : CharClass SPlain where
-  ranges := [('\x00', '\t'), ('\x0B', '!'), ('#', '['), (']', CharSet.maxChar)]
+  ranges := [('\x00', '\t'), ('\x0B', '!'), ('#', '['), (']', Char.maxValue)]
   mem c h := by char_ranges c [SPlain]
-public
+
 instance : CharClass CharPrefix where
   ranges := [('L', 'L'), ('u', 'u'), ('U', 'U')]
   mem c h := by char_ranges c [CharPrefix]
-public
+
 instance : CharClass UOrL where
   ranges := [('U', 'U'), ('L', 'L')]
   mem c h := by char_ranges c [UOrL]
-public
+
 instance : CharClass HChar where
-  ranges := [('\x00', '\t'), ('\x0B', '='), ('?', CharSet.maxChar)]
+  ranges := [('\x00', '\t'), ('\x0B', '='), ('?', Char.maxValue)]
   mem c h := by char_ranges c [HChar]
-public
+
 instance : CharClass QChar where
-  ranges := [('\x00', '\t'), ('\x0B', '!'), ('#', CharSet.maxChar)]
+  ranges := [('\x00', '\t'), ('\x0B', '!'), ('#', Char.maxValue)]
   mem c h := by char_ranges c [QChar]
+
+end
+
 /-- The ranges of `OtherChar`, the non-ASCII characters first. -/
 @[expose]
 public
 def OtherChar.ranges : CharSet :=
-  [('\x7F', CharSet.maxChar), ('\x00', '\x08'), ('\x0D', '\x1F'), ('"', '"'), ('$', '$'),
+  [('\x7F', Char.maxValue), ('\x00', '\x08'), ('\x0D', '\x1F'), ('"', '"'), ('$', '$'),
     ('\'', '\''), ('@', '@'), ('\\', '\\'), ('`', '`')]
 
 /-- `OtherChar` is exactly its ranges, so it is decided by them: below 128 character by character,
@@ -147,6 +153,7 @@ theorem OtherChar.iff_mem {c} : OtherChar c ↔ OtherChar.ranges.Mem c :=
 
 public
 instance : DecidablePred OtherChar := fun _ => decidable_of_iff' _ OtherChar.iff_mem
+
 public
 instance : CharClass OtherChar := ⟨OtherChar.ranges, fun _ => OtherChar.iff_mem.mp⟩
 
@@ -180,8 +187,8 @@ abbrev hexadecimalDigit := sat HexadecimalDigit
 @[expose, inline]
 public
 def hexQuad : Lexer HexQuad :=
-  (hexadecimalDigit.seq (hexadecimalDigit.seq (hexadecimalDigit.seq hexadecimalDigit))).subst
-    fun w =>
+  hexadecimalDigit.seq (hexadecimalDigit.seq (hexadecimalDigit.seq hexadecimalDigit))
+  |>.subst fun w =>
   { mp h := match w, h with
       | _, ⟨_, _, ⟨a, ha, rfl⟩,
           ⟨_, _, ⟨b, hb, rfl⟩, ⟨_, _, ⟨c, hc, rfl⟩, ⟨d, hd, rfl⟩, rfl⟩, rfl⟩, rfl⟩ =>
@@ -207,11 +214,11 @@ def universalCharacterName.tail : Lexer fun w => UniversalCharacterName ('\\' ::
 @[expose, inline]
 public
 def universalCharacterName : Lexer UniversalCharacterName :=
-  ((eq '\\').seq universalCharacterName.tail).subst fun w =>
-  { mp h := match w, h with | _, ⟨_, _, ⟨_, rfl, rfl⟩, h, rfl⟩ => h
-    mpr h := match w, h with
-      | _, .u q hq => ⟨_, _, ⟨_, rfl, rfl⟩, .u q hq, rfl⟩
-      | _, .U q₁ q₂ h₁ h₂ => ⟨_, _, ⟨_, rfl, rfl⟩, .U q₁ q₂ h₁ h₂, rfl⟩ }
+  (eq '\\').seq universalCharacterName.tail
+  |>.subst fun _ => {
+    mp | ⟨_, _, ⟨_, rfl, rfl⟩, h, e⟩ => e.symm.subst h
+    mpr | h@(.u ..) | h@(.U ..) => ⟨_, _, ⟨_, rfl, rfl⟩, h, rfl⟩
+  }
 
 /-- `universalCharacterName.runN`, named so that it specializes once per stream type for every
 lexer that reads universal character names. -/

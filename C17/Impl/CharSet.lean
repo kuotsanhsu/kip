@@ -12,14 +12,6 @@ abbrev CharSet := List (Char × Char)
 
 namespace CharSet
 
-/-- The last character. -/
-@[expose]
-public
-def maxChar : Char := .ofNat 0x10FFFF
-
-public
-theorem toNat_maxChar : maxChar.toNat = 0x10FFFF := by decide
-
 /-- `c` lies in one of the ranges. -/
 @[expose]
 public
@@ -46,7 +38,7 @@ def Disjoint (s t : CharSet) : Bool := s.all fun a => t.all fun b => a.2 < b.1 |
 
 /-- All characters. -/
 public
-def univ : CharSet := [('\x00', maxChar)]
+def univ : CharSet := [('\x00', Char.maxValue)]
 
 variable {s t : CharSet} {c : Char}
 
@@ -70,8 +62,7 @@ theorem mem_append : Mem (s ++ t) c ↔ Mem s c ∨ Mem t c where
 
 public
 theorem mem_univ (c : Char) : univ.Mem c :=
-  ⟨_, .head [], Char.le_iff_toNat_le.mpr (Nat.zero_le _),
-    Char.le_iff_toNat_le.mpr (Eq.subst (motive := (c.toNat ≤ ·)) toNat_maxChar.symm c.toNat_le_max)⟩
+  ⟨('\x00', Char.maxValue), .head [], c.toNat.zero_le, c.toNat_le⟩
 
 /-- If each range of `s` is one character, and `p` holds of each, then it holds of all of `s`. -/
 public
@@ -98,15 +89,15 @@ end CharSet
 /-- Proves `s.Mem c` for literal ranges `s`, from hypotheses on `c` that compare it with literal
 characters: arithmetic on code points. -/
 macro "char_ranges " c:ident : tactic => `(tactic| (
-  have := Char.toNat_le_max $c
+  have := Char.toNat_le $c
   simp only [CharSet.mem_cons, CharSet.mem_nil, or_false, Char.le_iff_toNat_le, ne_eq,
-    ← Char.toNat_inj, Char.reduceToNat, CharSet.toNat_maxChar] at *
+    ← Char.toNat_inj, Char.reduceToNat, Char.maxValue_toNat] at *
   omega))
 /-- `char_ranges c`, unfolding the definitions `ls` in the hypotheses first. -/
 macro "char_ranges " c:ident " [" ls:Lean.Parser.Tactic.simpLemma,+ "]" : tactic => `(tactic| (
-  have := Char.toNat_le_max $c
+  have := Char.toNat_le $c
   simp only [CharSet.mem_cons, CharSet.mem_nil, or_false, Char.le_iff_toNat_le, ne_eq,
-    ← Char.toNat_inj, Char.reduceToNat, CharSet.toNat_maxChar, $ls,*] at *
+    ← Char.toNat_inj, Char.reduceToNat, Char.maxValue_toNat, $ls,*] at *
   omega))
 
 /-- A character class with ranges covering it, for checking that lexers compose. -/
