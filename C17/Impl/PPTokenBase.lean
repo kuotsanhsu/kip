@@ -147,8 +147,7 @@ theorem OtherChar.iff_mem {c} : OtherChar c ↔ OtherChar.ranges.Mem c :=
         ¬Digit (Char.ofNat n) ∧ Char.ofNat n ∉ singlePunctuators) ↔
           OtherChar.ranges.Mem (Char.ofNat n)) ⟨c.toNat, h⟩)
   else by
-    char_ranges c [OtherChar, OtherChar.ranges, WhiteSpace.iff, Nondigit, Digit, singlePunctuators,
-      List.mem_cons, List.not_mem_nil]
+    char_ranges c [OtherChar, OtherChar.ranges, WhiteSpace.iff, Nondigit, Digit, singlePunctuators]
 
 public
 instance : DecidablePred OtherChar := fun _ => decidable_of_iff' _ OtherChar.iff_mem
