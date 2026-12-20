@@ -119,15 +119,14 @@ without reading `c` again. -/
 @[specialize]
 public
 def step (s : ρ) (c : Char) (t : ρ) (n : Nat) : Option (ρ × Nat) :=
-  if c == 'u' || c == 'U' || c == 'L' then
-    pickLonger (some (identifierTail t (n + 1)))
-      (pickLonger (characterConstantRunN s n) (stringLiteralRunN s n))
-  else if Nondigit c then some (identifierTail t (n + 1))
-  else if c == '\\' then identifierRunN s n
-  else if Digit c then some (ppNumberTail t (n + 1))
-  else if c == '.' then pickLonger (ppNumberRunN s n) (punctuatorRunN s n)
-  else if c == '"' then stringLiteralRunN s n
-  else if c == '\'' then characterConstantRunN s n
+  if c = 'u' ∨ c = 'U' ∨ c = 'L' then
+    pickLonger (identifierTail t (n + 1)) $ pickLonger (characterConstantRunN s n) (stringLiteralRunN s n)
+  else if Nondigit c then identifierTail t (n + 1)
+  else if c = '\\' then identifierRunN s n
+  else if Digit c then ppNumberTail t (n + 1)
+  else if c = '.' then pickLonger (ppNumberRunN s n) (punctuatorRunN s n)
+  else if c = '"' then stringLiteralRunN s n
+  else if c = '\'' then characterConstantRunN s n
   else punctuator.trie.next c >>= Trie.runN t n.succ
 
 /-- `step` at the first character of `s`. -/
@@ -164,72 +163,60 @@ theorem not_mem_ppNumber_first {c : Char} (hd : ¬Digit c) (hdot : c ≠ '.') :
 `nonOtherSpec`. In each case of `step`, the lexers it skips cannot start with `c`. -/
 public
 theorem nonOtherRunN_eq (s : ρ) (n : Nat) : nonOtherSpec.runN s n = nonOtherRunN s n :=
-  let pl {a a' b b' : Option (ρ × Nat)} (ha : a = a') (hb : b = b') := congr (congrArg pickLonger ha) hb
-  have rhs {o} (h : next? s = o) : (o >>= fun (c, t) => step s c t n) = nonOtherRunN s n :=
-    congrArg (· >>= fun (c, t) => step s c t n) h.symm
+  have pl {a a' b b'} : a = a' → b = b' → pickLonger a b = pickLonger a' b' | rfl, rfl => rfl
+  have pl' {a a'} : ∀ {b}, a = a' → b = none → pickLonger a b = a' | _, rfl, rfl => pickLonger_none_right a
+  show _ = next? s >>= _ from
   match hnext : next? s with
   | none =>
     have eof {L} (f : Lexer L) (hn : f.nullable = false := by rfl) : f.runN s n = none :=
       runN_eq_none_of_eof f hn hnext
     pl (pl (eof identifier) (pl (eof characterConstant) (eof stringLiteral))) (pl (eof ppNumber) (eof punctuator))
-    |>.trans (rhs hnext)
   | some (c, t) =>
     have no {L} (f : Lexer L) (h : ¬f.first.Mem c) (hn : f.nullable = false := by rfl) : f.runN s n = none :=
       runN_eq_none_of_not_first f hn hnext h
     have disj {L} (f : Lexer L) {p} [CharClass p] (h : p c) (hn : f.nullable = false := by rfl)
         (hd : (CharClass.ranges p).Disjoint f.first := by decide +kernel) : f.runN s n = none :=
       no f (CharSet.Disjoint.elim hd (CharClass.mem c h)) hn
-    have disjEq {L} (f : Lexer L) {d : Char} (h : (c == d) = true) (hn : f.nullable = false := by rfl)
+    have disjEq {L} (f : Lexer L) {d : Char} (h : c = d) (hn : f.nullable = false := by rfl)
         (hd : CharSet.Disjoint [(d, d)] f.first := by decide +kernel) : f.runN s n = none :=
-      disj f (p := (· = d)) (eq_of_beq h) hn hd
-    suffices nonOtherSpec.runN s n = step s c t n from this.trans (rhs hnext)
-    have ite_ {α c} [h : Decidable c] {x t e : α} (ht : c → x = t) (he : ¬c → x = e) : x = ite c t e :=
-      match h with | isTrue h => ht h | isFalse h => he h
-    let suf (c : Char) := c == 'u' || c == 'U' || c == 'L'
-    ite_ (fun h1 =>
-      have hnd : Nondigit c := (show ∀ c ∈ ['u', 'U', 'L'], Nondigit c by decide) c (by simpa [or_assoc] using h1)
-      pl (pl (identifier_runN hnext hnd).symm rfl) (pl (disj ppNumber hnd) (disj punctuator hnd))
-      |>.trans (pickLonger_none_right _)
-    ) fun h1 =>
+      disj f (p := (· = d)) h hn hd
+    show _ = ite _ _ _ from
+    if h1 : c = 'u' ∨ c = 'U' ∨ c = 'L' then ite_eq_left h1 ▸
+      have hnd : Nondigit c := by char_ranges c [Nondigit]
+      pl' (pl (identifier_runN hnext hnd).symm rfl) (pl (disj ppNumber hnd) (disj punctuator hnd))
+    else ite_eq_right h1 ▸
     have noLit {L} (f : Lexer L) (q : Char) (hq : c ≠ q) (hn : f.nullable = false := by rfl)
-        (h : ∀ r ∈ f.first, r.1 = r.2 ∧ (suf r.1 || r.1 == q) = true := by decide) : f.runN s n = none :=
-      suffices _ from no f this hn
-      fun hm => hq $ eq_of_beq $
-        Bool.or_eq_true_iff.mp (hm.singletons (fun c => suf c || c == q) h) |>.resolve_left h1
-    ite_ (fun h2 =>
-      pl (pl (identifier_runN hnext h2).symm (pl
-        (noLit characterConstant '\'' fun e => absurd (e.subst h2) (by decide))
-        (noLit stringLiteral '"' fun e => absurd (e.subst h2) (by decide))
-      )) (pl (disj ppNumber h2) (disj punctuator h2))
-    ) fun h2 : ¬Nondigit c =>
-    ite_ (fun h3 =>
-      pl (pl rfl (pl (disjEq characterConstant h3) (disjEq stringLiteral h3)))
+        (h : ∀ r ∈ f.first, r.1 = r.2 ∧ decide ((r.1 = 'u' ∨ r.1 = 'U' ∨ r.1 = 'L') ∨ r.1 = q) := by decide) :
+        f.runN s n = none :=
+      no f (fun hm => hq $ Or.resolve_left (of_decide_eq_true $
+        hm.singletons (fun d => decide ((d = 'u' ∨ d = 'U' ∨ d = 'L') ∨ d = q)) h) h1) hn
+    if h2 : Nondigit c then ite_eq_left h2 ▸
+      pl (pl (identifier_runN hnext h2).symm
+        (pl (noLit characterConstant '\'' (CharClass.ne h2)) (noLit stringLiteral '"' (CharClass.ne h2))))
+        (pl (disj ppNumber h2) (disj punctuator h2))
+    else ite_eq_right h2 ▸
+    if h3 : c = '\\' then ite_eq_left h3 ▸
+      pl' (pl' rfl (pl (disjEq characterConstant h3) (disjEq stringLiteral h3)))
         (pl (disjEq ppNumber h3) (disjEq punctuator h3))
-      |>.trans (pickLonger_none_right _)
-      |>.trans (pickLonger_none_right _)
-    ) fun h3 => have h3 : c ≠ '\\' := h3 ∘ beq_of_eq
-    (pl (pl (no identifier (not_mem_identifier_first h2 h3)) rfl) rfl).trans $
-    ite_ (fun h4 =>
-      pl (pl (disj characterConstant h4) (disj stringLiteral h4))
+    else ite_eq_right h3 ▸
+    have hi := no identifier (not_mem_identifier_first h2 h3)
+    if h4 : Digit c then ite_eq_left h4 ▸
+      pl (pl hi (pl (disj characterConstant h4) (disj stringLiteral h4)))
         (pl (ppNumber_runN hnext h4).symm (disj punctuator h4))
-    ) fun h4 =>
-    ite_ (fun h5 =>
-      congrArg (pickLonger · _) (pl (disjEq characterConstant h5) (disjEq stringLiteral h5))
-    ) fun h5 => have h5 : c ≠ '.' := h5 ∘ beq_of_eq
-      pl rfl (pl (no ppNumber $ not_mem_ppNumber_first h4 h5) rfl)
-      |>.trans $
-    ite_ (fun h6 =>
-      pl (pl (disjEq characterConstant h6) rfl) (disjEq punctuator h6)
-      |>.trans (pickLonger_none_right _)
-    ) fun h6 => have h6 : c ≠ '\"' := h6 ∘ beq_of_eq
-      pl (pl rfl (noLit stringLiteral '"' h6) |>.trans (pickLonger_none_right _)) rfl
-      |>.trans $
-    ite_ (fun h7 =>
-      pl rfl (disjEq punctuator h7)
-      |>.trans (pickLonger_none_right _)
-    ) fun h7 => have h7 : c ≠ '\'' := h7 ∘ beq_of_eq
-      pl (noLit characterConstant '\'' h7) rfl
-      |>.trans $ Trie.runN_of_next? (by decide) hnext
+    else ite_eq_right h4 ▸
+    if h5 : c = '.' then ite_eq_left h5 ▸
+      show _ = pickLonger none _ from
+      pl (pl hi (pl (disjEq characterConstant h5) (disjEq stringLiteral h5))) rfl
+    else ite_eq_right h5 ▸
+    have hp := no ppNumber (not_mem_ppNumber_first h4 h5)
+    if h6 : c = '"' then ite_eq_left h6 ▸
+      pl' (pl hi (pl (disjEq characterConstant h6) rfl)) (pl hp (disjEq punctuator h6))
+    else ite_eq_right h6 ▸
+    have hs := noLit stringLiteral '"' h6
+    if h7 : c = '\'' then ite_eq_left h7 ▸
+      pl' (pl hi (pl' rfl hs)) (pl hp (disjEq punctuator h7))
+    else ite_eq_right h7 ▸
+      pl (pl hi (pl (noLit characterConstant '\'' h7) hs)) (pl hp (Trie.runN_of_next? (by decide) hnext))
 
 /-- `nonOtherSpec`, run by first-character dispatch. -/
 @[expose, inline]
