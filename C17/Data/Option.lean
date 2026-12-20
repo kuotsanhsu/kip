@@ -12,18 +12,18 @@ variable {α : Type _} {β : Sort _}
 (`casesEq_none`, `casesEq_some`), where a `match h : x` would not. -/
 @[inline]
 public
-def casesEq : (o : Option α) → {x : Option α} → x = o → (x = none → β) → ((a : α) → x = some a → β) → β
-  | none, _, h, n, _ => n h
-  | some a, _, h, _, f => f a h
+def casesEq : (o : Option α) → (o = none → β) → (∀ a, o = some a → β) → β
+  | none, n, _ => n rfl
+  | some a, _, f => f a rfl
 
-variable {x : Option α} {n : x = none → β} {f : (a : α) → x = some a → β}
-
-public
-theorem casesEq_none (h : x = none) : x.casesEq rfl n f = n h :=
-  match x, h with | _, rfl => rfl
+variable {o : Option α} {f : o = none → β} {g : ∀ a, o = some a → β}
 
 public
-theorem casesEq_some {a} (h : x = some a) : x.casesEq rfl n f = f a h :=
-  match x, h with | _, rfl => rfl
+theorem casesEq_none (h : o = none) : o.casesEq f g = f h :=
+  match o, h with | _, rfl => rfl
+
+public
+theorem casesEq_some {a} (h : o = some a) : o.casesEq f g = g a h :=
+  match o, h with | _, rfl => rfl
 
 end Option

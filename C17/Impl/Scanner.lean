@@ -288,7 +288,7 @@ theorem ppTokenFrom?_eq (header : Bool) (s : ρ) (c : Char) (t : ρ)
 public
 def blockOrPartial (header : Bool) (s u : ρ)
     (e : toList s = '/' :: '*' :: toList u) : Option (Element header s) :=
-  (Lexer.blockComment.lexeme? s).casesEq rfl
+  (Lexer.blockComment.lexeme? s).casesEq
     (fun hb => some (.partialComment (partialComment s (Eq.subst (motive := PartialComment) e.symm
       (PartialComment.of_none (Eq.subst (motive := fun l => MaxMunch BlockComment l none) e
         (Lexer.blockComment.lexeme?_eq_none hb)))))))
@@ -299,7 +299,7 @@ def blockOrPartial (header : Bool) (s u : ρ)
 public
 def slash? (header : Bool) (s t : ρ) (h : next? s = some ('/', t)) :
     Option (Element header s) :=
-  (next? t).casesEq rfl (fun _ => ppTokenFrom? header s '/' t h) fun p h' => match p, h' with
+  (next? t).casesEq (fun _ => ppTokenFrom? header s '/' t h) fun
     | (d, u), h' =>
       if hd : d = '*' then
         blockOrPartial header s u ((toList_of_next? h).trans (congrArg ('/' :: ·)
@@ -312,7 +312,7 @@ end, and before white space. -/
 @[expose, specialize]
 public
 def element? (header : Bool) (s : ρ) : Option (Element header s) :=
-  (next? s).casesEq rfl (fun _ => none) fun p h => match p, h with
+  (next? s).casesEq (fun _ => none) fun
     | (c, t), h =>
       if hc : c = '/' then
         slash? header s t (Eq.subst (motive := fun d => next? s = some (d, t)) hc h)

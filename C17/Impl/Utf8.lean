@@ -110,7 +110,7 @@ def firstError? (a : ByteArray) : Option Nat := go a 0 (Nat.zero_le _)
 where
   go (a : ByteArray) (i : Nat) (_hi : i ≤ a.size) : Option Nat :=
     if i < a.size then
-      (a.utf8DecodeChar? i).casesEq rfl (fun _ => some i) fun c hd =>
+      (a.utf8DecodeChar? i).casesEq (fun _ => some i) fun c hd =>
         go a (i + c.utf8Size) (ByteArray.le_size_of_utf8DecodeChar?_eq_some hd)
     else none
   termination_by a.size - i
@@ -217,7 +217,7 @@ where
       have hlt : i.toNat < a.size := (ByteArray.lt_usize_iff hs).mp h
       if a.uget i hlt < 0x80 then
         loop a hs (i + 1) (Eq.subst (motive := (· ≤ a.size)) (toNat_succ_of_lt hs hlt).symm hlt)
-      else (a.utf8DecodeChar? i.toNat).casesEq rfl (fun _ => some i.toNat) fun c hd =>
+      else (a.utf8DecodeChar? i.toNat).casesEq (fun _ => some i.toNat) fun c hd =>
         loop a hs (i + c.utf8Size.toUSize)
           (Eq.subst (motive := (· ≤ a.size))
             (toNat_add_of_le hs (ByteArray.le_size_of_utf8DecodeChar?_eq_some hd)).symm
@@ -239,7 +239,7 @@ theorem loop_eq {a : ByteArray} {hs : a.size < USize.size} :
       (go_of_some hlt (utf8DecodeChar?_of_lt hlt hb)).trans $
         (go_congr $ (congrArg (i.toNat + ·) (utf8Size_ofUInt8 hb)).trans
           (toNat_succ_of_lt hs hlt).symm).trans ih)
-    (fun i _ _ hlt _ ih => (a.utf8DecodeChar? i.toNat).casesEq rfl
+    (fun i _ _ hlt _ ih => (a.utf8DecodeChar? i.toNat).casesEq
       (fun hd => (Option.casesEq_none hd).symm.subst (motive := (_ = ·)) (go_of_none hlt hd))
       (fun c hd =>
         (go_of_some hlt hd).trans $
