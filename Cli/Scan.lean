@@ -170,6 +170,7 @@ def validateFile (path : String) : IO Bool := do
 /-- `f` over every file, in order: status 0 if it returned `true` for all, else 1. -/
 def forFiles (files : Array String) (f : String → IO Bool) : IO UInt32 := do
   let ok ← files.foldlM (init := true) fun ok path => return (← f path) && ok
+  (← IO.getStdout).flush
   return if ok then 0 else 1
 
 end C17Scan

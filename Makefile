@@ -21,7 +21,7 @@ FUZZ_MAX    ?= 4096
 
 ONLY_FLAG   := $(if $(ONLY),--only $(ONLY),)
 
-.PHONY: help build build-bench build-quirks build-all test clean \
+.PHONY: help build build-bench build-quirks build-all test test-outer clean \
         scan scan-dump scan-model scan-validate \
         bench-gen bench-list bench-profile bench-profile-check bench-reads \
         bench-wall bench-instr bench-dump bench-build bench-build-clean bench-shrink bench-fuzz \
@@ -35,6 +35,7 @@ help:
 	@echo "  make build-quirks          Build Quirks library"
 	@echo "  make build-all             Build C17, c17scan, c17bench, and Quirks"
 	@echo "  make test                  Run lake test (C17Examples)"
+	@echo "  make test-outer            Run outer-layer OS/errno/signal/concurrency tests"
 	@echo "  make clean                 Run lake clean"
 	@echo ""
 	@echo "Scanner (set FILE=...):"
@@ -81,6 +82,9 @@ build-all: build build-bench build-quirks
 test:
 	$(LAKE) test
 
+test-outer: build build-bench
+	SCAN=$(SCAN) BENCH=$(BENCH) env -u BASH_ENV bash scripts/test_outer.sh
+
 clean:
 	$(LAKE) clean
 
@@ -100,7 +104,7 @@ scan-model: build
 
 scan-validate: build
 	@test -n "$(FILE)" || (echo "Usage: make scan-validate FILE=<path>" >&2; exit 2)
-	$(SCAN) --validate-only --time "$(FILE)"
+	$(SCAN) --validate-only "$(FILE)"
 
 # --- Benchmarks ---
 
