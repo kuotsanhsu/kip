@@ -5,9 +5,9 @@ open Lean
 /-!
 # N2176Lean — Pure stdin→stdout filter: MuPDF `stext.json` → minimal semantic HTML5
 
-Usage (`make N2176.html` in this directory runs the first):
-  mutool draw -F stext.json N2176.pdf "28-149,353-356" | lake -d ../../.. exe N2176 > N2176.html
-  lake -d ../../.. exe N2176 --no-style < N2176.stext.json > N2176-raw.html
+Usage (`make html` in this directory runs the first, into `.lake/build/html/C17/ISO/index.html`):
+  mutool draw -F stext.json N2176.pdf "28-149,353-356" | lake -d ../.. exe N2176 > index.html
+  lake -d ../.. exe N2176 --no-style < N2176.stext.json > raw.html
 -/
 
 /-! ## 1. Data model -/

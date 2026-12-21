@@ -11,8 +11,7 @@ relaxedAutoImplicit = false
 # rebuilt only when what a file exports changes: not for its docstrings, line numbers or proofs.
 # The exceptions are the files where the lexers become code for the streams of phases 1 and 2
 # (`C17.Impl.Model`, `C17.Impl.FastPath`, `C17.Impl.Scan`, `Main`) and the root `C17.Impl` that
-# imports them: see `C17.Impl.Model` for why they are not modules. `C17.Spec` takes no `.+`: that
-# would take in the executables of `C17.Spec.ISO`, and the root imports every transcription anyway.
+# imports them: see `C17.Impl.Model` for why they are not modules.
 [[lean_lib]]
 name = "C17"
 roots = [
@@ -24,7 +23,7 @@ roots = [
   "C17.Data",
 ]
 globs = [
-  "C17.Spec",
+  "C17.Spec", "C17.Spec.+",
   "C17.Decidable", "C17.Decidable.+",
   "C17.Theory", "C17.Theory.+",
   "C17.Impl", "C17.Impl.+",
@@ -57,7 +56,12 @@ globs = ["Bench.+"]
 # Lean language and toolchain quirks, regressions, and standalone reproducers.
 [[lean_lib]]
 name = "Quirks"
-roots = ["Quirks.Lean.ListConsAppend", "Quirks.Toolchain.Regression", "Quirks.IO.StdoutFlush"]
+roots = [
+  "Quirks.Lean.ListConsAppend",
+  "Quirks.Toolchain.Regression",
+  "Quirks.IO.StdoutFlush",
+  "Quirks.Http.NormalizeDecode",
+]
 globs = ["Quirks.+"]
 
 [[lean_exe]]
@@ -68,13 +72,20 @@ root = "Main"
 name = "c17bench"
 root = "Bench.Main"
 
-# The text that `C17.Spec` transcribes, as HTML: `N2176` turns MuPDF's structured text of the C17
-# final draft into a page, and `serve` serves a directory over HTTP on 127.0.0.1.
-# `C17/Spec/ISO/Makefile` drives both; `lake build` skips them.
-[[lean_exe]]
-name = "N2176"
-root = "C17.Spec.ISO.N2176"
+# HTTP/1.1 on `Std.Http`: request paths decoded before they are normalized (`HTTP11.Path`), and
+# `serve`, which serves a directory on 127.0.0.1. `lake build` skips them.
+[[lean_lib]]
+name = "HTTP11"
+roots = ["HTTP11.Path", "HTTP11.Serve"]
+globs = ["HTTP11.+"]
 
 [[lean_exe]]
 name = "serve"
-root = "C17.Spec.ISO.Serve"
+root = "HTTP11.Serve"
+
+# The text that `C17.Spec` transcribes, as HTML: `N2176` turns MuPDF's structured text of the C17
+# final draft into the page of `C17.ISO`. Like `C17.Example`, `C17.ISO` is outside the library `C17`.
+# `C17/ISO/Makefile` drives it and `serve`.
+[[lean_exe]]
+name = "N2176"
+root = "C17.ISO.N2176"

@@ -4,20 +4,29 @@
 N2176_URL := "https://files.lhmouse.com/standards/ISO%20C%20N2176.pdf"
 # Lake reads the lakefile of the workspace root; the executables still run in this directory.
 LAKE ?= lake
-ROOT := ../../..
+ROOT := ../..
+# Pages sit at the paths of their modules under `HTML`, as doc-gen4's do under `.lake/build/doc`:
+# this one, of `C17.ISO`, at /C17/ISO/.
+HTML := $(ROOT)/.lake/build/html
+OUT := $(HTML)/C17/ISO
 # Empty: `serve` picks its own default.
 PORT ?=
 
 .DELETE_ON_ERROR:
-.PHONY: check serve
+.PHONY: check html serve
 check:
 	brew bundle check
-N2176.pdf:
+$(OUT):
+	mkdir -p $@
+$(OUT)/N2176.pdf: | $(OUT)
 	curl -o $@ -fsSL $(N2176_URL)
-N2176.stext.json: N2176.pdf
+$(OUT)/N2176.stext.json: $(OUT)/N2176.pdf
 	mutool draw -F stext.json $< "28-149,353-356" > $@
 # all pages: 1-534
-N2176.html: N2176.stext.json N2176.lean
+$(OUT)/index.html: $(OUT)/N2176.stext.json N2176.lean
 	$(LAKE) -d $(ROOT) exe N2176 > $@ < $<
-serve: N2176.html
-	$(LAKE) -d $(ROOT) exe serve . $(PORT)
+$(OUT)/n2176.css $(OUT)/doc_toc.js: $(OUT)/%: % | $(OUT)
+	cp $< $@
+html: $(OUT)/index.html $(OUT)/n2176.css $(OUT)/doc_toc.js
+serve: html
+	$(LAKE) -d $(ROOT) exe serve $(HTML) $(PORT)
