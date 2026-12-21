@@ -170,3 +170,13 @@ trace-ir-check: build-all
 trace-ir-diff: build-all
 	@test -n "$(BASE_IR_DIR)" || (echo "Usage: make trace-ir-diff BASE_IR_DIR=<path/to/ir>" >&2; exit 2)
 	$(BENCH) ir --top "$(TOP)" $(ONLY_FLAG) "$(BASE_IR_DIR)" "$(IR_DIR)"
+
+.PHONY: elan
+ELAN_HOME ?= $(HOME)/.elan
+elan: $(ELAN_HOME)/bin/lake
+$(ELAN_HOME)/bin/lake:
+	curl -fsSL https://elan.lean-lang.org/elan-init.sh | \
+	ELAN_HOME="$(ELAN_HOME)" sh -s -- \
+		-y $(and ,noninteractive installation process)\
+		--default-toolchain none $(and ,don't install a toolchain just yet)\
+		--no-modify-path $(and ,don't inject PATH in .*profile)
