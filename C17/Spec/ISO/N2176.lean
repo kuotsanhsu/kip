@@ -5,9 +5,9 @@ open Lean
 /-!
 # N2176Lean — Pure stdin→stdout filter: MuPDF `stext.json` → minimal semantic HTML5
 
-Usage:
-  mutool draw -F stext.json "ISO C17 ballot N2176.pdf" "28-149,353-356" | n2176_lean > n2176-pilot.html
-  n2176_lean --no-style < pilot.stext.json > n2176-pilot-raw.html
+Usage (`make N2176.html` in this directory runs the first):
+  mutool draw -F stext.json N2176.pdf "28-149,353-356" | lake -d ../../.. exe N2176 > N2176.html
+  lake -d ../../.. exe N2176 --no-style < N2176.stext.json > N2176-raw.html
 -/
 
 /-! ## 1. Data model -/
@@ -416,7 +416,7 @@ def convertJson (json : Json) (styleCfg : HtmlStyle.Config) : Except String Stri
     "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"/>\n" ++
     "<title>ISO/IEC 9899:2017 (N2176)</title>\n" ++
     "<link rel=\"stylesheet\" href=\"n2176.css\"/>\n" ++
-    "<script type=\"module\" src=\"doc-toc.js\"></script>\n" ++
+    "<script type=\"module\" src=\"doc_toc.js\"></script>\n" ++
     "</head>\n<body>\n" ++
     "<doc-toc for=\"content\"></doc-toc>\n\n" ++
     "<main id=\"content\">\n"
