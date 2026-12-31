@@ -156,12 +156,6 @@ theorem word {L : List Char → Prop} : ∀ o : Opt L, L o ∨ (o : List Char) =
   | some ⟨_, h⟩ => .inl h
   | none => .inr rfl
 
-/-- One character or none is an optional character. -/
-public
-theorem of_single {p : Char → Prop} {w} : Single p w ∨ w = [] → ∃ o : Opt p, w = o
-  | .inl ⟨c, h, e⟩ => ⟨some ⟨c, h⟩, e⟩
-  | .inr e => ⟨none, e⟩
-
 /-- One word or none is an optional word. -/
 public
 theorem of_word {L : List Char → Prop} {w} : L w ∨ w = [] → ∃ o : Opt L, w = o

@@ -36,7 +36,6 @@ inductive Error where
   | malformed (offset : Nat)
   /-- The file is too large to index with `USize` (impossible for a file in memory). -/
   | tooLarge
-  deriving Repr, DecidableEq, Inhabited
 
 /-! ## Decoding one character -/
 
@@ -354,9 +353,6 @@ public
 def start (s : Source) : Cursor s :=
   ⟨0, Nat.zero_le _,
     Eq.subst (motive := ByteArray.IsValidUTF8) ByteArray.extract_zero_size.symm s.valid⟩
-
-public
-theorem pos_start (s : Source) : (start s).pos = 0 := rfl
 
 /-- A character starts at a cursor before the end. -/
 public

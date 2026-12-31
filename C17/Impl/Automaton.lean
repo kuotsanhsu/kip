@@ -27,27 +27,6 @@ structure Run (L : List Char → Prop) (s : ρ) (n : Nat) (o : Option (ρ × Nat
   munch : MaxMunch L (toList s) (o.map (toList ∘ Prod.fst))
   steps {t m} : o = some (t, m) → StepRel s n t m
 
-/-- **All runs of `L` from one place are the same**, however they are computed. -/
-public
-theorem Run.unique : ∀ {o o'}, Run L s n o → Run L s n o' → o = o'
-  | none, none, _, _ => rfl
-  | none, some _, h, h' | some _, none, h', h =>
-    let ⟨_, hp, e⟩ := h'.munch.sound_some
-    nomatch h.munch.max_none hp e
-  | some (t, m), some (u, k), h, h' =>
-    have ht := h.steps rfl
-    have hu := h'.steps rfl
-    have : m = k :=
-      let ⟨_, hp, e⟩ := h.munch.sound_some
-      let ⟨_, hp', e'⟩ := h'.munch.sound_some
-      have := (h.munch.max_some hp' e').length_le
-      have := (h'.munch.max_some hp e).length_le
-      have := congrArg List.length ht.drop_eq
-      have := congrArg List.length hu.drop_eq
-      have := ht.le; have := hu.le; have := ht.sub_le; have := hu.sub_le
-      by simp_all; omega
-    match k, this with | _, rfl => congrArg (fun t => some (t, m)) (ht.eq.symm.trans hu.eq)
-
 namespace Automaton
 
 theorem map_or_bif {a : Bool} : ∀ o : Option (ρ × Nat), (o <|> bif a then some (s, n) else none).map (toList ∘ Prod.fst) =

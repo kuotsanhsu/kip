@@ -46,17 +46,6 @@ theorem of_stop {w c} (hw : L w) (h : ∀ x, ¬L (w ++ c :: x)) :
     | .inr ⟨x, _, e⟩ =>
       Eq.subst (motive := (c :: r <:+ ·)) e.symm (List.suffix_append x (c :: r))⟩
 
-/-- A word of one character that no word of `L` continues. -/
-public
-theorem single {c} (hw : L [c]) (h : ∀ v, L (c :: v) → v = []) :
-    MaxMunch L (c :: l) (some l) where
-  sound | _, rfl => ⟨[c], hw, rfl⟩
-  max
-    | [], _, _, e => ⟨l, rfl, Eq.subst (motive := (l <:+ ·)) e (List.suffix_cons c l)⟩
-    | _ :: v, _, hp, e => match List.cons.inj e with
-      | ⟨rfl, e⟩ => ⟨l, rfl, Eq.subst (motive := (l <:+ ·))
-          (Eq.subst (motive := fun u => l = u ++ _) (h v hp) e) (List.suffix_refl l)⟩
-
 /-- A word that no word continues: it is the longest match, whatever follows. -/
 public
 theorem of_longest {w} (hw : L w) (h : ∀ c x, ¬L (w ++ c :: x)) :
@@ -64,14 +53,6 @@ theorem of_longest {w} (hw : L w) (h : ∀ c x, ¬L (w ++ c :: x)) :
   match r with
   | [] => Eq.subst (motive := fun u => MaxMunch L u (some [])) (List.append_nil w).symm (whole hw)
   | c :: _ => of_stop hw (h c)
-
-/-- A longest match of `L` is one of `L'` where the prefixes in `L'` are in `L`, and `L` is in
-`L'`. -/
-public
-theorem mono {o} (h : MaxMunch L l o) (h₁ : ∀ p r, l = p ++ r → L' p → L p)
-    (h₂ : ∀ p, L p → L' p) : MaxMunch L' l o where
-  sound r hr := match h.sound r hr with | ⟨p, hp, e⟩ => ⟨p, h₂ p hp, e⟩
-  max p r hp e := h.max p r (h₁ p r e hp) e
 
 /-- Nothing matches the empty language. -/
 public

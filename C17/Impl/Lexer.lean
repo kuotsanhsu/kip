@@ -574,15 +574,6 @@ def pickLonger {ρ : Type} : (a b : Option (ρ × Nat)) → Option (ρ × Nat)
   | a@(some _), none => a
   | none, b => b
 
-@[simp]
-public
-theorem pickLonger_none_left {ρ} (b : Option (ρ × Nat)) : pickLonger none b = b := rfl
-
-@[simp]
-public
-theorem pickLonger_none_right {ρ} (a : Option (ρ × Nat)) : pickLonger a none = a :=
-  a.rec rfl fun _ => rfl
-
 /-- The longer of the matches of `f` and `g`, or `f`'s on a tie: longest match with no side
 conditions, at the cost of running both and comparing the counts of characters they read. What
 can follow a word is forgotten, so `longest` is for the last step of a lexer. -/

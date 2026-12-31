@@ -154,10 +154,6 @@ def startPos (origin : ρ) : Pos origin := ⟨origin, 0, Nat.zero_le _, rfl, rfl
 
 variable {origin : ρ}
 
-public
-theorem offset_eq {p q : Pos origin} (e : p.offset = q.offset) : toList p.after = toList q.after :=
-  p.drop_offset.symm.trans (e.symm.rec q.drop_offset)
-
 /-- A position is its offset. -/
 public
 theorem ext : ∀ {p q : Pos origin}, p.offset = q.offset → p = q

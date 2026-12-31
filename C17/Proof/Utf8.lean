@@ -36,6 +36,6 @@ decreasing_by exact sub_lt_of_next? h
 /-- The characters of a whole source, encoded again, are its bytes. -/
 public
 theorem utf8Encode_toList_start (s : Source) : (toList (start s)).utf8Encode = s.bytes :=
-  (utf8Encode_toList _).trans (by simp [pos_start, ByteArray.extract_zero_size])
+  (utf8Encode_toList (start s)).trans ByteArray.extract_zero_size
 
 end Utf8.Cursor

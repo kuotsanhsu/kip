@@ -143,7 +143,6 @@ namespace Element
 public
 inductive Kind where
   | blockComment | lineComment | partialComment | ppToken | looseLiteral
-  deriving DecidableEq, Repr
 
 variable {header : Bool} {origin : ρ}
 

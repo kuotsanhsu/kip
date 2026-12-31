@@ -18,13 +18,12 @@ structure Raw where
   time : Bool := false
   validate : Bool := false
   files : Array String := #[]
-  deriving Repr, BEq
 
 /-- What `c17scan` does with each file: validate UTF-8 only, or run phases 1 to 3. -/
 inductive Mode where
   | validate
   | scan (dump model time : Bool)
-  deriving Repr, BEq
+  deriving BEq
 
 /-- A validated `c17scan` invocation: mutually exclusive mode and non-empty file list. -/
 structure Action where

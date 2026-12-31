@@ -112,13 +112,6 @@ abbrev CharClass.two (a b : Char) : CharClass (fun c => c = a ∨ c = b) where
     | _, .inl rfl => ⟨_, .head _, a.le_refl, a.le_refl⟩
     | _, .inr rfl => ⟨_, .tail _ (.head []), b.le_refl, b.le_refl⟩
 
-/-- The character class of either of two. -/
-public
-abbrev CharClass.or (p q : Char → Prop) [CharClass p] [CharClass q] :
-    CharClass fun c => p c ∨ q c where
-  ranges := ranges p ++ ranges q
-  mem _ := CharSet.mem_append.mpr ∘ Or.imp (mem _) (mem _)
-
 /-- A member of a class is none of the characters its ranges leave out. -/
 public
 theorem CharClass.ne {p : Char → Prop} [CharClass p] {c d : Char} (h : p c)

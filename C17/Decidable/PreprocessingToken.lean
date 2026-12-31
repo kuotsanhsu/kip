@@ -13,5 +13,3 @@ public
 instance : DecidablePred HChar := fun _ => inferInstanceAs (Decidable (_ ∧ _))
 public
 instance : DecidablePred QChar := fun _ => inferInstanceAs (Decidable (_ ∧ _))
-public
-instance : DecidablePred Punctuator := fun _ => inferInstanceAs (Decidable (_ ∈ _))

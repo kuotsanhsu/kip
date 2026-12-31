@@ -11,11 +11,6 @@ public import C17.Impl.Lexer
 public
 def ExponentChar (c : Char) : Prop := c = 'e' ∨ c = 'E' ∨ c = 'p' ∨ c = 'P'
 
-/-- A *nondigit* that cannot start `e` *sign* and its kin. -/
-@[expose]
-public
-def NonexponentNondigit (c : Char) : Prop := Nondigit c ∧ ¬ExponentChar c
-
 /-- The characters after the backslash of a *simple-escape-sequence* (§6.4.4.4p1). -/
 @[expose]
 public
@@ -41,11 +36,6 @@ def SPlain (c : Char) : Prop := c ≠ '"' ∧ c ≠ '\\' ∧ c ≠ '\n'
 public
 def CharPrefix (c : Char) : Prop := c = 'L' ∨ c = 'u' ∨ c = 'U'
 
-/-- The *encoding-prefix*es of one letter that cannot go on to `u8` (§6.4.5p1). -/
-@[expose]
-public
-def UOrL (c : Char) : Prop := c = 'U' ∨ c = 'L'
-
 /-- The punctuators of one character. -/
 @[expose]
 public
@@ -66,14 +56,11 @@ public section
 
 @[inline]
 instance : DecidablePred ExponentChar := fun _ => inferInstanceAs (Decidable (_ ∨ _))
-instance : DecidablePred NonexponentNondigit := fun _ => inferInstanceAs (Decidable (_ ∧ _))
 instance : DecidablePred SimpleEscapeChar := fun _ => inferInstanceAs (Decidable (_ ∈ _))
 @[inline]
 instance : DecidablePred CPlain := fun _ => inferInstanceAs (Decidable (_ ∧ _))
 @[inline]
 instance : DecidablePred SPlain := fun _ => inferInstanceAs (Decidable (_ ∧ _))
-instance : DecidablePred CharPrefix := fun _ => inferInstanceAs (Decidable (_ ∨ _))
-instance : DecidablePred UOrL := fun _ => inferInstanceAs (Decidable (_ ∨ _))
 
 instance : CharClass Nondigit where
   ranges := [('_', '_'), ('a', 'z'), ('A', 'Z')]
@@ -82,21 +69,6 @@ instance : CharClass Nondigit where
     | _, .inr (.inl h) => ⟨_, .tail _ (.head _), h⟩
     | _, .inr (.inr h) => ⟨_, .tail _ (.tail _ (.head [])), h⟩
 
-instance : CharClass Sign := .two '+' '-'
-
-instance : CharClass ExponentChar where
-  ranges := [('e', 'e'), ('E', 'E'), ('p', 'p'), ('P', 'P')]
-  mem | _, .inl rfl | _, .inr (.inl rfl) | _, .inr (.inr (.inl rfl)) | _, .inr (.inr (.inr rfl)) => by decide
-
-instance : CharClass NonexponentNondigit where
-  ranges := [('_', '_'), ('a', 'd'), ('f', 'o'), ('q', 'z'), ('A', 'D'), ('F', 'O'), ('Q', 'Z')]
-  mem c h := by char_ranges c [NonexponentNondigit, Nondigit, ExponentChar]
-
-instance : CharClass SimpleEscapeChar where
-  ranges := [('\'', '\''), ('"', '"'), ('?', '?'), ('\\', '\\'), ('a', 'b'), ('f', 'f'), ('n', 'n'),
-    ('r', 'r'), ('t', 't'), ('v', 'v')]
-  mem c h := (by decide +kernel : ∀ d ∈ simpleEscapeChars, CharSet.Mem _ d) c h
-
 instance : CharClass CPlain where
   ranges := [('\x00', '\t'), ('\x0B', '&'), ('(', '['), (']', Char.maxValue)]
   mem c h := by char_ranges c [CPlain]
@@ -104,12 +76,6 @@ instance : CharClass CPlain where
 instance : CharClass SPlain where
   ranges := [('\x00', '\t'), ('\x0B', '!'), ('#', '['), (']', Char.maxValue)]
   mem c h := by char_ranges c [SPlain]
-
-instance : CharClass CharPrefix where
-  ranges := [('L', 'L'), ('u', 'u'), ('U', 'U')]
-  mem | _, .inl rfl | _, .inr (.inl rfl) | _, .inr (.inr rfl) => by decide
-
-instance : CharClass UOrL := .two 'U' 'L'
 
 instance : CharClass HChar where
   ranges := [('\x00', '\t'), ('\x0B', '='), ('?', Char.maxValue)]
