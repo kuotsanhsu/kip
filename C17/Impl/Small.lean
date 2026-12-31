@@ -7,6 +7,7 @@ namespace ByteArray
 
 recall String.toByteArray
 
+public
 theorem toNat_usize_of_lt {a : ByteArray} (hs : a.size < USize.size) : a.usize.toNat = a.size :=
   USize.toNat_ofNat_of_lt hs
 

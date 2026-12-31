@@ -40,16 +40,6 @@ def Directive.next : Directive → String → Directive
   | .hash, "include" => .include
   | _, _ => .other
 
-/-- Whether a byte of `a` from `i` up to `j` is a new-line. The first test is made where it is asked:
-half of the white space that the scan loops ask about is empty. -/
-@[inline]
-def hasNewLine (a : ByteArray) (i j : USize) : Bool := i < j && go i
-where
-  go (i : USize) : Bool :=
-    if h : i < j ∧ i < a.usize then a.uget i (ByteArray.lt_of_lt_usize h.right) == 10 || go (i + 1) else false
-  termination_by j.toNat - i.toNat
-  decreasing_by exact Nat.sub_lt_of_eq_add (USize.lt_iff_toNat_lt.mp h.left) Nat.one_pos (USize.toNat_succ_of_lt_usize h.left)
-
 section
 
 variable {ρ} [FiniteStream ρ Char] {h : Bool} {origin : ρ}
