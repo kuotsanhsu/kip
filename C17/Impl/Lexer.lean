@@ -423,6 +423,17 @@ abbrev plus (p : Char → Prop) [DecidablePred p] [CharClass p] := (sat p).seq (
 public
 abbrev eq (c : Char) := sat (· = c)
 
+@[expose, specialize]
+public
+def eqRunN {ρ : Type} [FiniteStream ρ Char] (c : Char) (s : ρ) (n : Nat) : Option (ρ × Nat) := (eq c).runN s n
+
+/-- `eq c` for its second place in a lexer, run by a call. The compiler shares the code of two equal
+`eq c`, as a function whose body Lean's module system does not export: another module could not
+specialize it, and would run it with the stream's functions as closures. -/
+@[inline]
+public
+abbrev eqAgain (c : Char) := (eq c).refineRunN (eqRunN c) fun _ _ => rfl
+
 /-- Of two runs from the same place, the one that read more, or the first on a tie. -/
 @[expose, inline]
 public

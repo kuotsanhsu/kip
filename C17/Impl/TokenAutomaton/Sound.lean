@@ -211,15 +211,15 @@ theorem read_step : ∀ {q : State} {u : List Char}, Read q u → step q c = som
   | .id, _, h => .idRest h
   | .u, _, rfl =>
     .ite (· ▸ rfl) $ .ite (⟨some ⟨_, .u⟩, [], .nil, · ▸ rfl⟩) $
-    .ite (⟨some ⟨'u', .inr $ .inl rfl⟩, · ▸ rfl⟩) $ .idRest $ identifier_one
+    .ite (⟨some ⟨'u', .inr $ .inl rfl⟩, · ▸ rfl⟩) $ .idRest identifier_one
   | .u8, _, rfl =>
-    .ite (⟨some ⟨_, .u8⟩, [], .nil, · ▸ rfl⟩) $ .idRest $ identifier_u8
+    .ite (⟨some ⟨_, .u8⟩, [], .nil, · ▸ rfl⟩) $ .idRest identifier_u8
   | .ul, _, .inl rfl =>
     .ite (⟨some ⟨_, .U⟩, [], .nil, · ▸ rfl⟩) $ .ite (⟨some ⟨'U', .inr $ .inr rfl⟩, · ▸ rfl⟩) $
-    .idRest $ identifier_one
+    .idRest identifier_one
   | .ul, _, .inr rfl =>
     .ite (⟨some ⟨_, .L⟩, [], .nil, · ▸ rfl⟩) $ .ite (⟨some ⟨'L', .inl rfl⟩, · ▸ rfl⟩) $
-    .idRest $ identifier_one
+    .idRest identifier_one
   | .num, _, h => .numRest h
   | .numE, _, h@⟨s, _, hs, ⟨e, he, rfl⟩, hu⟩ =>
     .ite (fun hc => show PPNumber (_ ++ [c]) by simpa [hu] using PPNumber.tail_sign s e c hs he hc) $
@@ -262,17 +262,18 @@ theorem read_step : ∀ {q : State} {u : List Char}, Read q u → step q c = som
   | .plus,  _, rfl | .amp, _, rfl | .pipe, _, rfl => .ite (Or.rec (Word.snoc ·) (Word.snoc ·)) nofun
   | .dot2,  _, rfl | .pctCP, _, rfl | .hash, _, rfl | .colon, _, rfl => .ite (Word.snoc ·) nofun
 
-theorem Read.word : ∀ {q : State} {u : List Char}, Read q u → accept q → Word u
-  | .id,   _, h, _ => .inl h
-  | .u,    _, rfl, _ | .ul, _, .inl rfl, _ | .ul, _, .inr rfl, _ => .inl identifier_one
-  | .u8,   _, rfl, _ => .inl identifier_u8
-  | .num,  _, h, _ => .inr $ .inl h
-  | .numE, _, h, _ => .inr $ .inl $ ppNumber_exponent h
-  | .done, _, h, _ => h
-  | .eqOnly, u, h, _ => .punctuator $ (show ∀ w ∈ eqWords, w ∈ punctuatorWords by decide) u h
-  | .dot,  _, rfl, _ | .minus, _, rfl, _ | .plus, _, rfl, _ | .amp, _, rfl, _ | .pipe, _, rfl, _
-  | .pct,  _, rfl, _ | .pctC,  _, rfl, _ | .lt,   _, rfl, _ | .gt,  _, rfl, _ | .hash, _, rfl, _
-  | .colon, _, rfl, _ => .punctuator $ by decide
+theorem Read.word {q : State} {u : List Char} (h : Read q u) (ha : accept q) : Word u :=
+  match q, ha with
+  | .id, _     => .inl h
+  | .u, _      => .inl $ h ▸ identifier_one
+  | .u8, _     => .inl $ h ▸ identifier_u8
+  | .ul, _     => .inl $ h.elim (· ▸ identifier_one) (· ▸ identifier_one)
+  | .num, _    => .inr $ .inl h
+  | .numE, _   => .inr $ .inl $ ppNumber_exponent h
+  | .done, _   => h
+  | .eqOnly, _ => .punctuator $ (show ∀ w ∈ eqWords, w ∈ punctuatorWords by decide) u h
+  | .dot, _ | .minus, _ | .plus, _ | .amp, _ | .pipe, _ | .pct, _ | .pctC, _ | .lt, _ | .gt, _
+  | .hash, _ | .colon, _ => .punctuator $ h ▸ by decide
 
 end
 

@@ -1,31 +1,36 @@
-import C17.Impl.ByteArray
-import C17.Impl.Small
-import C17.Impl.CharSet
-import C17.Impl.CharactersLexer
-import C17.Impl.CommentLexer
-import C17.Impl.FastPath
-import C17.Impl.FiniteStream
-import C17.Impl.IntegerConstantLexer
-import C17.Impl.Iter
-import C17.Impl.Lexeme
-import C17.Impl.Lexer
-import C17.Impl.Loc
-import C17.Impl.Model
-import C17.Impl.Phases
-import C17.Impl.Plain
-import C17.Impl.PPTokenBase
-import C17.Impl.Automaton
-import C17.Impl.Automaton.Run
-import C17.Impl.TokenAutomaton
-import C17.Impl.TokenAutomaton.Complete
-import C17.Impl.TokenAutomaton.Lang
-import C17.Impl.TokenAutomaton.Sound
-import C17.Impl.PreprocessingTokenLexer
-import C17.Impl.Scan
-import C17.Impl.Scanner
-import C17.Impl.Splice
-import C17.Impl.Trigraph
-import C17.Impl.Utf8
+module
+
+public import C17.Impl.ByteArray
+public import C17.Impl.Small
+public import C17.Impl.CharSet
+public import C17.Impl.CharactersLexer
+public import C17.Impl.CommentLexer
+public import C17.Impl.FastPath
+public import C17.Impl.FastPath.Munch
+public import C17.Impl.FastPath.Span
+public import C17.Impl.FiniteStream
+public import C17.Impl.IntegerConstantLexer
+public import C17.Impl.Iter
+public import C17.Impl.Lexeme
+public import C17.Impl.Lexer
+public import C17.Impl.Loc
+public import C17.Impl.Model
+public import C17.Impl.Phases
+public import C17.Impl.Plain
+public import C17.Impl.PPTokenBase
+public import C17.Impl.Automaton
+public import C17.Impl.Automaton.Run
+public import C17.Impl.TokenAutomaton
+public import C17.Impl.TokenAutomaton.Complete
+public import C17.Impl.TokenAutomaton.Lang
+public import C17.Impl.TokenAutomaton.Sound
+public import C17.Impl.PreprocessingTokenLexer
+public import C17.Impl.Scan
+public import C17.Impl.Scanner
+public import C17.Impl.Scanner.Cases
+public import C17.Impl.Splice
+public import C17.Impl.Trigraph
+public import C17.Impl.Utf8
 
 /-! # The implementation
 

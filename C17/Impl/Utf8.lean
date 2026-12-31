@@ -396,6 +396,14 @@ def nextFast? (c : Cursor s) : Option (Char × Cursor s) :=
     else some (c.step hlt)
   else none
 
+/-- At the end of the bytes there is no character. -/
+public
+theorem next?_end (c : Cursor s) (h : ¬c.pos < s.usize) : c.next? = none := dite_eq_right h
+
+public
+theorem pos_ascii (c : Cursor s) (h : c.pos.toNat < s.bytes.size) (hb) :
+    (c.ascii h hb).pos.toNat = c.pos.toNat + 1 := toNat_succ_of_lt s.small h
+
 public
 theorem next?_ascii (c : Cursor s) (h : c.pos.toNat < s.bytes.size)
     (hb : s.bytes[c.pos.toNat] < 0x80) :

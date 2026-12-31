@@ -24,6 +24,8 @@ theorem Starts.not_header {b w} (h : Starts b) : ¬HeaderName (Char.ofUInt8 b ::
 public
 def ids : List State := [.id, .u, .u8, .ul]
 public
+theorem ids_accept : ∀ q ∈ ids, Token.accept q := by decide
+public
 theorem nondigit : ∀ b, isNondigit b → Starts b ∧ ∃ q ∈ ids, step .start (Char.ofUInt8 b) = some q :=
   all _ (by decide +kernel)
 public
@@ -37,6 +39,8 @@ theorem ident_stop : ∀ b, identStop b → isIdent b = false →
 /-- The states that have read a preprocessing number. -/
 public
 def nums : List State := [.num, .numE]
+public
+theorem nums_accept : ∀ q ∈ nums, Token.accept q := by decide
 public
 theorem digit : ∀ b, isDigit b → Starts b ∧ ∃ q ∈ nums, step .start (Char.ofUInt8 b) = some q :=
   all _ (by decide +kernel)
@@ -64,6 +68,8 @@ theorem ch : ∀ b, isCChar b → ∀ q ∈ [State.ch], ∃ r ∈ [State.ch], st
 /-- The states after the first byte of a punctuator. -/
 public
 def puncts : List State := [.done, .eqOnly, .minus, .plus, .amp, .pipe, .pct, .gt, .hash, .colon]
+public
+theorem puncts_accept : ∀ q ∈ puncts, Token.accept q := by decide
 public
 theorem punct : ∀ b, isPunct b → Starts b ∧ ∃ q ∈ puncts, step .start (Char.ofUInt8 b) = some q :=
   all _ (by decide +kernel)

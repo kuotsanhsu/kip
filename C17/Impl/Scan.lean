@@ -1,4 +1,6 @@
-import C17.Impl.FastPath
+module
+
+public import C17.Impl.FastPath
 
 /-! # Phase 3 over a file, counted or printed
 
@@ -13,6 +15,8 @@ runtime boundary: `Stats.undefined` grows on undefined behavior (`Array.push` an
 Behavior)` tuples), `Directive.after` materializes `String.ofList x.read` only for tokens of
 length ≤ 2 at line start or length 7 after `#`, `Stats`/`Lexeme`/`Option` wrappers allocate when
 not unboxed by the compiler, and `scanDump` allocates formatted strings for standard output. -/
+
+public section
 
 structure Stats where
   lines : Nat := 0
@@ -87,7 +91,7 @@ theorem Element.shorter {p : ρ} {hdr : Bool} (w : Lexeme WhiteSpaces p) (x : El
     | .blockComment t => t.offset_pos_of_not_nil fun ⟨_, h, _⟩ => nomatch h
     | .lineComment t => t.offset_pos_of_not_nil fun ⟨_, h, _⟩ => nomatch h
     | .partialComment t => t.offset_pos_of_not_nil fun ⟨_, h, _⟩ => nomatch h
-    | .looseLiteral t => t.offset_pos_of_not_nil (Lexer.looseLiteral.not_nil rfl)
+    | .looseLiteral t => t.offset_pos_of_not_nil Lexer.looseLiteral.lang_not_nil
     | .ppToken t => t.offset_pos_of_not_nil PreprocessingToken.not_nil
   have := w.length_after
   have : (toList x.after).length = _ := x.toPos.length_after
@@ -187,3 +191,5 @@ def FiniteStream.scanPhase2 (s : Utf8.Source) (dump model : Bool) (st : Stats) :
     else
       pure (scanPure s.bytes s.small .start {} (Phase2.start s)
         st.spaces st.tokens st.comments st.undefined)
+
+end

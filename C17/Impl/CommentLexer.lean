@@ -87,7 +87,7 @@ def blockComment : Lexer BlockComment :=
 @[inline]
 public
 def lineComment : Lexer LineComment :=
-  ((eq '/').seq ((eq '/').seq (star NotNewLine))).subst fun w =>
+  ((eq '/').seq ((eqAgain '/').seq (star NotNewLine))).subst fun w =>
     { mp h := match w, h with
         | _, ⟨_, _, ⟨_, rfl, rfl⟩, ⟨_, s, ⟨_, rfl, rfl⟩, hs, rfl⟩, rfl⟩ => ⟨s, rfl, hs⟩
       mpr h := match w, h with

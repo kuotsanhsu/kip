@@ -16,7 +16,7 @@ namespace FiniteStream.Lexer
 public
 def headerName : Lexer HeaderName :=
   let angle := (eq '<').seq ((plus HChar).seq (eq '>'))
-  let quote := (eq '"').seq ((plus QChar).seq (eq '"'))
+  let quote := (eq '"').seq ((plus QChar).seq (eqAgain '"'))
   angle.orElse quote |>.subst fun w => {
     mp h := match w, h with
       | _, .inl ⟨_, _, ⟨_, rfl, rfl⟩, ⟨s, _, hs, ⟨_, rfl, rfl⟩, rfl⟩, rfl⟩ => .angle s (Plus.single_iff.mpr hs)
