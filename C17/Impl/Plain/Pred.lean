@@ -119,6 +119,10 @@ public
 theorem plain_of_eq {b b' : UInt8} (h : b = b') (hb : isPlain b' := by decide) : isPlain b :=
   (congrArg isPlain h).trans hb
 
+public
+theorem not_slash {b b' : UInt8} (h : b = b') (hb : Char.ofUInt8 b' ≠ '/' := by decide) : Char.ofUInt8 b ≠ '/' :=
+  h ▸ hb
+
 /-- The character of a byte known by its value. -/
 public
 theorem char_of_eq {b b' : UInt8} {x : Char} (h : b = b') (hx : Char.ofUInt8 b' = x := by decide) :

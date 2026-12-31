@@ -24,6 +24,7 @@ inductive State where
   | numU5 | numU6 | numU7 | numU8 | chU1 | chU2 | chU3 | chU4 | chU5 | chU6 | chU7 | chU8
   | strU1 | strU2 | strU3 | strU4 | strU5 | strU6 | strU7 | strU8 | done | eqOnly | dot | dot2
   | minus | plus | amp | pipe | pct | pctC | pctCP | lt | gt | hash | colon
+  deriving DecidableEq
 
 /-- After the first character of a punctuator, other than `.`. -/
 @[expose, inline]
@@ -484,9 +485,16 @@ section
 
 variable {q r : State} {c d : Char} {u v w : List Char} {o : Option State}
 
+public
 theorem foldlM_cons (hc : step q c = some r) (hw : w.foldlM step r = o) : (c :: w).foldlM step q = o :=
   (congrArg (· >>= w.foldlM step) hc).trans hw
 
+public
+theorem foldlM_pair (h : step q c >>= (step · d) = some r) : [c, d].foldlM step q = some r :=
+  let ⟨_, hc, hd⟩ := Option.bind_eq_some_iff.mp h
+  foldlM_cons hc $ foldlM_cons hd rfl
+
+public
 theorem foldlM_trans (hu : u.foldlM step q = some r) (hv : v.foldlM step r = o) : (u ++ v).foldlM step q = o :=
   List.foldlM_append.trans (hu ▸ hv)
 

@@ -38,10 +38,6 @@ instance : DecidablePred NonWhiteSpace := fun _ => inferInstanceAs (Decidable (�
 public
 instance : CharClass NonWhiteSpace := .any _
 
-theorem HeaderName.not_singleton {c} : ¬HeaderName [c] := (go · rfl)
-where go {w} : HeaderName w → w ≠ [c]
-  | .angle s _, e | .quote s _, e => List.append_ne_nil_of_right_ne_nil s (List.cons_ne_nil _ _) (List.cons.inj e).2
-
 namespace PreprocessingToken
 
 public
@@ -74,6 +70,35 @@ theorem iff_word {header w} :
     | .inl ⟨hb, h⟩           => .header_name w h hb
     | .inr $ .inl h          => of_word h
     | .inr $ .inr ⟨_, h, e⟩  => e ▸ single h
+
+/-- What the automaton reads to a state that accepts is a token. -/
+public
+theorem of_read {header w q} (h : w.foldlM Token.step .start = some q) (hq : Token.accept q) :
+    PreprocessingToken header w :=
+  of_word $ Token.lang_iff.mp $ show (w.foldlM Token.step .start).any Token.accept from h ▸ hq
+
+/-- **Where a token ends**: before a character that the automaton's state after it does not take,
+if no header name goes on there. -/
+public
+theorem stop {header : Bool} {w q c x} (h : w.foldlM Token.step .start = some q) (hq : Token.accept q)
+    (hc : Token.step q c = none) (hh : header → ¬HeaderName (w ++ c :: x)) : ¬PreprocessingToken header (w ++ c :: x) :=
+  fun ht => match iff_word.mp ht with
+  | .inl ⟨hb, hn⟩ => hh hb hn
+  | .inr $ .inl hw =>
+    have : (w ++ c :: x).foldlM Token.step .start = none := List.foldlM_append.trans $ h ▸ congrArg (· >>= _) hc
+    nomatch (congrArg (Option.any Token.accept) this).symm.trans (Token.lang_iff.mpr hw)
+  | .inr $ .inr ⟨_, _, e⟩ => match w, h with
+    | [], rfl => nomatch hq
+    | _ :: _, _ => nomatch (List.append_eq_nil_iff.mp (List.cons.inj e).right).right
+
+/-- No token starts with white space. -/
+public
+theorem not_whiteSpace {header a w} (h : PreprocessingToken header (a :: w)) (ha : WhiteSpace a) : False :=
+  match iff_word.mp h with
+  | .inl ⟨_, h⟩ => HeaderName.not_start (nomatch · ▸ ha) (nomatch · ▸ ha) h
+  | .inr $ .inl h => match a, ha, Token.lang_iff.mpr h with
+    | _, .space, h | _, .horizontalTab, h | _, .newLine, h | _, .verticalTab, h | _, .formFeed, h => nomatch h
+  | .inr $ .inr ⟨_, h, e⟩ => h ((List.cons.inj e).left ▸ ha)
 
 end PreprocessingToken
 
