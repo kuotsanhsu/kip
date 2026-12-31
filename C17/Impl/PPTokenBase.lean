@@ -8,13 +8,13 @@ public import C17.Impl.Lexer
 
 Each kind of preprocessing token gets a lexer, built from combinators, with a proof that it lexes
 the language of the grammar. Where the grammar's choices overlap (an identifier `L` against a
-character constant `L'x'`, the punctuator `.` against the pp-number `.5`), the longer match wins;
-elsewhere the first character decides.
+character constant `L'x'`, the punctuator `.` against the pp-number `.5`), the longer match wins:
+one automaton reads every kind but header names, so that no character is read once per kind.
 
-The lexers take four modules. This one has the character classes they share and universal
+The lexers take five modules. This one has the character classes they share and universal
 character names; `IdentNumberLexer` has identifiers, pp-numbers, punctuators and header names;
-`LiteralLexer` has character constants and string literals; `PreprocessingTokenLexer` puts them
-together. -/
+`LiteralLexer` has character constants and string literals; `TokenAutomaton` has the automaton;
+`PreprocessingTokenLexer` puts it together with header names. -/
 
 /-! ## Character classes -/
 

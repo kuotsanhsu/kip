@@ -2,13 +2,13 @@ module
 
 public import C17.Impl.IdentNumberLexer
 public import C17.Impl.LiteralLexer
+public import C17.Impl.TokenAutomaton
 
 /-! # Lexing preprocessing tokens (6.4)
 
 The lexers of each kind, put together. Header names meet the rest by longest match. The rest are
-told apart by their first character (`preprocessingToken.step`), which is proved to lex as the
-longest match of them all (`preprocessingToken.nonOtherRunN_eq`); a character that starts none of
-them is a token of the last kind. -/
+read by one automaton (`Token.automaton`), which reads the words of them all (`Token.lang_iff`); a
+character that starts none of them is a token of the last kind. -/
 
 /-! ## Each non-white-space character that cannot be one of the above (6.4) -/
 
@@ -69,161 +69,29 @@ theorem OtherChar.iff {c} : OtherChar c ↔ ¬WhiteSpace c ∧ ¬HeaderName [c] 
 
 namespace FiniteStream.Lexer.preprocessingToken
 
-/-- Every kind but header names and the last. Identifiers, character constants and string literals
-can start alike, as can pp-numbers and punctuators; no two kinds from different groups can. -/
+/-- A `Token.Word` past its first character `c`, with `t` after it: one step of the automaton, then
+its loop. -/
+@[expose, specialize]
 public
-abbrev NonOther (w : List Char) : Prop :=
-  (Identifier w ∨ CharacterConstant w ∨ StringLiteral w) ∨ (PPNumber w ∨ Punctuator w)
+def step {ρ : Type} [FiniteStream ρ Char] (n : Nat) (c : Char) (t : ρ) : Option (ρ × Nat) :=
+  Token.step .start c >>= fun q => Token.automaton.runN q t (n + 1)
 
-/-- `NonOther` by longest match: the specification of `nonOtherRunN`. -/
-@[inline]
-public
-abbrev nonOtherSpec : Lexer NonOther :=
-  longest (longest identifier (longest characterConstant stringLiteral))
-    (longest ppNumber punctuator)
-
-/-! ### First-character dispatch
-
-Each lexer's `runN` gets a name of its own, so that it specializes to the stream type once. -/
-
-variable {ρ : Type} [FiniteStream ρ Char]
-
-/-- The rest of an identifier from `t`, after its first character. -/
-@[specialize]
-def identifierTail (t : ρ) (n : Nat) : ρ × Nat :=
-  scanSatOr identifier.Ascii (· == '\\') (universalCharacterNameRunN · ·)
-    ⟨_, rfl, fun _ _ => rfl⟩ t n
-/-- The rest of a pp-number from `t`, after its first digit. -/
-@[specialize]
-def ppNumberTail (t : ρ) (n : Nat) : ρ × Nat :=
-  scanSatOr ppNumber.Plain ppNumber.isExtra (ppNumber.extraRunN · ·) ⟨_, rfl, fun _ _ => rfl⟩ t n
-@[specialize]
-def identifierRunN (s : ρ) (n : Nat) : Option (ρ × Nat) := identifier.runN s n
-@[specialize]
-def characterConstantRunN (s : ρ) (n : Nat) : Option (ρ × Nat) :=
-  characterConstant.runN s n
-@[specialize]
-def stringLiteralRunN (s : ρ) (n : Nat) : Option (ρ × Nat) := stringLiteral.runN s n
-@[specialize]
-def ppNumberRunN (s : ρ) (n : Nat) : Option (ρ × Nat) := ppNumber.runN s n
-@[specialize]
-def punctuatorRunN (s : ρ) (n : Nat) : Option (ρ × Nat) := punctuator.runN s n
-
-/-- `nonOtherSpec` at `s`, where the first character `c`, with `t` after it, decides which lexers
-can match: after `u`, `U` and `L`, an identifier, a character constant or a string literal; after
-another nondigit, an identifier; after `\`, an identifier that starts with a universal character
-name; after a digit, a pp-number; after `.`, a pp-number or a punctuator; after `"`, a string
-literal; after `'`, a character constant; after any other character, at most a punctuator, looked
-up in the trie from `c`. Identifiers and pp-numbers past their first character run on from `t`,
-without reading `c` again. -/
-@[specialize]
-public
-def step (s : ρ) (n : Nat) (c : Char) (t : ρ) : Option (ρ × Nat) :=
-  if c = 'u' ∨ c = 'U' ∨ c = 'L' then
-    pickLonger (identifierTail t (n + 1)) $ pickLonger (characterConstantRunN s n) (stringLiteralRunN s n)
-  else if Nondigit c then identifierTail t (n + 1)
-  else if c = '\\' then identifierRunN s n
-  else if Digit c then ppNumberTail t (n + 1)
-  else if c = '.' then pickLonger (ppNumberRunN s n) (punctuatorRunN s n)
-  else if c = '"' then stringLiteralRunN s n
-  else if c = '\'' then characterConstantRunN s n
-  else punctuator.trie.next c >>= Trie.runN t (n + 1)
-
-/-- `step` at the first character of `s`. -/
-@[specialize]
-public
-def nonOtherRunN (s : ρ) (n : Nat) : Option (ρ × Nat) :=
-  next? s >>= (step s n).uncurry
-
-/-- After a nondigit, an identifier is the run of its rest. -/
-theorem identifier_runN {s t : ρ} {c : Char} {n : Nat} (hnext : next? s = some (c, t))
-    (hc : Nondigit c) : some (identifierTail t (n + 1)) = identifier.runN s n :=
-  show _ = ((sat Nondigit).runN s n <|> _) >>= _ from sat.runN_eq_some hnext hc ▸ rfl
-
-/-- After a digit, a pp-number is the run of its rest. -/
-theorem ppNumber_runN {s t : ρ} {c : Char} {n : Nat} (hnext : next? s = some (c, t))
-    (hc : Digit c) : some (ppNumberTail t (n + 1)) = ppNumber.runN s n :=
-  show _ = ((sat Digit).runN s n <|> _) >>= _ from sat.runN_eq_some hnext hc ▸ rfl
-
-/-- An identifier starts with a nondigit or a backslash. -/
-theorem not_mem_identifier_first {c : Char} (hnd : ¬Nondigit c) (hbs : c ≠ '\\') :
-    ¬identifier.first.Mem c :=
-  (by decide : identifier.first = [('_', '_'), ('a', 'z'), ('A', 'Z'), ('\\', '\\')]) ▸ fun
-    | ⟨_, .head _, h⟩ => hnd (.inl (Char.le_antisymm h.2 h.1))
-    | ⟨_, .tail _ (.head _), h⟩ => hnd (.inr (.inl h))
-    | ⟨_, .tail _ (.tail _ (.head _)), h⟩ => hnd (.inr (.inr h))
-    | ⟨_, .tail _ (.tail _ (.tail _ (.head _))), h⟩ => hbs (Char.le_antisymm h.2 h.1)
-
-/-- A pp-number starts with a digit or `.`. -/
-theorem not_mem_ppNumber_first {c : Char} (hd : ¬Digit c) (hdot : c ≠ '.') :
-    ¬ppNumber.first.Mem c :=
-  (by decide : ppNumber.first = [('0', '9'), ('.', '.')]) ▸ fun
-    | ⟨_, .head _, h⟩ => hd h
-    | ⟨_, .tail _ (.head _), h⟩ => hdot (Char.le_antisymm h.2 h.1)
-
-/-- **First-character dispatch lexes as the longest match**: `nonOtherRunN` runs as
-`nonOtherSpec`. In each case of `step`, the lexers it skips cannot start with `c`. -/
-public
-theorem nonOtherRunN_eq (s : ρ) (n : Nat) : nonOtherSpec.runN s n = nonOtherRunN s n :=
-  have pl {a a' b b'} : a = a' → b = b' → pickLonger a b = pickLonger a' b' | rfl, rfl => rfl
-  have pl' {a a'} : ∀ {b}, a = a' → b = none → pickLonger a b = a' | _, rfl, rfl => pickLonger_none_right a
-  show _ = next? s >>= _ from
-  match hnext : next? s with
-  | none =>
-    have eof {L} (f : Lexer L) (hn : f.nullable = false := by rfl) : f.runN s n = none :=
-      runN_eq_none_of_eof f hn hnext
-    pl (pl (eof identifier) (pl (eof characterConstant) (eof stringLiteral))) (pl (eof ppNumber) (eof punctuator))
-  | some (c, t) =>
-    have no {L} (f : Lexer L) (h : ¬f.first.Mem c) (hn : f.nullable = false := by rfl) : f.runN s n = none :=
-      runN_eq_none_of_not_first f hn hnext h
-    have disj {L} (f : Lexer L) {p} [CharClass p] (h : p c) (hn : f.nullable = false := by rfl)
-        (hd : (CharClass.ranges p).Disjoint f.first := by decide +kernel) : f.runN s n = none :=
-      no f (CharSet.Disjoint.elim hd (CharClass.mem c h)) hn
-    have disjEq {L} (f : Lexer L) {d : Char} (h : c = d) (hn : f.nullable = false := by rfl)
-        (hd : CharSet.Disjoint [(d, d)] f.first := by decide +kernel) : f.runN s n = none :=
-      disj f (p := (· = d)) h hn hd
-    show _ = ite _ _ _ from
-    if h1 : c = 'u' ∨ c = 'U' ∨ c = 'L' then ite_eq_left h1 ▸
-      have hnd : Nondigit c := h1.elim (· ▸ by decide) (·.elim (· ▸ by decide) (· ▸ by decide))
-      pl' (pl (identifier_runN hnext hnd).symm rfl) (pl (disj ppNumber hnd) (disj punctuator hnd))
-    else ite_eq_right h1 ▸
-    have noLit {L} (f : Lexer L) (q : Char) (hq : c ≠ q) (hn : f.nullable = false := by rfl)
-        (h : ∀ r ∈ f.first, r.1 = r.2 ∧ decide ((r.1 = 'u' ∨ r.1 = 'U' ∨ r.1 = 'L') ∨ r.1 = q) := by decide) :
-        f.runN s n = none :=
-      no f (fun hm => hq $ Or.resolve_left (of_decide_eq_true $
-        hm.singletons (fun d => decide ((d = 'u' ∨ d = 'U' ∨ d = 'L') ∨ d = q)) h) h1) hn
-    if h2 : Nondigit c then ite_eq_left h2 ▸
-      pl (pl (identifier_runN hnext h2).symm
-        (pl (noLit characterConstant '\'' (CharClass.ne h2)) (noLit stringLiteral '"' (CharClass.ne h2))))
-        (pl (disj ppNumber h2) (disj punctuator h2))
-    else ite_eq_right h2 ▸
-    if h3 : c = '\\' then ite_eq_left h3 ▸
-      pl' (pl' rfl (pl (disjEq characterConstant h3) (disjEq stringLiteral h3)))
-        (pl (disjEq ppNumber h3) (disjEq punctuator h3))
-    else ite_eq_right h3 ▸
-    have hi := no identifier (not_mem_identifier_first h2 h3)
-    if h4 : Digit c then ite_eq_left h4 ▸
-      pl (pl hi (pl (disj characterConstant h4) (disj stringLiteral h4)))
-        (pl (ppNumber_runN hnext h4).symm (disj punctuator h4))
-    else ite_eq_right h4 ▸
-    if h5 : c = '.' then ite_eq_left h5 ▸
-      show _ = pickLonger none _ from
-      pl (pl hi (pl (disjEq characterConstant h5) (disjEq stringLiteral h5))) rfl
-    else ite_eq_right h5 ▸
-    have hp := no ppNumber (not_mem_ppNumber_first h4 h5)
-    if h6 : c = '"' then ite_eq_left h6 ▸
-      pl' (pl hi (pl (disjEq characterConstant h6) rfl)) (pl hp (disjEq punctuator h6))
-    else ite_eq_right h6 ▸
-    have hs := noLit stringLiteral '"' h6
-    if h7 : c = '\'' then ite_eq_left h7 ▸
-      pl' (pl hi (pl' rfl hs)) (pl hp (disjEq punctuator h7))
-    else ite_eq_right h7 ▸
-      pl (pl hi (pl (noLit characterConstant '\'' h7) hs)) (pl hp (Trie.runN_of_next? (by decide) hnext))
-
-/-- `nonOtherSpec`, run by first-character dispatch. -/
+/-- Every kind but header names and the last, by the automaton. What starts a word is what starts
+one of some kind. -/
 @[expose, inline]
 public
-def nonOther : Lexer NonOther := nonOtherSpec.refineRunN nonOtherRunN nonOtherRunN_eq
+def nonOther : Lexer Token.Word :=
+  let f := (Token.automaton.lexer .start rfl).subst fun _ => Token.lang_iff
+  { f with
+    runN s n := next? s >>= (step n).uncurry
+    munch s n := f.munch s n
+    steps s n := f.steps s n
+    first := (identifier.first ++ (characterConstant.first ++ stringLiteral.first)) ++
+      (ppNumber.first ++ punctuator.first)
+    first_ok := CharSet.mem_append.mpr ∘ Or.imp
+      (CharSet.mem_append.mpr ∘ Or.imp identifier.first_ok
+        (CharSet.mem_append.mpr ∘ Or.imp characterConstant.first_ok stringLiteral.first_ok))
+      (CharSet.mem_append.mpr ∘ Or.imp ppNumber.first_ok punctuator.first_ok) }
 
 public
 theorem lang_false {w} : (orFallback nonOther OtherChar).Lang w ↔ PreprocessingToken false w where
@@ -311,9 +179,9 @@ def withHeaderCold : Option (Lexeme (PreprocessingToken true) origin) :=
 /-- Past its first character `c`, `withoutHeader` is `step`, or else `c` alone. -/
 public
 theorem withoutHeader_runN_eq : next? origin = some (c, t) →
-    withoutHeader.runN origin 0 = (step origin 0 c t <|> if OtherChar c then some (t, 1) else none) :=
-  congrArg fun o =>
-    (o >>= (step origin 0).uncurry) <|>
+    withoutHeader.runN origin 0 = (step 0 c t <|> if OtherChar c then some (t, 1) else none) :=
+  congrArg fun o : Option (Char × ρ) =>
+    (o >>= (step 0).uncurry) <|>
     (o >>= fun (c, t) => if OtherChar c then some (t, 1) else none)
 
 /-- `lexeme?` for a caller that has read the first character, `c`, with `t` after it. Without
