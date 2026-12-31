@@ -34,7 +34,11 @@ public section
 
 @[inline]
 instance : DecidablePred ExponentChar := fun _ => inferInstanceAs (Decidable (_ ∨ _))
-instance : DecidablePred SimpleEscapeChar := fun _ => inferInstanceAs (Decidable (_ ∈ _))
+/-- By comparisons: `List.elem` would walk a list in memory for each escape sequence. -/
+@[inline]
+instance : DecidablePred SimpleEscapeChar := fun c =>
+  decidable_of_iff (c = '\'' ∨ c = '"' ∨ c = '?' ∨ c = '\\' ∨ c = 'a' ∨ c = 'b' ∨ c = 'f' ∨ c = 'n' ∨ c = 'r' ∨ c = 't' ∨ c = 'v')
+    (by simp [SimpleEscapeChar])
 @[inline]
 instance : DecidablePred CPlain := fun _ => inferInstanceAs (Decidable (_ ∧ _))
 @[inline]
