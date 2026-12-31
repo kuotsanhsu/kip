@@ -1,8 +1,9 @@
 module
 
-public import C17.Impl.Automaton.Run
+public import C17.Impl.Lexeme
 public import C17.Impl.TokenAutomaton
 public import C17.Theory.PreprocessingToken
+import C17.Impl.Automaton.Run
 import C17.Impl.TokenAutomaton.Complete
 import C17.Impl.TokenAutomaton.Sound
 

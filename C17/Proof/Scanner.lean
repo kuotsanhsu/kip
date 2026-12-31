@@ -1,6 +1,7 @@
 module
 
 public import C17.Impl.Scanner.Cases
+import C17.Impl.TokenAutomaton.Lang
 import C17.Proof.PreprocessingToken
 
 /-! # What phase 3 reads

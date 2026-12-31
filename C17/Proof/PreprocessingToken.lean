@@ -1,6 +1,7 @@
 module
 
 public import C17.Impl.PreprocessingTokenLexer
+import C17.Theory.PreprocessingToken
 
 /-! # Lexing preprocessing tokens never gets stuck -/
 
