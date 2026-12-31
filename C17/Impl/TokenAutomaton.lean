@@ -62,7 +62,7 @@ def numRest (c : Char) : Option State :=
 
 /-- After a backslash in quotes: back to `q`, or on to a hexadecimal escape sequence or a universal
 character name. -/
-@[expose, inline]
+@[inline]
 public
 def escape (q x u₄ U₈ : State) (c : Char) : Option State :=
   if SimpleEscapeChar c ∨ OctalDigit c then some q
@@ -72,14 +72,14 @@ def escape (q x u₄ U₈ : State) (c : Char) : Option State :=
   else none
 
 /-- After a backslash out of quotes: on to a universal character name. -/
-@[expose, inline]
+@[inline]
 public
 def ucn (u₄ U₈ : State) (c : Char) : Option State :=
   if c = 'u' then some u₄
   else if c = 'U' then some U₈
   else none
 
-@[expose, inline]
+@[inline]
 public
 def hex (q : State) (c : Char) : Option State := if HexadecimalDigit c then some q else none
 

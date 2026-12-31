@@ -20,7 +20,6 @@ theorem Starts.not_header {b w} (h : Starts b) : ¬HeaderName (Char.ofUInt8 b ::
 /-! ## Identifiers and preprocessing numbers -/
 
 /-- The states that have read an identifier. -/
-@[expose]
 public
 def ids : List State := [.id, .u, .u8, .ul]
 public
@@ -34,7 +33,6 @@ theorem ident_stop : ∀ b, identStop b → isIdent b = false → isPlain b ∧ 
   all _ (by decide +kernel)
 
 /-- The states that have read a preprocessing number. -/
-@[expose]
 public
 def nums : List State := [.num, .numE]
 public
@@ -61,7 +59,6 @@ theorem ch : ∀ b, isCChar b → ∀ q ∈ [State.ch], ∃ r ∈ [State.ch], st
 /-! ## Punctuators -/
 
 /-- The states after the first byte of a punctuator. -/
-@[expose]
 public
 def puncts : List State := [.done, .eqOnly, .minus, .plus, .amp, .pipe, .pct, .gt, .hash, .colon]
 public

@@ -100,7 +100,6 @@ theorem decode_of_valid {a : ByteArray} {i : Nat} (hv : (a.extract i a.size).IsV
 /-! ## Finding the first error: the model -/
 
 /-- The offset of the first byte at which decoding fails, if any. -/
-@[expose]
 public
 def firstError? (a : ByteArray) : Option Nat := go a 0 (Nat.zero_le _)
 where
@@ -258,7 +257,6 @@ structure Source extends ByteArray.Small where
   valid : bytes.IsValidUTF8
 
 /-- What an error says about the bytes. -/
-@[expose]
 public
 def Error.Spec (a : ByteArray) : Error → Prop
   | .malformed i => i < a.size ∧ (a.extract 0 i).IsValidUTF8 ∧ a.utf8DecodeChar? i = none
@@ -269,7 +267,6 @@ set_option experimental.vcgen true in
 /-- **Stop immediately.** Succeeds exactly on valid UTF-8; otherwise fails at the first byte where
 no character can be decoded. `vcgen` proves the contract, error cases included, as `validate.spec`
 (the "exceptions in contracts" of Lean 4.36). -/
-@[expose]
 public
 def validate (a : ByteArray) : Except Error Unit
   ensures _ => a.IsValidUTF8 ∧ a.size < USize.size
@@ -299,7 +296,7 @@ theorem validate_spec {bytes : ByteArray} {r} : validate bytes = r →
     (Triple.iff.mp (validate.spec bytes) (Lean.Order.top_prop_eq.mpr trivial))
 
 /-- The bytes as a validated source, or why not. -/
-@[expose, inline]
+@[inline]
 public
 def Source.check (bytes : ByteArray) : Except Error Source :=
   match h : validate bytes with
@@ -340,7 +337,7 @@ theorem isSome_decode (c : Cursor s) (h : c.pos.toNat < s.bytes.size) :
   hd ▸ rfl
 
 /-- The character at the cursor, and the cursor after it. -/
-@[expose, inline]
+@[inline]
 public
 def step (c : Cursor s) (h : c.pos.toNat < s.bytes.size) : Char × Cursor s :=
   let ch := s.bytes.utf8DecodeChar c.pos.toNat (c.isSome_decode h)
@@ -358,13 +355,13 @@ theorem lt_of_lt_usize (c : Cursor s) (h : c.pos < s.usize) : c.pos.toNat < s.by
   s.lt_iff.mp h
 
 /-- The model: decode with core's decoder. -/
-@[expose, inline]
+@[inline]
 public
 def next? (c : Cursor s) : Option (Char × Cursor s) :=
   if h : c.pos < s.usize then some (c.step (c.lt_of_lt_usize h)) else none
 
 /-- The cursor past an ASCII byte. -/
-@[expose, inline]
+@[inline]
 public
 def ascii (c : Cursor s) (h : c.pos.toNat < s.bytes.size) (hb : s.bytes[c.pos.toNat] < 0x80) :
     Cursor s :=
@@ -386,7 +383,7 @@ theorem step_of_lt (c : Cursor s) (h : c.pos.toNat < s.bytes.size)
   Prod.ext e (ext (by simp [step, ascii, e, utf8Size_ofUInt8 hb]))
 
 /-- **Refinement of `next?`.** ASCII is decoded inline. -/
-@[expose, inline]
+@[inline]
 public
 def nextFast? (c : Cursor s) : Option (Char × Cursor s) :=
   if h : c.pos < s.usize then

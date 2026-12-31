@@ -72,7 +72,7 @@ termination_by (toList s).length
 decreasing_by all_goals exact length_lt _h
 
 /-- The longest word at `s` from `q`. -/
-@[expose, inline]
+@[inline]
 public
 def runN (q : σ) (s : ρ) (n : Nat) : Option (ρ × Nat) :=
   if m.accept q then

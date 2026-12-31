@@ -11,7 +11,7 @@ character that starts none of them is a token of the last kind. -/
 namespace FiniteStream.Lexer
 
 /-- Header names (6.4.7), in either form. -/
-@[expose, inline]
+@[inline]
 public
 def headerName : Lexer HeaderName :=
   (((eq '<').seq ((plus HChar).seq (eq '>'))).orElse ((eq '"').seq ((plus QChar).seq (eq '"')))).subst fun w => {
@@ -106,13 +106,13 @@ end PreprocessingToken
 namespace FiniteStream.Lexer.preprocessingToken
 
 /-- A `Token.Word` past its first character `c`, with `t` after it. -/
-@[expose, specialize]
+@[specialize]
 public
 def step {ρ : Type} [FiniteStream ρ Char] (n : Nat) (c : Char) (t : ρ) : Option (ρ × Nat) :=
   Token.step .start c >>= (Token.automaton.runN · t (n + 1))
 
 /-- Every kind but header names and the last, by the automaton. -/
-@[expose, inline]
+@[inline]
 public
 def nonOther : Lexer Token.Word where
   runN s n := next? s >>= (step n).uncurry
@@ -126,7 +126,7 @@ def nonOther : Lexer Token.Word where
   follow_ok _ _ _ _ _ := CharSet.mem_univ _
 
 /-- The tokens other than header names: `nonOther`, or else one character. -/
-@[expose, inline]
+@[inline]
 public
 def withoutHeader : Lexer (PreprocessingToken false) :=
   (orFallback nonOther NonWhiteSpace).subst fun _ => (PreprocessingToken.iff_word.trans (by simp)).symm
@@ -135,7 +135,7 @@ def withoutHeader : Lexer (PreprocessingToken false) :=
 
 **DD 6.4p4** `Behavior.longestOverHeader`: `"a\"b"` is a string literal, though `"a\"` is a
 header name. -/
-@[expose, inline]
+@[inline]
 public
 def withHeader : Lexer (PreprocessingToken true) :=
   (longest headerName withoutHeader).subst fun _ =>
@@ -144,7 +144,7 @@ def withHeader : Lexer (PreprocessingToken true) :=
 end FiniteStream.Lexer.preprocessingToken
 
 /-- The verified lexer for preprocessing tokens, recognizing header names if `header`. -/
-@[expose, inline]
+@[inline]
 public
 def FiniteStream.Lexer.preprocessingToken : ∀ header, Lexer (PreprocessingToken header)
   | false => preprocessingToken.withoutHeader
@@ -168,7 +168,7 @@ theorem lexeme?_eq : lexeme? header origin = (preprocessingToken header).lexeme?
 
 /-- `withHeader.lexeme?`, kept a call: header names are rare, and the scanner's loop that calls
 this stays small without a copy of `withHeader` inside it. -/
-@[expose, noinline, specialize]
+@[noinline, specialize]
 public
 def withHeaderCold : Option (Lexeme (PreprocessingToken true) origin) :=
   withHeader.lexeme? origin
@@ -183,7 +183,7 @@ theorem withoutHeader_runN_eq : next? origin = some (c, t) →
 
 /-- `lexeme?` for a caller that has read the first character, `c`, with `t` after it. Without
 header names, it goes straight to `step`. -/
-@[expose, specialize]
+@[specialize]
 public
 def lexemeFrom? (hnext : next? origin = some (c, t)) :
     Option (Lexeme (PreprocessingToken header) origin) :=
@@ -215,7 +215,7 @@ variable {ρ : Type} [FiniteStream ρ Char]
 /-- Whether all of `s` is a preprocessing token. Instances call this rather than
 `(preprocessingToken header).accepts` because the compiler does not specialize inside an instance
 body. -/
-@[expose, specialize]
+@[specialize]
 public
 def accepts (header : Bool) (s : ρ) : Bool :=
   match header with
