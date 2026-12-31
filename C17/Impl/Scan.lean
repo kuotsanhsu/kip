@@ -20,6 +20,7 @@ structure Stats where
   tokens : Nat := 0
   comments : Nat := 0
   undefined : Array (Nat × Nat × Behavior) := #[]
+  deriving BEq
 
 /-- Where a line stands on the way to an `#include` directive (6.10p2, 6.10.2): at its start,
 after `#`, after `# include` (so header names are recognized), or elsewhere. -/

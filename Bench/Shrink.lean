@@ -21,7 +21,7 @@ def chunks (xs : Array α) (n : Nat) : Array (Array α) :=
 
 /-- The pieces of `cs` but the `i`th, joined in order. -/
 def without (cs : Array (Array α)) (i : Nat) : Array α :=
-  (if h : i < cs.size then cs.eraseIdx i else cs).foldl (· ++ ·) #[]
+  (cs.eraseIdxIfInBounds i).flatten
 
 /-- **ddmin**: a 1-minimal part of `xs` on which `fails` holds, given that it holds on `xs`, with
 `xs` cut into `n` pieces to start. It tries each piece, then each piece's complement (skipped when

@@ -1,3 +1,4 @@
+import Cli.Args
 import Std.Data.HashMap
 
 /-! # Running `c17scan` builds and `lake`
@@ -8,6 +9,8 @@ from Lake's own per-job times. -/
 
 namespace Bench
 
+open Cli (decimal)
+
 /-- `n` with a comma every three digits. -/
 def commas (n : Nat) : String :=
   let s := toString n
@@ -17,20 +20,11 @@ def commas (n : Nat) : String :=
     | c :: cs => if k > 0 && k % 3 == 0 then c :: ',' :: go cs (k - 1) else c :: go cs (k - 1)
   String.ofList $ go s.toList (s.length - 1)
 
-def padLeft (s : String) (n : Nat) : String := "".pushn ' ' (n - s.length) ++ s
-def padRight (s : String) (n : Nat) : String := s ++ "".pushn ' ' (n - s.length)
-
-/-- `x` thousandths, as a decimal. -/
-def milli (x : Nat) : String :=
-  let f := toString (x % 1000)
-  s!"{x / 1000}.{"".pushn '0' (3 - f.length)}{f}"
-
 /-- The change from 1 to `r`, as a signed percentage with two decimals. -/
 def signedPercent (r : Float) : String :=
   let x := (r - 1) * 10000
   let n := (if x < 0 then x - 0.5 else x + 0.5).toInt64.toInt
-  let frac := toString (n.natAbs % 100)
-  s!"{if n < 0 then "-" else "+"}{n.natAbs / 100}.{"".pushn '0' (2 - frac.length)}{frac}%"
+  s!"{if n < 0 then "-" else "+"}{decimal n.natAbs 2}%"
 
 /-- The instructions a run of `bin` executes, counted by callgrind. -/
 def instructions (bin : String) (args : Array String) : IO Nat := do

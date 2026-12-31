@@ -12,11 +12,6 @@ automatically shrunk with `Bench.Shrink.ddmin`. -/
 
 namespace Bench.Fuzz
 
-/-- Whether two `Stats` summaries agree on every counter. -/
-def statsEq (a b : Stats) : Bool :=
-  a.lines == b.lines && a.spaces == b.spaces && a.tokens == b.tokens &&
-  a.comments == b.comments && a.undefined == b.undefined
-
 /-- True iff `bytes` is valid UTF-8 and fast-path `scanPure` diverges from `Phase2.model`. -/
 def diverges (bytes : ByteArray) : Bool :=
   match Utf8.Source.check bytes with
@@ -26,7 +21,7 @@ def diverges (bytes : ByteArray) : Bool :=
       0 0 0 #[]
     let model := @FiniteStream.scanPure _ _ _ FiniteStream.Phase2.model
       s.bytes s.small .start {} (FiniteStream.Phase2.start s) 0 0 0 #[]
-    !statsEq fast model
+    fast != model
 
 /-- Dictionary fragments used by mutation operators. -/
 def dictTokens : Array ByteArray :=

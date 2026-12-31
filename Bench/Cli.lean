@@ -16,6 +16,8 @@ One record and one `Cli.Command` per subcommand, each with its specification (`m
 
 namespace Bench
 
+open Cli (decimal padLeft padRight)
+
 /-- The cases a command reads: every file of `dir` whose name contains `only`, by name. -/
 structure Corpus where
   dir : System.FilePath := ".lake/bench/cases"
@@ -222,7 +224,7 @@ def wall (a : BuildsArgs) : IO UInt32 := do
         let ts := ts.qsort (· < ·)
         let lo := ts[0]?.getD 0 / 1000
         let med := ts[ts.size / 2]?.getD 0 / 1000
-        s!"{padLeft (milli lo) 8} {padLeft (milli med) 8} ms"
+        s!"{padLeft (decimal lo 3) 8} {padLeft (decimal med 3) 8} ms"
       IO.println s!"{padRight (path.fileName.getD "") 22} {padRight mode 5} min/median \
         {" | ".intercalate cells}"
   return 0
@@ -403,12 +405,12 @@ def ir (a : IrArgs) : IO UInt32 := do
   let rows := mods.map fun m => (m, builds.map fun fs => irTotals $ fs.filter (·.module == m))
   let lastLines (ts : Array (Nat × Nat × Nat × Nat × Nat)) := (ts.back?.map (·.2.1)).getD 0
   let rows := rows.qsort fun x y => lastLines x.2 > lastLines y.2
-  IO.println s!"{"module".pushn ' ' 36} fns   lines  allocs closures generic"
+  IO.println s!"{padRight "module" 42} fns   lines  allocs closures generic"
   for (m, ts) in rows do
     for (t, k) in ts.zipIdx do
       let (n, l, al, c, g) := t
       let tag := if ts.size > 1 then s!" [{k + 1}]" else ""
-      IO.println s!"{(m ++ tag).pushn ' ' (40 - (m ++ tag).length)}{n}\t{l}\t{al}\t{c}\t{g}"
+      IO.println s!"{padRight (m ++ tag) 40}{n}\t{l}\t{al}\t{c}\t{g}"
   let fs := builds.back?.getD #[]
   if builds.size == 1 then
     IO.println s!"\nlargest {a.top} functions: lines, allocations, closure calls, generic calls"
@@ -458,10 +460,7 @@ same on every run."
     [.nat "top" "N" "how many lexemes to list (5)" ({ · with top := · })]
 
 /-- `n / d` with two decimals. -/
-def ratio (n d : Nat) : String :=
-  if d == 0 then "-" else
-  let h := (n * 100 + d / 2) / d
-  s!"{h / 100}.{if h % 100 < 10 then "0" else ""}{h % 100}"
+def ratio (n d : Nat) : String := if d == 0 then "-" else decimal ((n * 100 + d / 2) / d) 2
 
 def readsRun (a : ReadsArgs) : IO UInt32 := do
   IO.println s!"{padRight "case" 22}    chars  lexemes  lexers  loop splices decodes  \
@@ -625,11 +624,11 @@ def build (a : BuildArgs) : IO UInt32 := do
   let lean := jobs.foldl (fun n (j, t) => if j.contains ':' then n else n + t) 0
   let c := jobs.foldl (fun n (j, t) => if j.endsWith ":c.o" then n + t else n) 0
   let (path, chain) ← criticalPath jobs
-  IO.println s!"wall {milli wallMs} s; jobs {jobs.size}; Lean {milli lean} s; C {milli c} s; \
-    critical path {milli path} s"
+  IO.println s!"wall {decimal wallMs 3} s; jobs {jobs.size}; Lean {decimal lean 3} s; C {decimal c 3} s; \
+    critical path {decimal path 3} s"
   IO.println s!"  {" → ".intercalate chain}"
   let top := (jobs.qsort fun a b => a.2 > b.2).toList.take 10
-  IO.println s!"  slowest: {", ".intercalate $ top.map fun (j, t) => s!"{j} {milli t}"}"
+  IO.println s!"  slowest: {", ".intercalate $ top.map fun (j, t) => s!"{j} {decimal t 3}"}"
   if a.clean then discard $ IO.Process.output { cmd := "lake", args := #["build", "c17bench"] }
   return 0
 

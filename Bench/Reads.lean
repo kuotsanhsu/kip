@@ -90,10 +90,6 @@ def Reads.add (r : Reads) (kind reads len : Nat) (text : String) (top : Nat) : R
     let w := (r.worst.push (reads - len, reads, len, text)).qsort (·.1 > ·.1)
     { r with worst := w.extract 0 top }
 
-def elementKind : Element.Kind → Nat
-  | .blockComment => 1 | .lineComment => 2 | .partialComment => 3 | .ppToken => 4
-  | .looseLiteral => 5
-
 /-- `b - a`, layer by layer. -/
 def delta (a b : Array Nat) : Array Nat := (b.zip a).map Nat.sub.uncurry
 
@@ -126,7 +122,7 @@ def readsLoop {s : Utf8.Source} (top : Nat) (d : Directive) (p : Stack s) (c : A
   | some x =>
     let i := (byteOffset q).toNat
     let text := String.fromUTF8? (s.bytes.extract i (min (i + 40) (byteOffset x.after).toNat))
-    let r := r.add (elementKind x.kind) (layer2 c₂ c₃) x.toPos.offset (text.getD "") top
+    let r := r.add (x.kind.ctorIdx + 1) (layer2 c₂ c₃) x.toPos.offset (text.getD "") top
     let ((d, _), c₄) := snapshot (d.after x, x.undefined.length)
     readsLoop top d x.after c₄ (r.addDriver (delta c₃ c₄))
 termination_by (toList p).length

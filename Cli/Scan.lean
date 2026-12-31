@@ -145,10 +145,8 @@ def scanFile (dump model time : Bool) (path : String) : IO Bool := do
       for (line, offset, b) in st.undefined do IO.println $ behaviorLine line offset b
       return true
 
-/-- `x` nanoseconds as milliseconds with two decimals. -/
-def msOf (ns : Nat) : String :=
-  let f := toString (ns / 10000 % 100)
-  s!"{ns / 1000000}.{"".pushn '0' (2 - f.length)}{f}"
+/-- `ns` nanoseconds as milliseconds with two decimals. -/
+def msOf (ns : Nat) : String := Cli.decimal (ns / 10000) 2
 
 /-- One file checked as UTF-8 by kip's validator and by Lean's, each timed once; `false` if it could
 not be read or kip's validator rejects it. -/

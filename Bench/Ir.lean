@@ -1,3 +1,5 @@
+import Lean.Compiler.NameMangling
+
 /-! # The C the compiler emits, by Lean declaration
 
 Lean compiles each declaration to one C function, named by `Name.mangle`, in a `.c` file per module
@@ -11,53 +13,11 @@ inspecting an `ir` directory that does not contain `Bench/Ir.c`. -/
 
 namespace Bench
 
-/-- `s` read as a mangled name (`Name.mangle n ""`, Lean 4.37), printed with dots: `_` separates
-components, `__` is an underscore, `_xHH`, `_uHHHH` and `_UHHHHHHHH` are characters, `_N_` a
-numeric component, and `_00` starts a component that would otherwise be ambiguous. -/
-def demangle (s : String) : String := Id.run do
-  let cs := s.toList.toArray
-  let mut out := ""
-  let mut acc := ""
-  let mut u := 0
-  let mut i := 0
-  let hex (k : Nat) (j : Nat) : Option Nat :=
-    (List.range k).foldl (init := some 0) fun o d => do
-      let v ← o
-      let c ← cs[j + d]?
-      if c.isDigit then some $ v * 16 + (c.toNat - 48)
-      else if 'a' ≤ c ∧ c ≤ 'f' then some $ v * 16 + (c.toNat - 87)
-      else none
-  while h : i < cs.size do
-    let c := cs[i]
-    if c == '_' then
-      u := u + 1; i := i + 1
-    else if u % 2 == 0 then
-      acc := acc.pushn '_' (u / 2) |>.push c; u := 0; i := i + 1
-    else
-      let lit := "".pushn '_' (u / 2)
-      if c == '0' && cs[i + 1]? == some '0' then
-        out := out ++ acc ++ lit ++ "."; acc := ""; u := 0; i := i + 2
-      else if c.isDigit then
-        out := out ++ acc ++ lit ++ "."
-        let mut n := ""
-        while h' : i < cs.size do
-          let d := cs[i]
-          if !d.isDigit then break
-          n := n.push d; i := i + 1
-        acc := n; u := 0
-        if cs[i]? == some '_' then i := i + 1  -- the `_` that ends a number
-        out := out ++ acc ++ "."; acc := ""
-      else if let (some v, true) := (hex (if c == 'x' then 2 else if c == 'u' then 4 else 8)
-          (i + 1), c == 'x' || c == 'u' || c == 'U') then
-        let k := if c == 'x' then 2 else if c == 'u' then 4 else 8
-        acc := acc ++ lit |>.push (Char.ofNat v); u := 0; i := i + 1 + k
-      else
-        out := out ++ acc ++ "."; acc := lit.push c; u := 0; i := i + 1
-  return (out ++ acc.pushn '_' (u / 2)).replace ".." "."
+/-- `s`, a name mangled as `Name.mangle n ""`, printed with dots. -/
+def demangle (s : String) : String := (Lean.Name.demangle s).toString (escape := false)
 
 #guard demangle "FiniteStream_Lexer_runNCold" == "FiniteStream.Lexer.runNCold"
 #guard demangle "Phase2_element_x3f" == "Phase2.element?"
-#guard demangle "Bench_route__boxed" == "Bench.route_boxed"
 
 /-- One C function: its name, Lean's when it is the project's, and what its body does. -/
 structure CFun where

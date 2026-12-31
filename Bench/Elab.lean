@@ -1,3 +1,5 @@
+import Lean.Data.Json
+
 /-! # Where elaboration goes, by declaration and by step
 
 Lean's `trace.profiler` reports each command as a tree: the command, the elaboration steps in it
@@ -26,17 +28,21 @@ structure Node where
 
 /-! ## Strings -/
 
-def ofList (cs : List Char) : String := String.ofList cs
-
 /-- `s` without white space at either end. -/
 def trim (s : String) : String := s.trimAscii.toString
+
+/-- What follows the first `pat` in `s`. -/
+def after? (s pat : String) : Option String :=
+  match s.splitOn pat with
+  | _ :: r :: rs => some $ pat.intercalate (r :: rs)
+  | _ => none
 
 /-- `s` with each run of white space one space, and none at either end. -/
 def squash (s : String) : String :=
   let (ws, w) := s.toList.foldl (init := (#[], [])) fun (ws, w) c =>
-    if c.isWhitespace then (if w.isEmpty then (ws, w) else (ws.push (ofList w.reverse), []))
+    if c.isWhitespace then (if w.isEmpty then (ws, w) else (ws.push (String.ofList w.reverse), []))
     else (ws, c :: w)
-  " ".intercalate (if w.isEmpty then ws else ws.push (ofList w.reverse)).toList
+  " ".intercalate (if w.isEmpty then ws else ws.push (String.ofList w.reverse)).toList
 
 /-- `[Cls] [secs] ✅️ text` at an indentation of two spaces a level, if `line` is a node. -/
 def header? (line : String) : Option Node := do
@@ -59,7 +65,7 @@ def header? (line : String) : Option Node := do
   let frac := secs.drop (int.length + 1)
   let num (ds : List Char) : Nat := ds.foldl (fun n c => n * 10 + (c.toNat - 48)) 0
   let ms := ((num int).toFloat + (num frac).toFloat / (10 : Float) ^ frac.length.toFloat) * 1000
-  return { cls := ofList cls, ms, text := ofList text, depth := indent / 2 }
+  return { cls := String.ofList cls, ms, text := String.ofList text, depth := indent / 2 }
 
 #guard (header? "    [Elab.step] [0.036890] ✅️ simp only [step]").map (·.text) ==
   some "simp only [step]"
@@ -108,42 +114,12 @@ def ownTimes (ns : Array Node) : Array Float := Id.run do
 
 /-! ## The JSON lines of `lean --json` -/
 
-/-- The JSON string that `cs` starts (after its quote), decoded, and what follows it. -/
-partial def jsonString : List Char → List Char → List Char × List Char
-  | [], acc => (acc.reverse, [])
-  | '"' :: rest, acc => (acc.reverse, rest)
-  | '\\' :: e :: rest, acc =>
-    match e with
-    | 'n' => jsonString rest ('\n' :: acc)
-    | 't' => jsonString rest ('\t' :: acc)
-    | 'r' => jsonString rest acc
-    | 'u' =>
-      let v := (rest.take 4).foldl (fun n c =>
-        n * 16 + if c.isDigit then c.toNat - 48 else c.toLower.toNat - 87) 0
-      jsonString (rest.drop 4) (Char.ofNat v :: acc)
-    | c => jsonString rest (c :: acc)
-  | c :: rest, acc => jsonString rest (c :: acc)
-
-/-- What follows the first `pat` in `s`. -/
-def after? (s pat : String) : Option String :=
-  match s.splitOn pat with
-  | _ :: r :: rs => some $ pat.intercalate (r :: rs)
-  | _ => none
-
-/-- The number that starts `s`. -/
-def natPrefix? (s : String) : Option Nat :=
-  let ds := s.toList.takeWhile Char.isDigit
-  if ds.isEmpty then none else some $ ds.foldl (fun n c => n * 10 + (c.toNat - 48)) 0
-
 /-- A message: its text, its start line, its end line and its severity. -/
 def message? (line : String) : Option (String × Nat × Nat × String) := do
-  let rest ← after? line "\"data\":\""
-  let (data, tail) := jsonString rest.toList []
-  let tail := ofList tail
-  let l ← (after? tail "\"pos\":" >>= (after? · "\"line\":")) >>= natPrefix?
-  let e := ((after? tail "\"endPos\":" >>= (after? · "\"line\":")) >>= natPrefix?).getD l
-  let sev := ((after? tail "\"severity\":\"").getD "").toList.takeWhile (· != '"')
-  return (ofList data, l, e, ofList sev)
+  let m ← (Lean.Json.parse line).toOption
+  let l ← ((m.getObjValD "pos").getObjValAs? Nat "line").toOption
+  return (← (m.getObjValAs? String "data").toOption, l,
+    ((m.getObjValD "endPos").getObjValAs? Nat "line").toOption.getD l, ← (m.getObjValAs? String "severity").toOption)
 
 #guard message? "{\"caption\":\"\",\"data\":\"a\\\"b\\n\",\"endPos\":{\"column\":3,\"line\":9},\
   \"pos\":{\"column\":0,\"line\":7},\"severity\":\"information\"}" ==
@@ -199,11 +175,11 @@ def declName (lines ns : Array String) (l e : Nat) : String := Id.run do
       if keywords.contains kw then
         match rest with
         | n :: _ =>
-          if "({[⦃:".toList.contains (n.toList.headD ' ') then return ofList (t.toList.take 50)
+          if "({[⦃:".toList.contains (n.toList.headD ' ') then return String.ofList (t.toList.take 50)
           let pre := ns[k]?.getD ""
           return if pre.isEmpty then n else pre ++ "." ++ n
-        | [] => return ofList (t.toList.take 50)
-      return ofList (t.toList.take 50)
+        | [] => return String.ofList (t.toList.take 50)
+      return String.ofList (t.toList.take 50)
     | [] => continue
   return "?"
 
@@ -219,7 +195,7 @@ def declName (lines ns : Array String) (l e : Nat) : String := Id.run do
 /-- The source text a step starts with: a term's first line, or a tactic's. -/
 def stepKey (text : String) : String :=
   let t := if text.startsWith "expected type:" then (after? text ", term\n").getD "" else text
-  ofList ((squash ((t.splitOn "\n").headD "")).toList.take 24)
+  String.ofList ((squash ((t.splitOn "\n").headD "")).toList.take 24)
 
 #guard stepKey "expected type: a = b, term\n  rfl" == "rfl"
 #guard stepKey "simp only [foo,   bar, baz, quux, quuz] at h" == "simp only [foo, bar, baz"
@@ -258,7 +234,7 @@ def read (file : String) (src : String) (out : String) : Array Decl × Array Ste
   for line in out.splitOn "\n" do
     let some (data, l, e, sev) := message? line | continue
     if sev == "error" then
-      errors := errors.push s!"{file}:{l}: {ofList (data.toList.take 200)}"
+      errors := errors.push s!"{file}:{l}: {String.ofList (data.toList.take 200)}"
       continue
     let tree := nodes data
     let some root := tree[0]? | continue
@@ -293,7 +269,7 @@ def read (file : String) (src : String) (out : String) : Array Decl × Array Ste
         order.find? fun j => (squash (lines[j - 1]?.getD "")).contains key
       next := found.elim next (· + 1)
       let first := if n.text.startsWith "expected type:" then "term: " ++ stepKey n.text
-        else ofList (((n.text.splitOn "\n").headD "").toList.take 90)
+        else String.ofList (((n.text.splitOn "\n").headD "").toList.take 90)
       steps := steps.push
         { own := ownI, ms := n.ms, file, line := found.getD l,
           found := found.isSome || n.cls != "Elab.step", decl, cls := n.cls, text := first }

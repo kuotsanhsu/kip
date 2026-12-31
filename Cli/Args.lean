@@ -20,6 +20,14 @@ status 2; an error while the command runs, as `NAME: MESSAGE` with exit status 1
 
 namespace Cli
 
+/-- `n` with `d` decimals: `n / 10 ^ d`. -/
+def decimal (n d : Nat) : String :=
+  let f := toString (n % 10 ^ d)
+  s!"{n / 10 ^ d}.{"".pushn '0' (d - f.length)}{f}"
+
+def padLeft (s : String) (n : Nat) : String := "".pushn ' ' (n - s.length) ++ s
+def padRight (s : String) (n : Nat) : String := s.pushn ' ' (n - s.length)
+
 variable {α : Type}
 
 /-- One option of a command: a flag `--NAME`, or `--NAME VALUE` when `value?` names the value. -/
@@ -107,14 +115,13 @@ def usage : String :=
 
 /-- The help text: usage, summary, arguments, options, and the model. -/
 def help : String :=
-  let pad (s : String) (n : Nat) := s ++ "".pushn ' ' (n - s.length)
   let optName (o : Opt α) := match o.value? with
     | some v => s!"--{o.name} {v}"
     | none => s!"--{o.name}"
   let rows := (if c.args.max == some 0 then [] else [(c.argsUsage, c.args.help)]) ++
     c.opts.map (fun o => (optName o, o.help)) ++ [("-h, --help", "print this help and exit")]
   let width := rows.foldl (fun n (l, _) => max n l.length) 0 + 2
-  let table := rows.map fun (l, r) => s!"  {pad l width}{r}"
+  let table := rows.map fun (l, r) => s!"  {padRight l width}{r}"
   "\n".intercalate $ [c.usage, "", c.summary, ""] ++ table ++ ["", c.model]
 
 /-- The option named `name`, if declared. -/
@@ -222,7 +229,7 @@ def usage : String := s!"usage: {p.name} ({" | ".intercalate $ p.subs.map p.word
 /-- The program's help: its subcommands, one line each; `NAME SUBCOMMAND --help` says more. -/
 def help : String :=
   let width := p.subs.foldl (fun n s => max n (p.word s).length) 0 + 2
-  let rows := p.subs.map fun s => s!"  {p.word s ++ "".pushn ' ' (width - (p.word s).length)}\
+  let rows := p.subs.map fun s => s!"  {padRight (p.word s) width}\
     {s.cmd.summary}"
   "\n".intercalate $ [p.usage, "", p.summary, ""] ++ rows ++
     ["", s!"`{p.name} COMMAND --help` describes a command."]

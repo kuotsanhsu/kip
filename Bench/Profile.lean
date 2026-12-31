@@ -76,10 +76,6 @@ def Profile.add (pr : Profile) (r : Route) (len : Nat) : Profile :=
     lexemes := pr.lexemes.modify r.index (· + 1)
     bytes := pr.bytes.modify r.index (· + len) }
 
-def kindIndex : Element.Kind → Nat
-  | .blockComment => 0 | .lineComment => 1 | .partialComment => 2 | .ppToken => 3
-  | .looseLiteral => 4
-
 /-- Phase 3 over the file, as `scanPure` reads it, with each piece's route. -/
 def profileLoop {s : Utf8.Source} (d : Directive) (p : Phase2 s) (pr : Profile) : Profile :=
   let a := s.bytes
@@ -95,7 +91,7 @@ def profileLoop {s : Utf8.Source} (d : Directive) (p : Phase2 s) (pr : Profile) 
   | some x =>
     let j := (byteOffset q).toNat
     let r' := Route.ofFast a header j r
-    let k := kindIndex x.kind
+    let k := x.kind.ctorIdx
     let pr := pr.add r' ((byteOffset x.after).toNat - j)
     let pr := { pr with kinds := pr.kinds.modify k (· + 1)
                         pairs := pr.pairs.modify (r'.index * 5 + k) (· + 1)
