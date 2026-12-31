@@ -18,7 +18,7 @@
 - Prefer generalized field notation, especially for the `Function` namespace (e.g. `r.uncurry` over `fun p => r p.1 p.2`, `f.curry` over `fun a b => f (a, b)`), and also for lemmas and operators (e.g. `n.le_succ`, `l.drop_drop`, `congrArg i.toNat.lt h`).
 - Name projections: `.fst`/`.snd` and `.left`/`.right` over `.1`/`.2`.
 - Prefer pattern-matching lambdas (e.g. `fun | (c, t), h => …` over `fun p h => match p, h with …`), `_` for unused binders, and `nofun` for vacuous fields.
-- Take arguments left of `:=` over a `fun` after it (e.g. `steps _ _ _ _ | rfl => …` in `Lexer.eps`), except for a hypothesis that leaves the proof a composition (e.g. `List.mem_head?_append`, `Lexer.not_nil`).
+- Take arguments left of `:=` over a `fun` after it (e.g. `steps _ _ _ _ | rfl => …` in `Lexer.eps`), except for a hypothesis that leaves the proof a composition (e.g. `Lexer.not_nil`).
 - Match an equation of constructors on `rfl` over injecting it (e.g. `fun | rfl => …` over `Option.some.inj`), and close a contradiction with `nomatch h` over `absurd` or `.elim`.
 - Put the `none` arm first, start a nested `match` on its own line, merge arms with one right side, and align what parallel arms share (e.g. `preprocessingToken.lang_false`).
 - Branch on a `Bool` with `bif`, `cond` or `.rec` (e.g. `Lexer.seq`, `Automaton.steps_cond`), on a `Prop` with `if h : …`, in tactic blocks too over `by_cases` (e.g. `Automaton.loop_eq`).

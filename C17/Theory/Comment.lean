@@ -26,59 +26,46 @@ theorem afterClose_cons {c l} (h : ¬(c = '*' ∧ l.head? = some '/')) :
 /-- One character read toward `*/`, where `star` says the one before it was `*`. -/
 public
 theorem afterClose_step {c l} {star : Bool} (h : ¬(star && c == '/') = true) :
-    afterClose ((if star then ['*'] else []) ++ c :: l) =
-      afterClose ((if c == '*' then ['*'] else []) ++ l) :=
+    afterClose ((if star then ['*'] else []) ++ c :: l) = afterClose ((if c == '*' then ['*'] else []) ++ l) :=
   have base : afterClose (c :: l) = afterClose ((if c == '*' then ['*'] else []) ++ l) :=
-    if hc : c = '*' then by subst hc; rfl
-    else (afterClose_cons fun hh => hc hh.1).trans
-      (by rw [ite_eq_right (mt beq_iff_eq.mp hc)]; rfl)
+    if hc : c = '*' then match c, hc with | _, rfl => rfl
+    else (afterClose_cons (hc ·.left)).trans $ show afterClose ([] ++ l) = _ from
+      congrArg (fun p => afterClose (p ++ l)) (ite_eq_right (mt beq_iff_eq.mp hc)).symm
   match star, h with
   | false, _ => base
-  | true, h => (afterClose_cons fun ⟨_, hd⟩ =>
-      h ((Bool.true_and _).trans (beq_iff_eq.mpr (Option.some.inj hd)))).trans base
+  | true, h => (afterClose_cons fun ⟨_, hd⟩ => h $ beq_iff_eq.mpr $ Option.some.inj hd).trans base
 
-theorem afterClose_some :
-    ∀ {l r}, afterClose l = some r → ∃ s, l = s ++ '*' :: '/' :: r ∧ ¬['*', '/'] <:+: s
-  | [], _, h => nomatch h
+theorem afterClose_some : ∀ {l r}, afterClose l = some r → ∃ s, l = s ++ '*' :: '/' :: r ∧ ¬['*', '/'] <:+: s
   | c :: l, r, h =>
     if hc : c = '*' ∧ l.head? = some '/' then
-      match c, l, hc, h with
-      | _, d :: _, ⟨rfl, hl⟩, h =>
-        match d, Option.some.inj hl, h with
-        | _, rfl, h => ⟨[], Eq.subst (motive := fun u => '*' :: '/' :: _ = '*' :: '/' :: u)
-            (Option.some.inj h) rfl, by simp⟩
+      match c, l, hc, h with | _, _ :: _, ⟨rfl, rfl⟩, rfl => ⟨[], rfl, by simp⟩
     else
-      match afterClose_some (Eq.subst (motive := (· = some r)) (afterClose_cons hc) h) with
-      | ⟨s, e, hs⟩ => ⟨c :: s, congrArg (c :: ·) e, fun hi =>
-          (List.infix_cons_iff.mp hi).elim (fun hp => match s, hp, e with
-            | _ :: _, hp, e => hc ⟨(List.cons_prefix_cons.mp hp).1.symm,
-                Eq.subst (motive := fun u => u.head? = some '/') e.symm
-                  (congrArg some (List.cons_prefix_cons.mp (List.cons_prefix_cons.mp hp).2).1.symm)⟩
-            | [], hp, _ => nomatch List.prefix_nil.mp (List.cons_prefix_cons.mp hp).2) hs⟩
+      let ⟨s, e, hs⟩ := afterClose_some ((afterClose_cons hc).symm.trans h)
+      ⟨c :: s, congrArg (c :: ·) e, fun hi => (List.infix_cons_iff.mp hi).elim
+        (fun hp => match s, e, List.cons_prefix_cons.mp hp with
+          | [], _, ⟨_, hp⟩ => nomatch List.prefix_nil.mp hp
+          | _ :: _, e, ⟨h, hp⟩ =>
+            hc ⟨h.symm, (congrArg List.head? e).trans (congrArg some (List.cons_prefix_cons.mp hp).left.symm)⟩)
+        hs⟩
 
 public
-theorem afterClose_of :
-    ∀ {s r}, ¬['*', '/'] <:+: s → afterClose (s ++ '*' :: '/' :: r) = some r
+theorem afterClose_of : ∀ {s r}, ¬['*', '/'] <:+: s → afterClose (s ++ '*' :: '/' :: r) = some r
   | [], _, _ => rfl
-  | c :: s, r, h =>
+  | c :: s, _, h =>
     (afterClose_cons fun ⟨hc, hd⟩ => match s, hd, h with
-      | [], hd, _ => (by decide : ('*' : Char) ≠ '/') (Option.some.inj hd)
-      | _ :: _, hd, h => h (List.infix_cons_iff.mpr (.inl (List.cons_prefix_cons.mpr
-          ⟨hc.symm,
-            List.cons_prefix_cons.mpr ⟨(Option.some.inj hd).symm, List.nil_prefix⟩⟩)))).trans
-      (afterClose_of fun hi => h (hi.trans (List.suffix_cons c s).isInfix))
+      | _ :: _, rfl, h => h $ List.infix_cons_iff.mpr $ .inl $ List.cons_prefix_cons.mpr
+        ⟨hc.symm, List.cons_prefix_cons.mpr ⟨rfl, List.nil_prefix⟩⟩).trans $
+    afterClose_of $ h ∘ (·.trans (List.suffix_cons c s).isInfix)
 
 theorem afterClose_isSome {l} : ['*', '/'] <:+: l → (afterClose l).isSome
-  | ⟨s, t, e⟩ => Eq.subst (motive := fun u => (afterClose u).isSome = true) e (go t s)
+  | ⟨s, t, e⟩ => e ▸ go t s
 where
   go (t : List Char) : ∀ s, (afterClose (s ++ ['*', '/'] ++ t)).isSome
     | [] => rfl
     | c :: s =>
       if hc : c = '*' ∧ (s ++ ['*', '/'] ++ t).head? = some '/' then
-        match c, s, hc with
-        | _, [], ⟨rfl, _⟩ => rfl
-        | _, d :: _, ⟨rfl, hl⟩ => match d, Option.some.inj hl with | _, rfl => rfl
-      else Eq.subst (motive := (Option.isSome · = true)) (afterClose_cons hc).symm (go t s)
+        match c, s, hc with | _, [], ⟨rfl, _⟩ | _, _ :: _, ⟨rfl, rfl⟩ => rfl
+      else afterClose_cons hc ▸ go t s
 
 /-- What follows `/*` in a block comment: anything without `*/`, then `*/`. -/
 public
@@ -93,22 +80,23 @@ theorem iff_tail (w : List Char) :
 /-- The rest of a block comment from `l` stops at the first `*/`. -/
 public
 theorem munch_afterClose_tail (l : List Char) : MaxMunch Tail l (afterClose l) where
-  sound r h := match afterClose_some h with
-    | ⟨s, e, hs⟩ => ⟨_, ⟨s, rfl, hs⟩, e.trans (List.append_assoc s ['*', '/'] r).symm⟩
+  sound r h :=
+    let ⟨s, e, hs⟩ := afterClose_some h
+    ⟨_, ⟨s, rfl, hs⟩, e.trans (List.append_assoc s ['*', '/'] r).symm⟩
   max
     | _, r, ⟨s, rfl, hs⟩, e =>
-      ⟨r, Eq.subst (motive := fun u => afterClose u = some r)
-        (e.trans (List.append_assoc s ['*', '/'] r)).symm (afterClose_of hs), List.suffix_refl r⟩
+      ⟨r, (congrArg afterClose (e.trans (List.append_assoc ..))).trans (afterClose_of hs), List.suffix_refl r⟩
 
 /-- The words of `BlockComment` at `/* l` are those that stop at the first `*/`. -/
 public
 theorem munch_afterClose (l : List Char) :
     MaxMunch BlockComment ('/' :: '*' :: l) (afterClose l) where
-  sound r h := match (munch_afterClose_tail l).sound r h with
-    | ⟨_, ⟨s, rfl, hs⟩, e⟩ => ⟨_, ⟨s, rfl, hs⟩, congrArg ('/' :: '*' :: ·) e⟩
+  sound r h :=
+    let ⟨_, ⟨s, rfl, hs⟩, h⟩ := (munch_afterClose_tail l).sound r h
+    ⟨_, ⟨s, rfl, hs⟩, congrArg ('/' :: '*' :: ·) h⟩
   max
-    | _, r, ⟨s, rfl, hs⟩, e => (munch_afterClose_tail l).max _ r ⟨s, rfl, hs⟩
-        (List.cons.inj (List.cons.inj e).2).2
+    | _, r, ⟨s, rfl, hs⟩, e =>
+      (munch_afterClose_tail l).max _ r ⟨s, rfl, hs⟩ (List.cons.inj (List.cons.inj e).right).right
 
 /-- No word of `Tail` continues another. -/
 public
@@ -119,8 +107,7 @@ theorem Tail.stop {w c x} : Tail w → Tail (w ++ c :: x) → False
        _ = w ++ c :: x := e'.symm
        _ = s ++ ['*', '/'] ++ c :: x := congrArg (· ++ c :: x) e
        _ = s ++ '*' :: '/' :: c :: x := List.append_assoc s ['*', '/'] (c :: x)
-    nomatch (afterClose_of (r := c :: x) hs).symm.trans
-      (Eq.subst (motive := fun u => afterClose u = some []) this (afterClose_of hs'))
+    nomatch (afterClose_of hs).symm.trans $ (congrArg afterClose this.symm).trans $ afterClose_of hs'
 
 end BlockComment
 
@@ -128,6 +115,7 @@ end BlockComment
 public
 theorem PartialComment.of_none {l} (h : MaxMunch BlockComment ('/' :: '*' :: l) none) :
     PartialComment ('/' :: '*' :: l) :=
-  ⟨l, rfl, fun hi => match e : BlockComment.afterClose l, BlockComment.afterClose_isSome hi with
-    | some r, _ => match (BlockComment.munch_afterClose l).sound r e with
-      | ⟨_, hp, ep⟩ => h.max_none hp ep⟩
+  ⟨l, rfl, fun hi =>
+    let ⟨r, e⟩ := Option.isSome_iff_exists.mp (BlockComment.afterClose_isSome hi)
+    let ⟨_, hp, ep⟩ := (BlockComment.munch_afterClose l).sound r e
+    h.max_none hp ep⟩

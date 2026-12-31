@@ -16,4 +16,4 @@ theorem splices_of_ne {c : Char} {w : List Char} (h : c ≠ '\\') :
 public
 theorem splices_bs_of_ne {d : Char} {w : List Char} (h : d ≠ '\n') :
     splices ('\\' :: d :: w) = '\\' :: splices (d :: w) :=
-  splices.eq_2 '\\' (d :: w) fun _ _ e => h (List.cons.inj e).1
+  splices.eq_2 '\\' (d :: w) fun _ _ e => h (List.cons.inj e).left

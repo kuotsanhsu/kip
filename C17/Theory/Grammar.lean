@@ -1,6 +1,5 @@
 module
 
-public import C17.Data.List
 public import C17.Spec.Grammar
 
 /-! # Facts about `Star` and `Plus` -/
@@ -44,7 +43,7 @@ theorem foldl {P : List γ → Prop} (step : ∀ s t, P s → L t → P (s ++ t)
   | h, cons t v ht hv => (List.append_assoc ..).subst (foldl step (step u t h ht) hv)
 
 /-- A nonempty word starts with a word of `L`. -/
-theorem uncons {w} : Star L w → w ≠ [] → ∃ u v, L u ∧ Star L v ∧ w = u ++ v
+theorem uncons {w} : Star L w → w ≠ [] → Concat L (Star L) w
   | cons u v hu hv, _ => ⟨u, v, hu, hv, rfl⟩
 
 /-- If `L` has no empty word, a word of `Star L` starting with `c` starts with a word of `L`
@@ -53,28 +52,24 @@ public
 theorem head (hn : ¬L []) {c w} (h : Star L (c :: w)) :
     ∃ x y, L (c :: x) ∧ Star L y ∧ w = x ++ y :=
   match h.uncons (List.cons_ne_nil c w) with
-  | ⟨[], _, hu, _, _⟩ => (hn hu).rec
-  | ⟨_ :: x, y, hu, hv, e⟩ => match List.cons.inj e with | ⟨rfl, e⟩ => ⟨x, y, hu, hv, e⟩
+  | ⟨[], _, hu, _, _⟩ => nomatch hn hu
+  | ⟨_ :: x, y, hu, hv, e⟩ => let ⟨h, e⟩ := List.cons.inj e; ⟨x, y, h ▸ hu, hv, e⟩
 
 public
 theorem single_iff {p : γ → Prop} {w} : Star (Single p) w ↔ ∀ c ∈ w, p c where
-  mp := rec nofun fun u _ ⟨c, hc, e⟩ _ ih d hd => match u, e, hd with
-    | _, rfl, hd => match List.mem_append.mp hd with
-    | .inl (.head _) => hc
-    | .inr hd => ih d hd
+  mp := rec nofun fun | _, _, ⟨_, hc, rfl⟩, _, ih => List.forall_mem_cons.mpr ⟨hc, ih⟩
   mpr h := match w, h with
     | [], _ => nil
-    | c :: w, h => cons [c] w ⟨c, h c (.head w), rfl⟩ (single_iff.mpr fun d hd => h d (.tail c hd))
+    | c :: w, h => let ⟨hc, h⟩ := List.forall_mem_cons.mp h; cons [c] w ⟨c, hc, rfl⟩ (single_iff.mpr h)
 
 /-- With no empty word in `L`, the nonempty words of `Star L` are a word of `L` then words of
 `L`. -/
 public
-theorem cons_iff (hn : ¬L []) {w} :
-    (Star L w ∧ w ≠ []) ↔ ∃ u v, L u ∧ Star L v ∧ w = u ++ v where
+theorem cons_iff (hn : ¬L []) {w} : (Star L w ∧ w ≠ []) ↔ Concat L (Star L) w where
   mp | ⟨h, hw⟩ => uncons h hw
-  mpr h := match w, h with
-    | _, ⟨[], _, hu, _, _⟩ => (hn hu).rec
-    | _, ⟨_ :: _, v, hu, hv, rfl⟩ => ⟨cons _ v hu hv, List.cons_ne_nil _ _⟩
+  mpr
+    | ⟨[], _, hu, _, _⟩ => nomatch hn hu
+    | ⟨_ :: _, v, hu, hv, e⟩ => e ▸ ⟨cons _ v hu hv, List.cons_ne_nil _ _⟩
 
 /-- **What follows a word.** If `L` has no empty word, and no character that continues a word of
 `L` starts one (`hd`), then a character that comes right after a word of `Star L` in a longer word
@@ -91,11 +86,10 @@ theorem follow (hn : ¬L []) (hd : ∀ w c x w', L w → L (w ++ c :: x) → Sta
       | .inl ⟨[], _, e₂⟩ => follow hn hd hF hG hv ((e₂.trans (List.nil_append v')).symm.subst hv')
       | .inr ⟨[], _, e₂⟩ => follow hn hd hF hG hv (e₂.subst hv')
       | .inl ⟨d :: a, e₁, e₂⟩ => match u', hu', e₁, v, hv, e₂ with
-        | _, hu', rfl, [], _, e₂ => .inl $ (List.cons.inj e₂).1.symm.subst (motive := F) (hF u d a hu hu')
-        | _, hu', rfl, _ :: v, hv, e₂ =>
-          (hd u d a v hu hu' $ (List.cons.inj e₂).1.subst (motive := fun x => Star L (x :: v)) hv).elim
+        | _, hu', rfl, [], _, e₂ => .inl $ (List.cons.inj e₂).left ▸ hF u d a hu hu'
+        | _, hu', rfl, _ :: v, hv, e₂ => nomatch hd u d a v hu hu' ((List.cons.inj e₂).left ▸ hv)
       | .inr ⟨d :: b, e₁, e₂⟩ => match u, hu, e₁, v', hv', e₂ with
-        | _, hu, rfl, _, hv', rfl => (hd u' d b _ hu' hu hv').elim
+        | _, hu, rfl, _, hv', rfl => nomatch hd u' d b _ hu' hu hv'
 
 end Star
 
@@ -119,6 +113,11 @@ theorem foldl (base : ∀ u, B u → P u) (step : ∀ s t, P s → S t → P (s 
     ∀ {w}, Concat B (Star S) w → P w
   | _, ⟨u, _, hu, hv, rfl⟩ => hv.foldl step (base u hu)
 
+/-- One character of `p` after another is a run of them. -/
+public
+theorem run_iff {p : γ → Prop} : Concat B (Star (Single p)) w ↔ Concat B (∀ c ∈ ·, p c) w :=
+  exists_congr fun _ => exists_congr fun _ => and_congr_right' (and_congr_left' Star.single_iff)
+
 end Concat
 
 namespace Plus
@@ -137,8 +136,7 @@ theorem iff_star' (hn : ¬L []) : Plus L w ↔ Star L w ∧ w ≠ [] :=
 /-- One-character words, as the first and then the characters after it. -/
 public
 theorem single_iff {p : γ → Prop} : Plus (Single p) w ↔ Concat (Single p) (∀ c ∈ ·, p c) w :=
-  iff_star.trans $ exists_congr fun _ => exists_congr fun _ =>
-    and_congr_right' (and_congr_left' Star.single_iff)
+  iff_star.trans Concat.run_iff
 
 end Plus
 
