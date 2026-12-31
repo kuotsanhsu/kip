@@ -30,8 +30,8 @@ where go {u} : HeaderName u → u ≠ '"' :: (w ++ ['"']) ++ c :: x
 
 end HeaderName
 
-/-- `punctuators` as words, spelled in characters: from a string, the kernel would decode UTF-8 again
-in every proof by `decide`. -/
+/-- `punctuators` as words, spelled in characters: from a string, the kernel would decode UTF-8
+again in every proof by `decide`. -/
 @[expose]
 public
 def punctuatorWords : List (List Char) := [

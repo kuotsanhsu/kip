@@ -404,8 +404,8 @@ private
 def stripBullet (txt : String) : Option String :=
   if txt.startsWith "—" || txt.startsWith "–" then some (txt.drop 1).trimAsciiStart.toString else none
 
-/-- The items of the list that starts at row `i`, and the row after it. A row starts an item if `item?` finds the
-text after its bullet or number; `body` takes the bullet or number off the item's HTML. -/
+/-- The items of the list that starts at row `i`, and the row after it. A row starts an item if
+`item?` finds the text after its bullet or number; `body` takes that mark off the item's HTML. -/
 private
 def listItems (rows : Array Row) (item? : String → Option String) (body : String → String) (i : Nat) :
     Array String × Nat := Id.run do

@@ -43,11 +43,11 @@ instance : CharClass NonWhiteSpace := .any _
 namespace PreprocessingToken
 
 theorem of_word {header w} : Token.Word w → PreprocessingToken header w
-  | .inl h                        => .identifier         w h
-  | .inr $ .inl h                 => .pp_number          w h
-  | .inr $ .inr $ .inl h          => .character_constant w h
-  | .inr $ .inr $ .inr $ .inl h   => .string_literal     w h
-  | .inr $ .inr $ .inr $ .inr h   => .punctuator         w h
+  | .inl h                      => .identifier         w h
+  | .inr $ .inl h               => .pp_number          w h
+  | .inr $ .inr $ .inl h        => .character_constant w h
+  | .inr $ .inr $ .inr $ .inl h => .string_literal     w h
+  | .inr $ .inr $ .inr $ .inr h => .punctuator         w h
 
 /-- Every non-white-space character is a preprocessing token on its own. -/
 public
@@ -60,17 +60,17 @@ public
 theorem iff_word {header w} :
     PreprocessingToken header w ↔ (header ∧ HeaderName w) ∨ Token.Word w ∨ Single NonWhiteSpace w where
   mp
-    | .header_name        _ h hb  => .inl ⟨hb, h⟩
-    | .identifier         _ h     => .inr $ .inl $ .inl h
-    | .pp_number          _ h     => .inr $ .inl $ .inr $ .inl h
-    | .character_constant _ h     => .inr $ .inl $ .inr $ .inr $ .inl h
-    | .string_literal     _ h     => .inr $ .inl $ .inr $ .inr $ .inr $ .inl h
-    | .punctuator         _ h     => .inr $ .inl $ .inr $ .inr $ .inr $ .inr h
+    | .header_name        _ h hb   => .inl ⟨hb, h⟩
+    | .identifier         _ h      => .inr $ .inl $ .inl h
+    | .pp_number          _ h      => .inr $ .inl $ .inr $ .inl h
+    | .character_constant _ h      => .inr $ .inl $ .inr $ .inr $ .inl h
+    | .string_literal     _ h      => .inr $ .inl $ .inr $ .inr $ .inr $ .inl h
+    | .punctuator         _ h      => .inr $ .inl $ .inr $ .inr $ .inr $ .inr h
     | .other              c ⟨h, _⟩ => .inr $ .inr ⟨c, h, rfl⟩
   mpr
-    | .inl ⟨hb, h⟩           => .header_name w h hb
-    | .inr $ .inl h          => of_word h
-    | .inr $ .inr ⟨_, h, e⟩  => e ▸ single h
+    | .inl ⟨hb, h⟩          => .header_name w h hb
+    | .inr $ .inl h         => of_word h
+    | .inr $ .inr ⟨_, h, e⟩ => e ▸ single h
 
 /-- What the automaton reads to a state that accepts is a token. -/
 public
@@ -131,7 +131,7 @@ def nonOther : Lexer Token.Word where
 @[inline]
 public
 def withoutHeader : Lexer (PreprocessingToken false) :=
-  (orFallback nonOther NonWhiteSpace).subst fun _ => (PreprocessingToken.iff_word.trans (by simp)).symm
+  (orFallback nonOther NonWhiteSpace).subst fun _ => by simp [PreprocessingToken.iff_word]
 
 /-- Header names and the other tokens, by longest match.
 
@@ -140,8 +140,7 @@ header name. -/
 @[inline]
 public
 def withHeader : Lexer (PreprocessingToken true) :=
-  (longest headerName withoutHeader).subst fun _ =>
-    (or_congr_right PreprocessingToken.iff_word).trans $ (by simp : _ ↔ _).trans PreprocessingToken.iff_word.symm
+  (longest headerName withoutHeader).subst fun _ => by simp [PreprocessingToken.iff_word]
 
 end FiniteStream.Lexer.preprocessingToken
 
@@ -232,9 +231,7 @@ theorem accepts_eq : (FiniteStream.Lexer.preprocessingToken header).accepts s = 
 
 public
 instance : Decidable (PreprocessingToken header (FiniteStream.toList s)) :=
-  decidable_of_iff (accepts header s)
-  $ (accepts_eq header s).subst (motive := (· = true ↔ _))
-  $ (preprocessingToken header).accepts_iff s
+  decidable_of_iff (accepts header s) $ accepts_eq header s ▸ (preprocessingToken header).accepts_iff s
 
 public
 instance : DecidablePred (PreprocessingToken header) :=

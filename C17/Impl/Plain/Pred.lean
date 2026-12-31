@@ -2,8 +2,8 @@ module
 
 /-! # Plain byte predicates, for the fast path
 
-The predicates that the readers of `C17.Impl.FastPath` run, and `Plain.all`, by which a fact is checked
-for all 256 bytes. The facts are in `Plain.Classes` and `Plain.Token`. -/
+The predicates that the readers of `C17.Impl.FastPath` run, and `Plain.all`, by which a fact is
+checked for all 256 bytes. The facts are in `Plain.Classes` and `Plain.Token`. -/
 
 namespace Plain
 

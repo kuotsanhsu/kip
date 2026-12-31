@@ -296,7 +296,7 @@ theorem run_munch (qs : List Token.State) {f P : UInt8 → Bool} {hf} (c : Utf8.
   token_munch hs (Token.foldlM_cons e₁ e) (hq r hr) (fun _ _ _ => ha.not_header) $
     hd.imp_right fun ⟨hd, hb⟩ => ⟨hd, (h' _ hb (skip_stop f hf _ hd)).imp_right (· r hr)⟩
 
-/-- **A literal of plain bytes is the longest token**, given that the automaton reads it to `done`. -/
+/-- **A literal of plain bytes is the longest token**, if the automaton reads it to `done`. -/
 theorem quoted_munch (f : UInt8 → Bool) (hf) (c : Utf8.Cursor s) (hlt : c.pos.toNat < s.bytes.size)
     (ha : Plain.isPlain (byte c hlt)) (hd : (skip f hf (past c hlt ha)).pos.toNat < s.bytes.size)
     (he : Plain.isPlain (byte _ hd)) (h : ∀ w, (∀ y ∈ w, ∃ b, f b ∧ y = Char.ofUInt8 b) →
@@ -330,7 +330,7 @@ theorem char_read : ∀ {a e : UInt8}, a = 0x27 → e = 0x27 →
 
 end
 
-/-- A punctuator's first byte is the longest token, if no punctuator goes on with the byte after it. -/
+/-- A punctuator's first byte is the longest token, if none goes on with the byte after it. -/
 theorem punct1_munch {header} {c d : Utf8.Cursor s} {a : UInt8}
     (hs : Span c d [Char.ofUInt8 a]) (ha : Plain.Starts a)
     (hq : ∃ q ∈ Plain.puncts, Token.step .start (Char.ofUInt8 a) = some q)

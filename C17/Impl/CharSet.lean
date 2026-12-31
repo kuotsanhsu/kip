@@ -79,8 +79,8 @@ theorem Disjoint.elim (h : Disjoint s t) : s.Mem c → t.Mem c → False
 
 end CharSet
 
-/-- Proves `s.Mem c` for literal ranges `s` from hypotheses that compare `c` with literal characters,
-after unfolding `ls`: arithmetic on code points. -/
+/-- Proves `s.Mem c` for literal ranges `s` from hypotheses that compare `c` with literals, after
+unfolding `ls`: arithmetic on code points. -/
 macro "char_ranges " c:ident " [" ls:Lean.Parser.Tactic.simpLemma,+ "]" : tactic => `(tactic| (
   have := Char.toNat_le $c
   simp [Char.le_iff_toNat_le, ← Char.toNat_inj, $ls,*] at *

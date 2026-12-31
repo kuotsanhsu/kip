@@ -41,7 +41,7 @@ def callees (s : String) : List String :=
     String.ofList (pre.toList.reverse.takeWhile (fun c => c.isAlphanum || c == '_')).reverse)
   |>.filter (· ≠ "")
 
-/-- Fallback package prefixes when `Bench/Ir.c` is absent from an `ir` directory (e.g. an older build). -/
+/-- Package prefixes for an `ir` directory without `Bench/Ir.c` (e.g. an older build). -/
 def fallbackPrefixes : List String := ["lp_kip_", "lp_c17_"]
 
 /-- Extract the package symbol prefix (e.g. `lp_kip_`) from the generated C for `Bench.Ir` by

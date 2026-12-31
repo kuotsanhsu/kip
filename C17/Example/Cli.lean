@@ -2,8 +2,8 @@ import Cli.Scan
 
 /-! # Examples: the command line of `c17scan`
 
-What `c17scan`'s arguments mean (`C17Scan.command`, `C17Scan.parse`, `Cli.Command.parse`) and what it
-prints (`C17Scan.summaryLine`, `behaviorLine`, `errorLine`), checked on examples. -/
+What `c17scan`'s arguments mean (`C17Scan.command`, `C17Scan.parse`, `Cli.Command.parse`) and what
+it prints (`C17Scan.summaryLine`, `behaviorLine`, `errorLine`), checked on examples. -/
 
 open C17Scan
 
