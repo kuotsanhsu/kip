@@ -32,14 +32,6 @@ after `#`, after `# include` (so header names are recognized), or elsewhere. -/
 inductive Directive where
   | start | hash | include | other
 
-/-- The next stand after a preprocessing token. -/
-@[inline]
-def Directive.next : Directive → List Char → Directive
-  | .start, ['#']
-  | .start, ['%', ':'] => .hash
-  | .hash, ['i', 'n', 'c', 'l', 'u', 'd', 'e'] => .include
-  | _, _ => .other
-
 namespace FiniteStream
 
 variable {ρ} [FiniteStream ρ Char] {header : Bool} {p q : ρ} {n m : Nat}
@@ -48,9 +40,9 @@ variable {ρ} [FiniteStream ρ Char] {header : Bool} {p q : ρ} {n m : Nat}
 @[inline]
 def _root_.Directive.after (d : Directive) (kind : Element.Kind) (p : ρ) (n : Nat) : Directive :=
   match kind, d with
-  -- only `#` and `%:`, then `include`, matter: other lengths are not read
-  | .ppToken, .start => if n ≤ 2 then d.next (read p n) else .other
-  | .ppToken, .hash => if n == 7 then d.next (read p n) else .other
+  -- the length first, which settles most
+  | .ppToken, .start => if n == 1 && isWord p 1 ['#'] || n == 2 && isWord p 2 ['%', ':'] then .hash else .other
+  | .ppToken, .hash => if n == 7 && isWord p 7 ['i', 'n', 'c', 'l', 'u', 'd', 'e'] then .include else .other
   | .ppToken, _
   | .looseLiteral, _ => .other
   | _, d => d
