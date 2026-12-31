@@ -12,12 +12,12 @@ alone. The loops themselves, in `C17.Impl.Scan`, wait for neither. -/
 public
 def FiniteStream.scanPhase2 (s : Utf8.Source) (dump model : Bool) (st : Stats) : IO Stats :=
   if dump then
-    if model then @scanDump _ _ _ Phase2.model s.bytes s.small .start {} (Phase2.start s) st
-    else scanDump s.bytes s.small .start {} (Phase2.start s) st
+    if model then @scanDump _ _ _ Phase2.model s.bytes .start {} (Phase2.start s) st
+    else scanDump s.bytes .start {} (Phase2.start s) st
   else
     if model then
-      pure (@scanPure _ _ _ Phase2.model s.bytes s.small .start {} (Phase2.start s)
+      pure (@scanPure _ _ _ Phase2.model s.bytes .start {} (Phase2.start s)
         st.spaces st.tokens st.comments st.undefined)
     else
-      pure (scanPure s.bytes s.small .start {} (Phase2.start s)
+      pure (scanPure s.bytes .start {} (Phase2.start s)
         st.spaces st.tokens st.comments st.undefined)

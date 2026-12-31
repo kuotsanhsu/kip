@@ -42,8 +42,8 @@ end FiniteStream
 @[expose]
 public
 def countNewLines (a : ByteArray) (i j : USize) (n : Nat) : Nat :=
-  if h : i < j ∧ i.toNat < a.size then
-    countNewLines a (i + 1) j (if a.uget i h.right = 10 then n + 1 else n)
+  if h : i < j ∧ i < a.usize then
+    countNewLines a (i + 1) j (if a.uget i (ByteArray.lt_of_lt_usize h.right) = 10 then n + 1 else n)
   else n
 termination_by j.toNat - i.toNat
 decreasing_by

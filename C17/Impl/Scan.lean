@@ -33,23 +33,22 @@ inductive Directive where
   | start | hash | include | other
 
 /-- The next stand after a preprocessing token. -/
+@[inline]
 def Directive.next : Directive → String → Directive
   | .start, "#"
   | .start, "%:" => .hash
   | .hash, "include" => .include
   | _, _ => .other
 
-/-- Whether a byte of `a` from `i` up to `j` is a new-line. -/
-def hasNewLine (a : ByteArray) (hs : a.size < USize.size) (i j : USize) : Bool :=
-  if h : i < j ∧ i < a.usize then
-    have hlt : i.toNat < a.size := (ByteArray.lt_usize_iff hs).mp h.right
-    if a.uget i hlt == 10 then true
-    else hasNewLine a hs (i + 1) j
-  else false
-termination_by j.toNat - i.toNat
-decreasing_by
-  exact Nat.sub_lt_of_eq_add (USize.lt_iff_toNat_lt.mp h.left) Nat.one_pos
-    (USize.toNat_succ_of_lt_usize h.left)
+/-- Whether a byte of `a` from `i` up to `j` is a new-line. The first test is made where it is asked:
+half of the white space that the scan loops ask about is empty. -/
+@[inline]
+def hasNewLine (a : ByteArray) (i j : USize) : Bool := i < j && go i
+where
+  go (i : USize) : Bool :=
+    if h : i < j ∧ i < a.usize then a.uget i (ByteArray.lt_of_lt_usize h.right) == 10 || go (i + 1) else false
+  termination_by j.toNat - i.toNat
+  decreasing_by exact Nat.sub_lt_of_eq_add (USize.lt_iff_toNat_lt.mp h.left) Nat.one_pos (USize.toNat_succ_of_lt_usize h.left)
 
 section
 
@@ -108,7 +107,7 @@ theorem Phase3.step_shorter [Phase3 ρ] {p : ρ} {hdr : Bool}
 /-- Phase 3, counted: white-space runs, preprocessing tokens and comments. The line counter moves
 only to where a lexeme shows undefined behavior, and to the end. -/
 @[specialize]
-def scanPure [ByteOffset ρ] [Phase3 ρ] (a : ByteArray) (hs : a.size < USize.size)
+def scanPure [ByteOffset ρ] [Phase3 ρ] (a : ByteArray)
     (d : Directive) (lc : LineCounter) (p : ρ)
     (spaces tokens comments : Nat) (ubs : Array (Nat × Nat × Behavior)) : Stats :=
   let space := Phase3.space p
@@ -117,7 +116,7 @@ def scanPure [ByteOffset ρ] [Phase3 ρ] (a : ByteArray) (hs : a.size < USize.si
   -- space with a new-line byte is read again (`Lexeme.any_eq`).
   let d :=
     if d matches .start then d
-    else if hasNewLine a hs (byteOffset p) (byteOffset q) && space.any (· == '\n') then .start
+    else if hasNewLine a (byteOffset p) (byteOffset q) && space.any (· == '\n') then .start
     else d
   let spaces := if space.offset == 0 then spaces else spaces + 1
   match Phase3.element? (d matches .include) q with
@@ -127,17 +126,17 @@ def scanPure [ByteOffset ρ] [Phase3 ρ] (a : ByteArray) (hs : a.size < USize.si
     let comments := if x.kind.isPPToken then comments else comments + 1
     let xubs := x.undefined
     if xubs.isEmpty then
-      scanPure a hs (d.after x) lc x.after spaces tokens comments ubs
+      scanPure a (d.after x) lc x.after spaces tokens comments ubs
     else
       let off := byteOffset q
       let lc' := lc.advance a off
       let ubs := xubs.foldl (init := ubs) fun acc b => acc.push (lc'.line, off.toNat, b)
-      scanPure a hs (d.after x) lc' x.after spaces tokens comments ubs
+      scanPure a (d.after x) lc' x.after spaces tokens comments ubs
 termination_by (toList p).length
 decreasing_by all_goals exact Phase3.step_shorter
 
 /-- Phase 3, printed: every lexeme with its physical line, byte offset, length and kind. -/
-def scanDump [ByteOffset ρ] [Phase3 ρ] (a : ByteArray) (hs : a.size < USize.size)
+def scanDump [ByteOffset ρ] [Phase3 ρ] (a : ByteArray)
     (d : Directive) (lc : LineCounter) (p : ρ) (st : Stats) : IO Stats := do
   let space := Phase3.space p
   let q := space.after
@@ -151,7 +150,7 @@ def scanDump [ByteOffset ρ] [Phase3 ρ] (a : ByteArray) (hs : a.size < USize.si
     let off := (byteOffset q).toNat
     println! s!"{lc'.line}:{off} {(byteOffset x.after).toNat - off} {x.kind.name} \
       {(String.ofList x.read).quote}"
-    scanDump a hs (d.after x) lc' x.after (st.add x lc'.line off)
+    scanDump a (d.after x) lc' x.after (st.add x lc'.line off)
 termination_by (toList p).length
 decreasing_by all_goals exact Phase3.step_shorter
 

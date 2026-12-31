@@ -110,7 +110,7 @@ def readsLoop {s : Utf8.Source} (top : Nat) (d : Directive) (p : Stack s) (c : A
   let q := space.after
   let (d, c₂) := snapshot $
     if d matches .start then d
-    else if hasNewLine s.bytes s.small (byteOffset p) (byteOffset q) && space.any (· == '\n') then
+    else if hasNewLine s.bytes (byteOffset p) (byteOffset q) && space.any (· == '\n') then
       Directive.start
     else d
   let r := r.addDriver (delta c₁ c₂)

@@ -17,10 +17,10 @@ def diverges (bytes : ByteArray) : Bool :=
   match Utf8.Source.check bytes with
   | .error _ => false
   | .ok s =>
-    let fast := FiniteStream.scanPure s.bytes s.small .start {} (FiniteStream.Phase2.start s)
+    let fast := FiniteStream.scanPure s.bytes .start {} (FiniteStream.Phase2.start s)
       0 0 0 #[]
     let model := @FiniteStream.scanPure _ _ _ FiniteStream.Phase2.model
-      s.bytes s.small .start {} (FiniteStream.Phase2.start s) 0 0 0 #[]
+      s.bytes .start {} (FiniteStream.Phase2.start s) 0 0 0 #[]
     fast != model
 
 /-- Dictionary fragments used by mutation operators. -/

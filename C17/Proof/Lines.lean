@@ -27,20 +27,21 @@ open FiniteStream
 
 /-- **`countNewLines` counts the bytes 10** from offset `i` up to `j`, onto `n`. -/
 public
-theorem countNewLines_eq (a : ByteArray) (i j : USize) (n : Nat) :
+theorem countNewLines_eq {a : ByteArray} (hs : a.size < USize.size) (i j : USize) (n : Nat) :
     countNewLines a i j n = n + ((a.data.toList.drop i.toNat).take (j.toNat - i.toNat)).count 10 :=
   countNewLines.induct_unfolding a j
     (fun i n r => r = n + ((a.data.toList.drop i.toNat).take (j.toNat - i.toNat)).count 10)
     (fun i n h ih => ih.trans $ by
-      have hl : i.toNat < a.data.toList.length := by simpa using h.right
+      have hi := ByteArray.lt_of_lt_usize h.right
+      have hl : i.toNat < a.data.toList.length := by simpa using hi
       have hj := USize.lt_iff_toNat_lt.mp h.left
-      have hu : a.uget i h.right = a.data.toList[i.toNat] := by simp [ByteArray.uget]
+      have hu : a.uget i hi = a.data.toList[i.toNat] := by simp [ByteArray.uget]
       rw [USize.toNat_succ_of_lt_usize h.left, List.drop_eq_getElem_cons hl,
         show j.toNat - i.toNat = j.toNat - (i.toNat + 1) + 1 by omega, List.take_succ_cons, List.count_cons, hu]
       simp only [beq_iff_eq]; split <;> omega)
     (fun i n h =>
       if hj : i < j then
-        have : a.data.toList.length ≤ i.toNat := by simpa using (h ⟨hj, ·⟩)
+        have : a.data.toList.length ≤ i.toNat := by simpa using (h ⟨hj, (ByteArray.lt_usize_iff hs).mpr ·⟩)
         by simp [List.drop_eq_nil_of_le this]
       else
         have : j.toNat ≤ i.toNat := Nat.le_of_not_lt $ hj ∘ USize.lt_iff_toNat_lt.mpr
@@ -59,12 +60,12 @@ theorem LineCounter.holds_start (a : ByteArray) : LineCounter.Holds a {} := by s
 /-- **Advancing keeps the count**: moved forward to `offset`, a counter holds the new-line bytes
 before `offset`. -/
 public
-theorem LineCounter.advance_line {a : ByteArray} {c : LineCounter} (h : c.Holds a) {offset : USize}
+theorem LineCounter.advance_line {a : ByteArray} (hs : a.size < USize.size) {c : LineCounter} (h : c.Holds a) {offset : USize}
     (hle : c.offset ≤ offset) : (c.advance a offset).Holds a :=
   let l := a.data.toList
   calc countNewLines a c.offset offset c.line
    _ = c.line + ((l.drop c.offset.toNat).take (offset.toNat - c.offset.toNat)).count 10 :=
-    countNewLines_eq a c.offset offset c.line
+    countNewLines_eq hs c.offset offset c.line
    _ = (l.take c.offset.toNat).count 10 + ((l.drop c.offset.toNat).take (offset.toNat - c.offset.toNat)).count 10 :=
     congrArg (· + _) h
    _ = (l.take c.offset.toNat ++ (l.drop c.offset.toNat).take (offset.toNat - c.offset.toNat)).count 10 :=

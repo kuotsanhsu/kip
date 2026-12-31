@@ -10,6 +10,11 @@ recall String.toByteArray
 theorem toNat_usize_of_lt {a : ByteArray} (hs : a.size < USize.size) : a.usize.toNat = a.size :=
   USize.toNat_ofNat_of_lt hs
 
+/-- Also for an array too large for `USize`, whose `usize` is less than its size. -/
+public
+theorem lt_of_lt_usize {a : ByteArray} {i : USize} (h : i < a.usize) : i.toNat < a.size :=
+  Nat.lt_of_lt_of_le (USize.lt_iff_toNat_lt.mp h) (Nat.mod_le ..)
+
 public
 theorem lt_usize_iff {a : ByteArray} (hs : a.size < USize.size) {i : USize} : i < a.usize ↔ i.toNat < a.size :=
   USize.lt_iff_toNat_lt.trans $ iff_of_eq $ congrArg i.toNat.lt (toNat_usize_of_lt hs)
