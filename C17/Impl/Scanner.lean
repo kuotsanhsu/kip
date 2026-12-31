@@ -179,11 +179,6 @@ public
 theorem text_append : (x : Element header origin) → x.text ++ toList x.after = toList origin
   | blockComment t | lineComment t | partialComment t | ppToken t | looseLiteral t => t.text_append
 
-/-- The characters of the lexeme, read from `origin` again. -/
-@[inline]
-public
-def read (x : Element header origin) : List Char := FiniteStream.read origin x.length
-
 /-- Whether a header name has a character or comment start that makes it undefined: **UB 6.4.7p3**
 `Behavior.headerNameCharacters`. -/
 @[expose]
@@ -360,14 +355,16 @@ class Phase3 (ρ : Type) [FiniteStream ρ Char] where
   space_eq {α : Type} {s : ρ} (k : (after : ρ) → (n : Nat) → IsLexeme WhiteSpaces s after n → α)
     (t : Lexeme WhiteSpaces s) : space s k = k t.after t.offset (.mk t)
   element {α : Type} (header : Bool) (s : ρ) (stop : element? header s = none → α)
-    (found : (kind : Element.Kind) → (after : ρ) → (n : Nat) → Element.Found (element? header s) kind after n → α) : α
+    (found : (kind : Element.Kind) → (after : ρ) → (n : Nat) →
+      Element.Found (element? header s) kind after n → α) : α
   element_eq {α : Type} (header : Bool) (s : ρ) (stop : _ → α) found :
     element header s stop found = Element.elim (element? header s) stop found
 
 /-- The phase 3 of any code for the white space and for `element?`. -/
 @[inline, expose, instance_reducible]
 public
-def Phase3.of (space : (s : ρ) → Lexeme WhiteSpaces s) (elem? : (header : Bool) → (s : ρ) → Option (Element header s))
+def Phase3.of (space : (s : ρ) → Lexeme WhiteSpaces s)
+    (elem? : (header : Bool) → (s : ρ) → Option (Element header s))
     (h : ∀ header s, elem? header s = element? header s) : Phase3 ρ where
   space s k := let t := space s; k t.after t.offset (.mk t)
   space_eq {_ s} _ t := Subsingleton.elim (space s) t ▸ rfl

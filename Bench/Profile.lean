@@ -2,9 +2,9 @@ import C17.Impl.Scan.Phase2
 
 /-! # Which branch reads each lexeme
 
-`Phase2.elementSub` reads a lexeme by its first byte, and gives it to the verified lexers when its
+`Phase2.elementK` reads a lexeme by its first byte, and gives it to the verified lexers when its
 condition fails. Each of its branches ends at a tracepoint that reports its `Phase2.Route`
-(`elementSubK`, `spaceFastK`), which the program's own copy compiles away. Run here with a
+(`elementK`, `spaceK`), which the program's own copy compiles away. Run here with a
 tracepoint that keeps the route, the same code says how many lexemes, and how many of their bytes,
 each branch read: the coverage map by which each case of `Bench.Gen` is checked to hit what it is
 for. -/
@@ -13,7 +13,7 @@ namespace Bench
 
 open FiniteStream
 
-/-- The branches of `Phase2.spaceFast` and `Phase2.elementSub`, each `…Model` where the fast path
+/-- The branches of `Phase2.spaceK` and `Phase2.elementK`, each `…Model` where the fast path
 gives up after reading and the verified lexers read again. -/
 inductive Route where
   | space | spaceModel

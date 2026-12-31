@@ -11,11 +11,9 @@ here rather than in `Main` so that the command line and the benchmarks share one
 a change to either does not compile them again.
 
 **Panic and allocation discipline** (see `design.md`): `scanPure`, `hasNewLine`, `endsBadly`, and
-`Behavior.name` are total and panic-free. Unavoidable Lean 4 heap allocations remain at the
-runtime boundary: `Stats.undefined` grows on undefined behavior (`Array.push` and `(Nat × Nat ×
-Behavior)` tuples), `Directive.after` materializes `String.ofList x.read` only for tokens of
-length ≤ 2 at line start or length 7 after `#`, `Stats`/`Lexeme`/`Option` wrappers allocate when
-not unboxed by the compiler, and `scanDump` allocates formatted strings for standard output. -/
+`Behavior.name` are total and panic-free. `scanPure` allocates nothing for a lexeme that the fast path
+reads; `Stats.undefined` grows on undefined behavior (`Array.push` and `(Nat × Nat × Behavior)`
+tuples), header names are read again as lists, and `scanDump` builds the text it prints. -/
 
 public section
 

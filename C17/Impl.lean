@@ -39,5 +39,5 @@ public import C17.Impl.Utf8
 The code that runs, with the proofs it carries: lexers built from combinators that return their
 longest-match proof (`Lexer`), the stream layers of phases 1 and 2 whose characters are the
 specification's list functions by construction, the scanner of phase 3, and the fast path proved
-equal to it by `@[csimp]`. Importing this and `C17.Spec` is enough to use it; the separate proofs
+equal to it. Importing this and `C17.Spec` is enough to use it; the separate proofs
 in `C17.Proof` need not be checked again to run it. -/

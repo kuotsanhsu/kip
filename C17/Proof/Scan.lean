@@ -47,7 +47,8 @@ decreasing_by exact step_shorter (.mk w) hx
 
 /-- **The fast path changes nothing that `c17scan` prints.** -/
 public
-theorem scanPhase2_eq (s : Utf8.Source) (dump : Bool) (st : Stats) : scanPhase2 s dump true st = scanPhase2 s dump false st :=
+theorem scanPhase2_eq (s : Utf8.Source) (dump : Bool) (st : Stats) :
+    scanPhase2 s dump true st = scanPhase2 s dump false st :=
   match dump with
   | true => scanDump_eq ..
   | false => congrArg pure $ scanPure_eq ..

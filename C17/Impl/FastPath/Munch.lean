@@ -146,37 +146,38 @@ theorem lineComment_munch {c c₂ : Utf8.Cursor s} (hs : Span c c₂ ['/', '/'])
 /-! ### Block comments -/
 
 /-- A block comment of plain bytes, from after its `/*` to after the first `*/`; `star` says
-whether the byte before `c` was `*`. None at a byte that is not plain, or at the end. -/
-def skipBlock (star : Bool) (c : Utf8.Cursor s) : Option (Utf8.Cursor s) :=
+whether the byte before `c` was `*`. At a byte that is not plain, or at the end, it gives up and
+returns the start of the file, where no comment ends: an `Option` would be allocated. -/
+def skipBlock (star : Bool) (c : Utf8.Cursor s) : Utf8.Cursor s :=
   if h : c.pos < s.usize then
     have hlt := c.lt_of_lt_usize h
     let b := s.bytes.uget c.pos hlt
     if hp : Plain.isPlain b then
       let c' := past c hlt hp
-      if star && b == 0x2F then some c'
+      if star && b == 0x2F then c'
       else skipBlock (b == 0x2A) c'
-    else none
-  else none
+    else .start s
+  else .start s
 termination_by s.bytes.size - c.pos.toNat
 decreasing_by exact Nat.sub_lt_of_eq_add hlt Nat.one_pos (c.pos_ascii hlt _)
 
 /-- What `skipBlock` read is a span, and it stops where `BlockComment.afterClose` does. -/
-theorem skipBlock_spec (star : Bool) (c : Utf8.Cursor s) : ∀ {d}, skipBlock star c = some d →
-    (∃ w : List Char, Span c d w) ∧
-    BlockComment.afterClose ((if star then ['*'] else []) ++ toList (ofCursor c)) = some (toList (ofCursor d)) :=
-  skipBlock.induct_unfolding (motive := fun star c r => ∀ {d}, r = some d → (∃ w : List Char, Span c d w) ∧
+theorem skipBlock_spec (star : Bool) (c : Utf8.Cursor s) : (skipBlock star c).pos ≠ 0 →
+    (∃ w : List Char, Span c (skipBlock star c) w) ∧ BlockComment.afterClose
+      ((if star then ['*'] else []) ++ toList (ofCursor c)) = some (toList (ofCursor (skipBlock star c))) :=
+  skipBlock.induct_unfolding (motive := fun star c d => d.pos ≠ 0 → (∃ w : List Char, Span c d w) ∧
       BlockComment.afterClose ((if star then ['*'] else []) ++ toList (ofCursor c)) = some (toList (ofCursor d)))
-    (fun star c _ hlt hp h {_} hd =>
+    (fun star c _ hlt hp h _ =>
       match star, Bool.and_eq_true_iff.mp h with
-      | _, ⟨rfl, hb⟩ => Option.some.inj hd ▸ ⟨⟨_, Span.step c hlt hp⟩,
+      | _, ⟨rfl, hb⟩ => ⟨⟨_, Span.step c hlt hp⟩,
         toList_plain c hlt hp ▸ Plain.char_of_eq (x := '/') (eq_of_beq hb) ▸ rfl⟩)
-    (fun star c _ hlt hp h ih {_} hd =>
+    (fun star c _ hlt hp h ih hd =>
       let ⟨⟨_, hs⟩, ha⟩ := ih hd
       let ⟨h₁, h₂⟩ := Plain.beq_star_slash (s.bytes.uget c.pos hlt)
       ⟨⟨_, (Span.step c hlt hp).trans hs⟩,
         toList_plain c hlt hp ▸ (BlockComment.afterClose_step (h₂ ▸ h)).trans (h₁ ▸ ha)⟩)
-    (fun _ _ _ _ _ {_} => nofun)
-    (fun _ _ _ {_} => nofun)
+    (fun _ _ _ _ _ h => nomatch h rfl)
+    (fun _ _ _ h => nomatch h rfl)
     star c
 
 end

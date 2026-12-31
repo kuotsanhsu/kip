@@ -9,7 +9,7 @@ being averaged away in a realistic file. The families come from what the code do
 guessing:
 
 * `mix_*`: realistic mixes, one per kind of C source (the "random" cases).
-* `fast_*`: every lexeme read by one branch of `Phase2.elementSub`, the fast path (the "max" cases
+* `fast_*`: every lexeme read by one branch of `Phase2.elementK`, the fast path (the "max" cases
   for throughput of each branch). `fast_solo` has the most lexemes per byte there can be.
 * `bail_*`: every lexeme read first by a fast-path branch that then gives up at its last byte, so
   that the verified lexers read it again (the worst case of the fast path, about twice the work).

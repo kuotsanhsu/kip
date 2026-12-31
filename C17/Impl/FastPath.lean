@@ -15,20 +15,16 @@ identifiers, preprocessing numbers, literals and punctuators of plain bytes can 
 time, when the byte after them is plain too, or the end. What such a reader reads is a `Span`, and
 spans compose.
 
-Each fast reader returns a `Lexeme` with its own proof that it is the longest, and falls back to the
-verified lexers wherever its condition fails. Lexemes are unique (`Lexeme` is a `Subsingleton`), so
-the fast readers *equal* the verified ones on every input, and `@[csimp]` has compiled code use
-them: `Phase2.space` and `Phase2.element?` are the specification, `Phase2.spaceFast` and
-`Phase2.elementFast?` what runs. The common case is fast by proof, and the worst case is the
-verified lexers, by the same proof. The specification, `Phase2.space` and `Phase2.element?`, is in
-`C17.Impl.Model`, so that its code, the verified lexers specialized to these streams, compiles
-alongside this module.
+Each fast reader passes on what it read, a kind, an end and a length, with a proof that it is the
+lexeme there (`Element.Found`), and falls back to the verified lexers wherever its condition fails.
+So the common case is fast by proof, and the worst case is the verified lexers, by the same proof;
+`C17.Proof.Scan` concludes that `c17scan` prints the same either way. `Phase2.space` and
+`Phase2.element?`, what the fast path falls back on, are in `C17.Impl.Model`, so that their code, the
+verified lexers specialized to these streams, compiles alongside this module.
 
 **Panic and allocation discipline** (see `design.md`): all fast readers are total and panic-free
-(every byte read carries a proof of `c.pos.toNat < s.bytes.size`). Unavoidable Lean 4 heap
-allocations occur only in boxed return wrappers (`lexemeSpan` constructing `Lexeme`, `skipBlock`
-returning `Option.some`, `mkPP` wrapping `Option`/`Element`) and when a non-plain byte falls back
-to the verified model lexers. -/
+(every byte read carries a proof of `c.pos.toNat < s.bytes.size`), and none allocates; the verified
+lexers that they fall back on do. -/
 
 namespace FiniteStream.Phase2
 
@@ -38,7 +34,7 @@ variable {s : Utf8.Source}
 
 /-- Which branch of the fast path returned: a reader that accepted its lexeme, or, `…Model`, the
 verified lexers, after the reader gave up or when no reader starts with the byte (`model`). The
-tracepoints of `spaceFastK` and `elementSubK` report it. -/
+tracepoints of `spaceK` and `elementK` report it. -/
 public
 inductive Route where
   | space | spaceModel
@@ -47,11 +43,12 @@ inductive Route where
   | lineComment | lineCommentModel | blockComment | blockCommentModel | slashModel
   | dot | dotModel | lt | ltModel | model
 
-/-- White space of plain bytes, if the byte after it is plain or the end; `k` is a tracepoint, as in
-`elementSubK`. -/
+/-- White space of plain bytes, if the byte after it is plain or the end; `k` is given a tracepoint, as
+in `elementK`. -/
 @[inline]
 public
-def spaceK {α : Type} (p : Phase2 s) (k : Route → (after : Phase2 s) → (n : Nat) → IsLexeme WhiteSpaces p after n → α) : α :=
+def spaceK {α : Type} (p : Phase2 s)
+    (k : Route → (after : Phase2 s) → (n : Nat) → IsLexeme WhiteSpaces p after n → α) : α :=
   let c := p.inner.inner
   let d := skip Plain.isSpace Plain.plain_of_space c
   withStop d Plain.isPlain
@@ -92,18 +89,20 @@ def elementK {α : Type} (header : Bool) (p : Phase2 s) (stop : FiniteStream.ele
       have ⟨ha, hq⟩ := Plain.nondigit _ ha
       let d := skip Plain.isIdent Plain.plain_of_ident (past c hlt ha.left)
       withStop d Plain.identStop
-        (fun hs => found .ident .ppToken (ofCursor d) (d.pos - c.pos).toNat $ found_ppToken p hlt ha.left ha.right.left $ lexemeSpan p _ _
-          (span_step_skip _ _ c hlt ha.left)
-          (run_munch Plain.ids c hlt ha hq Plain.ident Plain.ident_stop Plain.ids_accept hs))
+        (fun hs => found .ident .ppToken (ofCursor d) (d.pos - c.pos).toNat $
+          found_ppToken p hlt ha.left ha.right.left $ lexemeSpan p _ _
+            (span_step_skip _ _ c hlt ha.left)
+            (run_munch Plain.ids c hlt ha hq Plain.ident Plain.ident_stop Plain.ids_accept hs))
         (fun _ => model .identModel)
     -- A preprocessing number: a digit, then letters, digits, `_` and `.`, up to `numberStop`.
     else if ha : Plain.isDigit a then
       have ⟨ha, hq⟩ := Plain.digit _ ha
       let d := skip Plain.isNumber Plain.plain_of_number (past c hlt ha.left)
       withStop d Plain.numberStop
-        (fun hs => found .number .ppToken (ofCursor d) (d.pos - c.pos).toNat $ found_ppToken p hlt ha.left ha.right.left $ lexemeSpan p _ _
-          (span_step_skip _ _ c hlt ha.left)
-          (run_munch Plain.nums c hlt ha hq Plain.number Plain.number_stop Plain.nums_accept hs))
+        (fun hs => found .number .ppToken (ofCursor d) (d.pos - c.pos).toNat $
+          found_ppToken p hlt ha.left ha.right.left $ lexemeSpan p _ _
+            (span_step_skip _ _ c hlt ha.left)
+            (run_munch Plain.nums c hlt ha hq Plain.number Plain.number_stop Plain.nums_accept hs))
         (fun _ => model .numberModel)
     -- A string literal, to the next `"`.
     else if ha : a = 0x22 then
@@ -142,8 +141,9 @@ def elementK {α : Type} (header : Bool) (p : Phase2 s) (stop : FiniteStream.ele
     else if ha : Plain.isSolo a then
       have ⟨ha, hq⟩ := Plain.solo _ ha
       have hs := Span.step c hlt ha.left
-      found .solo .ppToken (ofCursor (past c hlt ha.left)) 1 $ found_ppToken p hlt ha.left ha.right.left $ lexemeSpan p _ _ ⟨_, hs, rfl⟩ $
-        done_munch hs (Token.foldlM_cons hq rfl) fun _ _ _ => ha.not_header
+      found .solo .ppToken (ofCursor (past c hlt ha.left)) 1 $
+        found_ppToken p hlt ha.left ha.right.left $ lexemeSpan p _ _ ⟨_, hs, rfl⟩ $
+          done_munch hs (Token.foldlM_cons hq rfl) fun _ _ _ => ha.not_header
     -- Another punctuator: one byte, two, or else the verified lexers.
     else if hpu : Plain.isPunct a then
       have ⟨ha, hq⟩ := Plain.punct _ hpu
@@ -153,16 +153,19 @@ def elementK {α : Type} (header : Bool) (p : Phase2 s) (stop : FiniteStream.ele
         have h₁ := c₁.lt_of_lt_usize h₁
         let b := s.bytes.uget c₁.pos h₁
         if hb : Plain.isPlain b && !Plain.isPunctCont b then
-          found .punct1 .ppToken (ofCursor c₁) 1 $ found_ppToken p hlt ha.left ha.right.left $ lexemeSpan p _ _ ⟨_, hs, rfl⟩ $
-            punct1_munch hs ha hq $ .inr ⟨h₁, hb⟩
+          found .punct1 .ppToken (ofCursor c₁) 1 $
+            found_ppToken p hlt ha.left ha.right.left $ lexemeSpan p _ _ ⟨_, hs, rfl⟩ $
+              punct1_munch hs ha hq $ .inr ⟨h₁, hb⟩
         else if hb : Plain.isPunct2Max a b then
           have ⟨hb, hq⟩ := Plain.punct2 hb
           have hs := Span.step₂ c hlt ha.left h₁ hb
-          found .punct2 .ppToken (ofCursor (past c₁ h₁ hb)) 2 $ found_ppToken p hlt ha.left ha.right.left $ lexemeSpan p _ _ ⟨_, hs, rfl⟩ $
-            done_munch hs (Token.foldlM_pair hq) fun _ _ _ => ha.not_header
+          found .punct2 .ppToken (ofCursor (past c₁ h₁ hb)) 2 $
+            found_ppToken p hlt ha.left ha.right.left $ lexemeSpan p _ _ ⟨_, hs, rfl⟩ $
+              done_munch hs (Token.foldlM_pair hq) fun _ _ _ => ha.not_header
         else model .punctModel
-      else found .punct1 .ppToken (ofCursor c₁) 1 $ found_ppToken p hlt ha.left ha.right.left $ lexemeSpan p _ _ ⟨_, hs, rfl⟩ $
-        punct1_munch hs ha hq $ .inl h₁
+      else found .punct1 .ppToken (ofCursor c₁) 1 $
+        found_ppToken p hlt ha.left ha.right.left $ lexemeSpan p _ _ ⟨_, hs, rfl⟩ $
+          punct1_munch hs ha hq $ .inl h₁
     -- `/`: a line comment, a block comment, or else the verified lexers.
     else if ha : a = 0x2F then
       have hp : Plain.isPlain a := Plain.plain_of_eq ha
@@ -186,14 +189,14 @@ def elementK {α : Type} (header : Bool) (p : Phase2 s) (stop : FiniteStream.ele
           have hp₁ : Plain.isPlain (s.bytes.uget c₁.pos h₁) := Plain.plain_of_eq hb
           let c₂ := past c₁ h₁ hp₁
           have hs : Span c c₂ ['/', '*'] := Span.ofEq₂ c hlt hp h₁ hp₁ ha hb
-          match hd : skipBlock false c₂ with
-          | some d =>
+          let d := skipBlock false c₂
+          if hd : d.pos ≠ 0 then
             found .blockComment .blockComment (ofCursor d) (d.pos - c.pos).toNat $
               have ⟨⟨_, hs'⟩, ha⟩ := skipBlock_spec false c₂ hd
               let t := lexemeSpan p d _ ⟨_, hs.trans hs', (hs.trans hs').toOffset⟩
                 (hs.toList_eq ▸ ha ▸ BlockComment.munch_afterClose (toList (ofCursor c₂)))
               element?_of_blockComment t hs.toList_eq ▸ .mk (.blockComment t)
-          | none => model .blockCommentModel
+          else model .blockCommentModel
         else model .slashModel
       else model .slashModel
     -- `.` alone; `.` before a digit or `.` goes to the verified lexers.
@@ -202,9 +205,10 @@ def elementK {α : Type} (header : Bool) (p : Phase2 s) (stop : FiniteStream.ele
       have hs := Span.step c hlt ha.left
       let c₁ := past c hlt ha.left
       withStop c₁ (fun b => Plain.isPlain b && !Plain.isDigit b && b != 0x2E)
-        (fun h => found .dot .ppToken (ofCursor c₁) 1 $ found_ppToken p hlt ha.left ha.right.left $ lexemeSpan p _ _ ⟨_, hs, rfl⟩ $
-          token_munch hs (Token.foldlM_cons hq rfl) rfl (fun _ _ _ => ha.not_header) $
-            h.imp_right fun ⟨h, hb⟩ => ⟨h, Plain.dot_stop _ hb⟩)
+        (fun h => found .dot .ppToken (ofCursor c₁) 1 $
+          found_ppToken p hlt ha.left ha.right.left $ lexemeSpan p _ _ ⟨_, hs, rfl⟩ $
+            token_munch hs (Token.foldlM_cons hq rfl) rfl (fun _ _ _ => ha.not_header) $
+              h.imp_right fun ⟨h, hb⟩ => ⟨h, Plain.dot_stop _ hb⟩)
         (fun _ => model .dotModel)
     -- `<`, `<=`, `<<`, where no header name can start.
     else if ha : !header && a == 0x3C then
@@ -219,23 +223,27 @@ def elementK {α : Type} (header : Bool) (p : Phase2 s) (stop : FiniteStream.ele
         if hb : b = 0x3D then
           have ⟨hb, hq'⟩ := Plain.ltEq _ hb
           have hs := Span.step₂ c hlt hp h₁ hb
-          found .lt .ppToken (ofCursor (past c₁ h₁ hb)) 2 $ found_ppToken (header := false) p hlt hp hne $ lexemeSpan p _ _ ⟨_, hs, rfl⟩ $
-            done_munch hs (Token.foldlM_cons hq $ Token.foldlM_cons hq' rfl) nofun
+          found .lt .ppToken (ofCursor (past c₁ h₁ hb)) 2 $
+            found_ppToken (header := false) p hlt hp hne $ lexemeSpan p _ _ ⟨_, hs, rfl⟩ $
+              done_munch hs (Token.foldlM_cons hq $ Token.foldlM_cons hq' rfl) nofun
         else if hb : b = 0x3C then
           have ⟨hb, hq'⟩ := Plain.ltLt _ hb
           have hs := Span.step₂ c hlt hp h₁ hb
           let c₂ := past c₁ h₁ hb
           withStop c₂ (fun b => Plain.isPlain b && b != 0x3D)
-            (fun h => found .lt .ppToken (ofCursor c₂) 2 $ found_ppToken (header := false) p hlt hp hne $ lexemeSpan p _ _ ⟨_, hs, rfl⟩ $
-              token_munch hs (Token.foldlM_cons hq $ Token.foldlM_cons hq' rfl) rfl nofun $
-                h.imp_right fun ⟨h, hb⟩ => ⟨h, Plain.ltLt_stop _ hb⟩)
+            (fun h => found .lt .ppToken (ofCursor c₂) 2 $
+              found_ppToken (header := false) p hlt hp hne $ lexemeSpan p _ _ ⟨_, hs, rfl⟩ $
+                token_munch hs (Token.foldlM_cons hq $ Token.foldlM_cons hq' rfl) rfl nofun $
+                  h.imp_right fun ⟨h, hb⟩ => ⟨h, Plain.ltLt_stop _ hb⟩)
             (fun _ => model .ltModel)
         else if hb : Plain.isPlain b && b != 0x3D && b != 0x3C && b != 0x3A && b != 0x25 then
-          found .lt .ppToken (ofCursor c₁) 1 $ found_ppToken (header := false) p hlt hp hne $ lexemeSpan p _ _ ⟨_, hs, rfl⟩ $
-            token_munch hs (Token.foldlM_cons hq rfl) rfl nofun $ .inr ⟨h₁, Plain.lt_stop _ hb⟩
+          found .lt .ppToken (ofCursor c₁) 1 $
+            found_ppToken (header := false) p hlt hp hne $ lexemeSpan p _ _ ⟨_, hs, rfl⟩ $
+              token_munch hs (Token.foldlM_cons hq rfl) rfl nofun $ .inr ⟨h₁, Plain.lt_stop _ hb⟩
         else model .ltModel
-      else found .lt .ppToken (ofCursor c₁) 1 $ found_ppToken (header := false) p hlt hp hne $ lexemeSpan p _ _ ⟨_, hs, rfl⟩ $
-        token_munch hs (Token.foldlM_cons hq rfl) rfl nofun $ .inl h₁
+      else found .lt .ppToken (ofCursor c₁) 1 $
+        found_ppToken (header := false) p hlt hp hne $ lexemeSpan p _ _ ⟨_, hs, rfl⟩ $
+          token_munch hs (Token.foldlM_cons hq rfl) rfl nofun $ .inl h₁
     else model .model
   else model .model
 
