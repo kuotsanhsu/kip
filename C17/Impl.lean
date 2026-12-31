@@ -15,6 +15,7 @@ import C17.Impl.Plain
 import C17.Impl.PPTokenBase
 import C17.Impl.Automaton
 import C17.Impl.TokenAutomaton
+import C17.Impl.TokenStep
 import C17.Impl.PreprocessingTokenLexer
 import C17.Impl.Scan
 import C17.Impl.Scanner

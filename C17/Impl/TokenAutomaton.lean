@@ -1,196 +1,16 @@
 module
 
 public import C17.Impl.Automaton
-public import C17.Impl.PPTokenBase
-public import C17.Impl.CharactersLexer
+public import C17.Impl.TokenStep
 public import C17.Theory.PreprocessingToken
 
 /-! # One automaton for preprocessing tokens (6.4)
 
-Every kind but header names and the last (`Word`), read together: no character is read again
-because one kind did not match. The automaton reads exactly those words (`lang_iff`): each state
-says what it has read (`Read`), which each character keeps (`read_step`), and every word leads to
-a state that accepts (`reads_word`). -/
+It reads exactly the words of every kind but header names and the last (`lang_iff`): each state says
+what it has read (`Read`), which each character keeps (`read_step`), and every word leads to a state
+that accepts (`reads_word`). -/
 
 namespace Token
-
-/-- The states. `idB`, `numB`, `chB` and `strB` have read a backslash, `chX` and `strX` an `x` after
-it; `idU4` lacks four hexadecimal digits of a universal character name; `done` has read a token that
-nothing continues. -/
-public
-inductive State where
-  | start | id | u | u8 | ul | idB | num | numE | numB | ch0 | ch | chB | chX | str | strB
-  | strX | idU1 | idU2 | idU3 | idU4 | idU5 | idU6 | idU7 | idU8 | numU1 | numU2 | numU3 | numU4
-  | numU5 | numU6 | numU7 | numU8 | chU1 | chU2 | chU3 | chU4 | chU5 | chU6 | chU7 | chU8
-  | strU1 | strU2 | strU3 | strU4 | strU5 | strU6 | strU7 | strU8 | done | eqOnly | dot | dot2
-  | minus | plus | amp | pipe | pct | pctC | pctCP | lt | gt | hash | colon
-  deriving DecidableEq
-
-/-- After the first character of a punctuator, other than `.`. -/
-@[expose, inline]
-public
-def punctuatorStart (c : Char) : Option State :=
-  if c = '(' ∨ c = ')' ∨ c = ';' ∨ c = ',' ∨ c = '[' ∨ c = ']' ∨ c = '{' ∨ c = '}' ∨ c = '~' ∨ c = '?' then
-    some .done
-  else if c = '=' ∨ c = '*' ∨ c = '/' ∨ c = '!' ∨ c = '^' then some .eqOnly
-  else if c = '-' then some .minus
-  else if c = '+' then some .plus
-  else if c = '&' then some .amp
-  else if c = '|' then some .pipe
-  else if c = '<' then some .lt
-  else if c = '>' then some .gt
-  else if c = '#' then some .hash
-  else if c = ':' then some .colon
-  else if c = '%' then some .pct
-  else none
-
-@[expose, inline]
-public
-def idRest (c : Char) : Option State :=
-  if Nondigit c ∨ Digit c then some .id
-  else if c = '\\' then some .idB
-  else none
-
-@[expose, inline]
-public
-def numRest (c : Char) : Option State :=
-  if Digit c ∨ c = '.' then some .num
-  else if ExponentChar c then some .numE
-  else if Nondigit c then some .num
-  else if c = '\\' then some .numB
-  else none
-
-/-- After a backslash in quotes: back to `q`, or on to a hexadecimal escape sequence or a universal
-character name. -/
-@[inline]
-public
-def escape (q x u₄ U₈ : State) (c : Char) : Option State :=
-  if SimpleEscapeChar c ∨ OctalDigit c then some q
-  else if c = 'x' then some x
-  else if c = 'u' then some u₄
-  else if c = 'U' then some U₈
-  else none
-
-/-- After a backslash out of quotes: on to a universal character name. -/
-@[inline]
-public
-def ucn (u₄ U₈ : State) (c : Char) : Option State :=
-  if c = 'u' then some u₄
-  else if c = 'U' then some U₈
-  else none
-
-@[inline]
-public
-def hex (q : State) (c : Char) : Option State := if HexadecimalDigit c then some q else none
-
-@[expose, inline]
-public
-def step : State → Char → Option State
-  | .start => fun c =>
-    if c = 'u' then some .u
-    else if c = 'U' ∨ c = 'L' then some .ul
-    else if Nondigit c then some .id
-    else if Digit c then some .num
-    else if c = '"' then some .str
-    else if c = '\'' then some .ch0
-    else if c = '\\' then some .idB
-    else if c = '.' then some .dot
-    else punctuatorStart c
-  | .u => fun c =>
-    if c = '8' then some .u8
-    else if c = '"' then some .str
-    else if c = '\'' then some .ch0
-    else idRest c
-  | .u8 => fun c =>
-    if c = '"' then some .str
-    else idRest c
-  | .ul => fun c =>
-    if c = '"' then some .str
-    else if c = '\'' then some .ch0
-    else idRest c
-  | .numE => fun c =>
-    if Sign c then some .num
-    else numRest c
-  | .ch0 => fun c =>
-    if CPlain c then some .ch
-    else if c = '\\' then some .chB
-    else none
-  | .ch => fun c =>
-    if CPlain c then some .ch
-    else if c = '\\' then some .chB
-    else if c = '\'' then some .done
-    else none
-  | .str => fun c =>
-    if SPlain c then some .str
-    else if c = '\\' then some .strB
-    else if c = '"' then some .done
-    else none
-  | .id     => idRest
-  | .num    => numRest
-  | .idB    => ucn .idU4 .idU8
-  | .numB   => ucn .numU4 .numU8
-  | .chB    => escape .ch .chX .chU4 .chU8
-  | .strB   => escape .str .strX .strU4 .strU8
-  | .chX    => hex .ch
-  | .strX   => hex .str
-  | .idU1   => hex .id
-  | .idU2   => hex .idU1
-  | .idU3   => hex .idU2
-  | .idU4   => hex .idU3
-  | .idU5   => hex .idU4
-  | .idU6   => hex .idU5
-  | .idU7   => hex .idU6
-  | .idU8   => hex .idU7
-  | .numU1  => hex .num
-  | .numU2  => hex .numU1
-  | .numU3  => hex .numU2
-  | .numU4  => hex .numU3
-  | .numU5  => hex .numU4
-  | .numU6  => hex .numU5
-  | .numU7  => hex .numU6
-  | .numU8  => hex .numU7
-  | .chU1   => hex .ch
-  | .chU2   => hex .chU1
-  | .chU3   => hex .chU2
-  | .chU4   => hex .chU3
-  | .chU5   => hex .chU4
-  | .chU6   => hex .chU5
-  | .chU7   => hex .chU6
-  | .chU8   => hex .chU7
-  | .strU1  => hex .str
-  | .strU2  => hex .strU1
-  | .strU3  => hex .strU2
-  | .strU4  => hex .strU3
-  | .strU5  => hex .strU4
-  | .strU6  => hex .strU5
-  | .strU7  => hex .strU6
-  | .strU8  => hex .strU7
-  | .done   => fun _ => none
-  | .eqOnly => fun c => if c = '=' then some .done else none
-  | .dot    => fun c => if Digit c then some .num else if c = '.' then some .dot2 else none
-  | .dot2   => fun c => if c = '.' then some .done else none
-  | .minus  => fun c => if c = '>' ∨ c = '-' ∨ c = '=' then some .done else none
-  | .plus   => fun c => if c = '+' ∨ c = '=' then some .done else none
-  | .amp    => fun c => if c = '&' ∨ c = '=' then some .done else none
-  | .pipe   => fun c => if c = '|' ∨ c = '=' then some .done else none
-  | .pct    => fun c => if c = '=' ∨ c = '>' then some .done else if c = ':' then some .pctC else none
-  | .pctC   => fun c => if c = '%' then some .pctCP else none
-  | .pctCP  => fun c => if c = ':' then some .done else none
-  | .lt     => fun c => if c = '<' then some .eqOnly else if c = '=' ∨ c = ':' ∨ c = '%' then some .done else none
-  | .gt     => fun c => if c = '>' then some .eqOnly else if c = '=' then some .done else none
-  | .hash   => fun c => if c = '#' then some .done else none
-  | .colon  => fun c => if c = '>' then some .done else none
-
-@[expose, inline]
-public
-def accept : State → Bool
-  | .id | .u | .u8 | .ul | .num | .numE | .done | .eqOnly | .dot | .minus | .plus | .amp | .pipe
-  | .pct | .pctC | .lt | .gt | .hash | .colon => true
-  | _ => false
-
-@[expose, inline]
-public
-def final : State → Bool | .done => true | _ => false
 
 @[expose, inline]
 public
@@ -373,14 +193,12 @@ theorem StrPre.close : StrPre u → Word (u ++ ['"'])
       if hn : s = [] then .inr hn else .inl $ (Plus.iff_star' EscapeSequence.not_nil).mpr ⟨hs, hn⟩
     .inr $ .inr $ .inr $ .inl $ by simpa [e, ho] using StringLiteral.mk p o
 
-theorem Read.identifier : ∀ {q : State} {u : List Char}, Read q u → isId q → Identifier u
-  | .id, _, h, _ => h
-  | .u, _, rfl, _ | .ul, _, .inl rfl, _ | .ul, _, .inr rfl, _ => .nondigit _ $ .inl ⟨_, by decide, rfl⟩
-  | .u8, _, rfl, _ => .tail_digit ['u'] '8' (.nondigit _ $ .inl ⟨_, by decide, rfl⟩) (by decide)
+theorem identifier_one (h : Nondigit c := by decide) : Identifier [c] := .nondigit _ $ .inl ⟨c, h, rfl⟩
 
-theorem Read.ppNumber : ∀ {q : State} {u : List Char}, Read q u → isNum q → PPNumber u
-  | .num, _, h, _ => h
-  | .numE, _, ⟨s, _, hs, ⟨e, he, rfl⟩, hu⟩, _ => hu ▸ .tail_nondigit s [e] hs (.inl ⟨e, he.nondigit, rfl⟩)
+theorem identifier_u8 : Identifier ['u', '8'] := .tail_digit ['u'] '8' identifier_one (by decide)
+
+theorem ppNumber_exponent : Concat PPNumber (Single ExponentChar) u → PPNumber u
+  | ⟨s, _, hs, ⟨e, he, rfl⟩, hu⟩ => hu ▸ .tail_nondigit s [e] hs (.inl ⟨e, he.nondigit, rfl⟩)
 
 /-! ### One character -/
 
@@ -417,19 +235,19 @@ theorem read_step : ∀ {q : State} {u : List Char}, Read q u → step q c = som
   | .id, _, h => .idRest h
   | .u, _, rfl =>
     .ite (· ▸ rfl) $ .ite (⟨some ⟨_, .u⟩, [], .nil, · ▸ rfl⟩) $
-    .ite (⟨some ⟨'u', .inr $ .inl rfl⟩, · ▸ rfl⟩) $ .idRest $ Read.identifier (q := .u) rfl rfl
+    .ite (⟨some ⟨'u', .inr $ .inl rfl⟩, · ▸ rfl⟩) $ .idRest $ identifier_one
   | .u8, _, rfl =>
-    .ite (⟨some ⟨_, .u8⟩, [], .nil, · ▸ rfl⟩) $ .idRest $ Read.identifier (q := .u8) rfl rfl
+    .ite (⟨some ⟨_, .u8⟩, [], .nil, · ▸ rfl⟩) $ .idRest $ identifier_u8
   | .ul, _, .inl rfl =>
     .ite (⟨some ⟨_, .U⟩, [], .nil, · ▸ rfl⟩) $ .ite (⟨some ⟨'U', .inr $ .inr rfl⟩, · ▸ rfl⟩) $
-    .idRest $ Read.identifier (q := .ul) (.inl rfl) rfl
+    .idRest $ identifier_one
   | .ul, _, .inr rfl =>
     .ite (⟨some ⟨_, .L⟩, [], .nil, · ▸ rfl⟩) $ .ite (⟨some ⟨'L', .inl rfl⟩, · ▸ rfl⟩) $
-    .idRest $ Read.identifier (q := .ul) (.inr rfl) rfl
+    .idRest $ identifier_one
   | .num, _, h => .numRest h
   | .numE, _, h@⟨s, _, hs, ⟨e, he, rfl⟩, hu⟩ =>
     .ite (fun hc => show PPNumber (_ ++ [c]) by simpa [hu] using PPNumber.tail_sign s e c hs he hc) $
-    .numRest $ Read.ppNumber (q := .numE) h rfl
+    .numRest $ ppNumber_exponent h
   | .idB, _, h | .numB, _, h => .ite (· ▸ Ucn.open4 h) $ .ite (· ▸ Ucn.open8 h) nofun
   | .ch0, _, h =>
     .ite (CharPre.snoc (.of_ch0 h) $ .inl ⟨c, ·, rfl⟩) $ .ite (concat_snoc $ .of_ch0 h) nofun
@@ -469,8 +287,11 @@ theorem read_step : ∀ {q : State} {u : List Char}, Read q u → step q c = som
   | .dot2,  _, rfl | .pctCP, _, rfl | .hash, _, rfl | .colon, _, rfl => .ite (Word.snoc ·) nofun
 
 theorem Read.word : ∀ {q : State} {u : List Char}, Read q u → accept q → Word u
-  | .id,  _, h, _ | .u, _, h, _ | .u8, _, h, _ | .ul, _, h, _ => .inl $ h.identifier rfl
-  | .num, _, h, _ | .numE, _, h, _ => .inr $ .inl $ h.ppNumber rfl
+  | .id,   _, h, _ => .inl h
+  | .u,    _, rfl, _ | .ul, _, .inl rfl, _ | .ul, _, .inr rfl, _ => .inl identifier_one
+  | .u8,   _, rfl, _ => .inl identifier_u8
+  | .num,  _, h, _ => .inr $ .inl h
+  | .numE, _, h, _ => .inr $ .inl $ ppNumber_exponent h
   | .done, _, h, _ => h
   | .eqOnly, u, h, _ => .punctuator $ (show ∀ w ∈ eqWords, w ∈ punctuatorWords by decide) u h
   | .dot,  _, rfl, _ | .minus, _, rfl, _ | .plus, _, rfl, _ | .amp, _, rfl, _ | .pipe, _, rfl, _

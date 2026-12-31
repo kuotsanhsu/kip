@@ -2,7 +2,6 @@ module
 
 public import C17.Decidable.PreprocessingToken
 public import C17.Impl.CharactersLexer
-public import C17.Impl.Lexer
 
 /-! # Character classes of preprocessing tokens (6.4) -/
 
