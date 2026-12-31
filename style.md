@@ -1,7 +1,10 @@
 - Put attribute lists on a separate line.
 - Put access modifiers (`public`, `protected`, `private`) on a separate line, or open a `public section` for a run of public declarations (e.g. the instances in `C17.Impl.PPTokenBase`).
 - Separate declarations with a blank line.
-- Keep a signature or a term on one line up to about 110 columns; wrap only what is longer.
+- Break lines by structure, not at a column. What reads as one unit stays on one line even past 100 columns: a statement, an application, a match arm, a row of a family of parallel lines (e.g. `StepRel.suffix_of_le`, the `trigraphs_qq_of_…` arms of `Trigraphs.question_eq`). Never break inside an argument only to meet a column.
+- Break a signature after its colon, so the statement is whole on a line of its own, or between groups of related binders, one concept per line (e.g. `Lexer.scanSatOr_eq`, `Lexer.starOr`).
+- Start a new line after `:=`, `=>`, `$`, `from` or `{` when a `match`, `calc`, `let`, `if` or record follows, even if it would fit, and give each branch proof passed as an argument a line of its own (e.g. `Lexer.iterateN_unique`, `Lexer.scanSat_eq`).
+- Wrap comments and docstrings at 100 columns.
 - Drop a docstring that only restates the name or the signature.
 - Break a long literal after its opening bracket and close it on a line of its own (e.g. `punctuators`).
 - Share binders through `variable`, make an argument implicit where a later one fixes it, and leave out types Lean infers (e.g. `{c}`, `{m n}`).
