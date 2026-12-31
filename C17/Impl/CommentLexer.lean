@@ -31,7 +31,6 @@ variable {ρ : Type} [FiniteStream ρ Char]
 
 /-- Read up to the first `*/`, where `star` says whether the last character read was `*`. -/
 @[specialize]
-public
 def close (star : Bool) (s : ρ) (n : Nat) : Option (ρ × Nat) :=
   match _h : next? s with
   | none => none
@@ -64,7 +63,6 @@ theorem steps_close : ∀ (star : Bool) (s : ρ) (n : Nat) {u m},
 
 /-- The rest of a block comment, after its `/*`. -/
 @[inline]
-public
 def tail : Lexer BlockComment.Tail where
   runN := close false
   munch s n := (close_eq false s n).subst (motive := MaxMunch _ _)

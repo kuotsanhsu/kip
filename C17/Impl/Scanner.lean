@@ -75,14 +75,12 @@ theorem char_iff {p : Char → Prop} {w} : (Single p w ∨ escape.Lang w) ↔ Lo
 
 /-- `escape.runN`, named so that it specializes once per stream type for both quotes. -/
 @[specialize]
-public
 def escapeRunN {ρ : Type} [FiniteStream ρ Char] (s : ρ) (n : Nat) :
     Option (ρ × Nat) :=
   escape.runN s n
 
 /-- `Loose q p`, its characters read by `starOr`. -/
 @[inline]
-public
 def loose (q : Char) (p : Char → Prop) [DecidablePred p] [CharClass p]
     (hd : (sat p).first.Disjoint escape.first := by decide)
     (hff : ((sat p).orElse escape rfl hd).follow.Disjoint
@@ -112,7 +110,6 @@ def looseLiteral : Lexer LooseLiteral :=
 
 /-- Everything to the end. -/
 @[inline]
-public
 def rest : Lexer fun w => ∀ c ∈ w, AnyChar c := star AnyChar
 
 end FiniteStream.Lexer
@@ -201,7 +198,6 @@ where comment : List Char → Bool
 names are rare, and the scan loops that ask, one copy for each stream type, stay small without a
 copy of the header-name lexer in each. -/
 @[noinline]
-public
 def headerNameCharacters (w : List Char) : Bool :=
   Lexer.headerName.accepts w && headerNameUndefined w
 
@@ -221,7 +217,6 @@ end Element
 
 /-- A partial comment, if `origin` is one: everything to the end. -/
 @[specialize]
-public
 def partialComment (origin : ρ) (h : PartialComment (toList origin)) :
     Lexeme PartialComment origin :=
   let t := Lexer.rest.lexemeOfEmpty nofun origin
@@ -253,12 +248,10 @@ def ppToken? (header : Bool) (s : ρ) : Option (Element header s) :=
 /-- `looseLiteral.lexeme?`, kept a call: loose literals are rare, and the loop that calls this stays
 small without a copy of the lexer inside it. -/
 @[noinline, specialize]
-public
 def looseLiteralCold (s : ρ) : Option (Lexeme LooseLiteral s) :=
   Lexer.looseLiteral.lexeme? s
 /-- `lineComment.lexeme?`, kept a call, for the same reason. -/
 @[noinline, specialize]
-public
 def lineCommentCold (s : ρ) : Option (Lexeme LineComment s) :=
   Lexer.lineComment.lexeme? s
 
@@ -281,7 +274,6 @@ theorem ppTokenFrom?_eq (header : Bool) (s : ρ) (c : Char) (t : ρ)
 
 /-- What `/*` at `s` starts: a block comment, or else a partial comment. -/
 @[specialize]
-public
 def blockOrPartial (header : Bool) (s u : ρ)
     (e : toList s = '/' :: '*' :: toList u) : Option (Element header s) :=
   (Lexer.blockComment.lexeme? s).casesEq

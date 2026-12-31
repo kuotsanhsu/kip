@@ -18,7 +18,6 @@ variable {ρ : Type} [FiniteStream ρ Char]
 
 /-- What follows a backslash, given the stream `t` just past it: rare, so not inlined. -/
 @[specialize]
-public
 def backslash (t : ρ) : Option (Char × Splices ρ) :=
   match _h : FiniteStream.next? t with
   | some (d, u) =>

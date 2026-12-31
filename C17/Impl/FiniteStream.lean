@@ -164,7 +164,6 @@ theorem ext : ∀ {p q : Pos origin}, p.offset = q.offset → p = q
 
 /-- One step from `p`, given what the stream after `p` steps to. -/
 @[inline]
-public
 def nextOf (p : Pos origin) : ∀ o, FiniteStream.next? p.after = o → Option (γ × Pos origin)
   | none, _ => none
   | some (c, s), e =>

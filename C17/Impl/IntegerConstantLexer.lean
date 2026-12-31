@@ -20,22 +20,15 @@ instance : CharClass UnsignedSuffix := .two 'u' 'U'
 
 namespace FiniteStream.Lexer.integerConstant
 
-public
 abbrev decimal := (sat NonzeroDigit).seq (star Digit)
-public
 abbrev octal := star OctalDigit
-public
 abbrev hexadecimal := (sat IsX).seq (plus HexadecimalDigit)
 /-- A decimal, octal or hexadecimal constant: after `0`, the `x` of a hexadecimal one or the digits
 of an octal one. -/
-public
 abbrev number := ((eq '0').seq (hexadecimal.orElse octal)).orElse decimal
 
-public
 abbrev unsigned := sat UnsignedSuffix
-public
 abbrev long := ((eq 'l').seq (eq 'l').opt).orElse ((eq 'L').seq (eq 'L').opt)
-public
 abbrev suffix := (unsigned.seq long.opt).orElse (long.seq unsigned.opt).opt
 
 theorem number_iff {n : List Char} : number.Lang n ↔ DecimalConstant n ∨ OctalConstant n ∨ HexadecimalConstant n where

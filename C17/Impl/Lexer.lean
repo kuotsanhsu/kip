@@ -457,7 +457,6 @@ abbrev RunOf (L₂ : List Char → Prop) (gRun : ρ → Nat → Option (ρ × Na
 /-- `gRun`, kept a call: the loop that calls it on a rare branch is specialized without a copy of
 `gRun` inside it, which keeps the code the compiler emits small. -/
 @[noinline, specialize]
-public
 def runNCold (gRun : ρ → Nat → Option (ρ × Nat)) (s : ρ) (n : Nat) :
     Option (ρ × Nat) :=
   gRun s n

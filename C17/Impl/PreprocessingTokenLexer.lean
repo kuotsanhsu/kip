@@ -113,7 +113,6 @@ def step {ρ : Type} [FiniteStream ρ Char] (n : Nat) (c : Char) (t : ρ) : Opti
 
 /-- Every kind but header names and the last, by the automaton. -/
 @[inline]
-public
 def nonOther : Lexer Token.Word where
   runN s n := next? s >>= (step n).uncurry
   munch s n := (Token.run s n).munch

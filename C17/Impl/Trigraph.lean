@@ -19,7 +19,6 @@ variable {ρ : Type} [FiniteStream ρ Char]
 /-- What a `?` reads as, given the stream `t` just past it: a trigraph's character, or `?` itself.
 It looks two characters ahead. -/
 @[inline]
-public
 def question (t : ρ) : Char × Trigraphs ρ :=
   match FiniteStream.next? t with
   | none => ('?', ⟨t⟩)

@@ -56,7 +56,6 @@ theorem invariant {P : σ → List Char → Prop} (h : ∀ {q u c r}, P q u → 
 match so far, carried as three arguments so that no character allocates. `accept` and `final` are
 asked of the state that `step` has just named, where the compiler knows the answer. -/
 @[specialize]
-public
 def loop (step : σ → Char → Option σ) (accept final : σ → Bool) (q : σ) (s : ρ) (n : Nat)
     (ok : Bool) (t : ρ) (k : Nat) : Option (ρ × Nat) :=
   match _h : next? s with
