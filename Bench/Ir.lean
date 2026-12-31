@@ -71,7 +71,6 @@ structure CFun where
   /-- Calls of a function lifted out of a lexer (`_elam_`) that was not specialized: generic
   code, passed the stream's instance as a record of functions. -/
   generic : Nat
-  deriving Inhabited
 
 /-- How often `sub` occurs in `s`. -/
 def occurrences (s sub : String) : Nat := (s.splitOn sub).length - 1

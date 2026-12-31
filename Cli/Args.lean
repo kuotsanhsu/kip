@@ -78,7 +78,6 @@ structure Command (α : Type) where
 inductive Parsed (α : Type) where
   | help
   | run (a : α)
-  deriving Inhabited
 
 namespace Command
 

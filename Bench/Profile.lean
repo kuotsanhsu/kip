@@ -23,7 +23,7 @@ inductive Route where
   | dot | dotModel | lt | ltModel
   /-- Left to the verified lexers by the first byte: `?`, `\`, non-ASCII, a header name, … -/
   | modelQuestion | modelBackslash | modelNonAscii | modelHeader | modelOther
-  deriving Repr, BEq, Inhabited
+  deriving Repr, BEq
 
 def Route.all : Array Route :=
   #[.space, .spaceModel, .ident, .identModel, .number, .numberModel, .string, .stringModel, .char,
@@ -67,7 +67,6 @@ structure Profile where
   kinds : Array Nat := .replicate 5 0
   pairs : Array Nat := .replicate (Route.all.size * 5) 0
   undefined : Nat := 0
-  deriving Inhabited
 
 def Profile.getLex (pr : Profile) (r : Route) : Nat := pr.lexemes[r.index]?.getD 0
 def Profile.getBytes (pr : Profile) (r : Route) : Nat := pr.bytes[r.index]?.getD 0

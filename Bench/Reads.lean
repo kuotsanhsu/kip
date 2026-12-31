@@ -77,7 +77,6 @@ structure Reads where
   /-- Per layer, what the driver read on its own (new-lines in white space, `#include`), which is
   left out of the kinds. -/
   driver : Array Nat := #[0, 0, 0]
-  deriving Inhabited
 
 def kindNames : Array String :=
   #["white space", "block comment", "line comment", "partial comment", "pp-token", "loose literal",

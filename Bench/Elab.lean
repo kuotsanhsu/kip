@@ -23,7 +23,6 @@ structure Node where
   /-- The first lines of the node's text. -/
   text : String
   depth : Nat
-  deriving Inhabited
 
 /-! ## Strings -/
 
@@ -247,7 +246,6 @@ structure Decl where
   line : Nat
   last : Nat
   decl : String
-  deriving Inhabited
 
 /-- The commands and steps of `file`, from the output of `lean --json` with the profiler's trace. -/
 def read (file : String) (src : String) (out : String) : Array Decl × Array Step × Array String :=

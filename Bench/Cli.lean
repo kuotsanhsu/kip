@@ -20,7 +20,6 @@ namespace Bench
 structure Corpus where
   dir : System.FilePath := ".lake/bench/cases"
   only : String := ""
-  deriving Repr
 
 def Corpus.files (c : Corpus) : IO (Array System.FilePath) := do
   let entries ← c.dir.readDir
