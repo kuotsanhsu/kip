@@ -207,6 +207,7 @@ def runN (s : ρ) (n : Nat) (t : Trie) : Option (ρ × Nat) :=
 termination_by (toList s).length
 decreasing_by exact length_lt _h
 
+public
 theorem map_or_bif {a : Bool} {s : ρ} {n : Nat} : ∀ o : Option (ρ × Nat),
     (o <|> bif a then some (s, n) else none).map (toList ∘ Prod.fst) =
       (o.map (toList ∘ Prod.fst)).or (bif a then some (toList s) else none) :=
@@ -253,6 +254,7 @@ theorem runN_of_next? {t : Trie} (ha : t.accept = false) {s s' : ρ} {c : Char} 
       rw [ha]
       exact Option.orElse_eq_or.trans Option.or_none
 
+public
 theorem steps_cond {a : Bool} {s u : ρ} {n m : Nat} :
     (bif a then some (s, n) else none) = some (u, m) → StepRel s n u m :=
   a.rec nofun fun | rfl => StepRel.refl

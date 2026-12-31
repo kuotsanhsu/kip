@@ -69,29 +69,19 @@ theorem OtherChar.iff {c} : OtherChar c ↔ ¬WhiteSpace c ∧ ¬HeaderName [c] 
 
 namespace FiniteStream.Lexer.preprocessingToken
 
-/-- A `Token.Word` past its first character `c`, with `t` after it: one step of the automaton, then
-its loop. -/
+/-- A `Token.Word` past its first character `c`, with `t` after it. -/
 @[expose, specialize]
 public
 def step {ρ : Type} [FiniteStream ρ Char] (n : Nat) (c : Char) (t : ρ) : Option (ρ × Nat) :=
-  Token.step .start c >>= fun q => Token.automaton.runN q t (n + 1)
+  Token.step .start c >>= (Token.automaton.runN · t (n + 1))
 
-/-- Every kind but header names and the last, by the automaton. What starts a word is what starts
-one of some kind. -/
+/-- The longest match of every kind but header names and the last, run by the automaton. -/
 @[expose, inline]
 public
 def nonOther : Lexer Token.Word :=
-  let f := (Token.automaton.lexer .start rfl).subst fun _ => Token.lang_iff
-  { f with
-    runN s n := next? s >>= (step n).uncurry
-    munch s n := f.munch s n
-    steps s n := f.steps s n
-    first := (identifier.first ++ (characterConstant.first ++ stringLiteral.first)) ++
-      (ppNumber.first ++ punctuator.first)
-    first_ok := CharSet.mem_append.mpr ∘ Or.imp
-      (CharSet.mem_append.mpr ∘ Or.imp identifier.first_ok
-        (CharSet.mem_append.mpr ∘ Or.imp characterConstant.first_ok stringLiteral.first_ok))
-      (CharSet.mem_append.mpr ∘ Or.imp ppNumber.first_ok punctuator.first_ok) }
+  let f := longest (longest identifier (longest characterConstant stringLiteral)) (longest ppNumber punctuator)
+  f.refineRunN (fun s n => next? s >>= (step n).uncurry) fun s n =>
+    Run.unique ⟨f.munch s n, f.steps s n⟩ (Token.run s n)
 
 public
 theorem lang_false {w} : (orFallback nonOther OtherChar).Lang w ↔ PreprocessingToken false w where
