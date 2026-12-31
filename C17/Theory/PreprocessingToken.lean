@@ -60,3 +60,50 @@ theorem EscapeSequence.not_nil {P : Char → Prop} : ¬(Single P [] ∨ EscapeSe
 where hex {w} : HexadecimalEscapeSequence w → w ≠ []
   | .head .., e => nomatch e
   | .tail .., e => nomatch (List.append_eq_nil_iff.mp e).right
+
+/-! ## Preprocessing tokens (6.4p1) -/
+
+/-- Every kind of preprocessing token but header names and the last. -/
+public
+abbrev Token.Word (w : List Char) : Prop :=
+  Identifier w ∨ PPNumber w ∨ CharacterConstant w ∨ StringLiteral w ∨ Punctuator w
+
+/-- **DD 6.4p1, 6.4p3** `Behavior.otherCategory`: where no longer token starts, a non-white-space
+character is a token of one character, of the last kind if of no other. -/
+@[expose]
+public
+def NonWhiteSpace (c : Char) : Prop := ¬WhiteSpace c
+
+namespace PreprocessingToken
+
+theorem of_word {header w} : Token.Word w → PreprocessingToken header w
+  | .inl h                      => .identifier         w h
+  | .inr $ .inl h               => .pp_number          w h
+  | .inr $ .inr $ .inl h        => .character_constant w h
+  | .inr $ .inr $ .inr $ .inl h => .string_literal     w h
+  | .inr $ .inr $ .inr $ .inr h => .punctuator         w h
+
+/-- Every non-white-space character is a preprocessing token on its own. -/
+public
+theorem single {header c} (hc : ¬WhiteSpace c) : PreprocessingToken header [c] :=
+  (Classical.em (Token.Word [c])).elim of_word fun h => .other c
+    ⟨hc, HeaderName.not_singleton, h ∘ .inl, h ∘ .inr ∘ .inl, h ∘ .inr ∘ .inr ∘ .inl,
+      h ∘ .inr ∘ .inr ∘ .inr ∘ .inl, h ∘ .inr ∘ .inr ∘ .inr ∘ .inr⟩
+
+public
+theorem iff_word {header w} :
+    PreprocessingToken header w ↔ (header ∧ HeaderName w) ∨ Token.Word w ∨ Single NonWhiteSpace w where
+  mp
+    | .header_name        _ h hb   => .inl ⟨hb, h⟩
+    | .identifier         _ h      => .inr $ .inl $ .inl h
+    | .pp_number          _ h      => .inr $ .inl $ .inr $ .inl h
+    | .character_constant _ h      => .inr $ .inl $ .inr $ .inr $ .inl h
+    | .string_literal     _ h      => .inr $ .inl $ .inr $ .inr $ .inr $ .inl h
+    | .punctuator         _ h      => .inr $ .inl $ .inr $ .inr $ .inr $ .inr h
+    | .other              c ⟨h, _⟩ => .inr $ .inr ⟨c, h, rfl⟩
+  mpr
+    | .inl ⟨hb, h⟩          => .header_name w h hb
+    | .inr $ .inl h         => of_word h
+    | .inr $ .inr ⟨_, h, e⟩ => e ▸ single h
+
+end PreprocessingToken

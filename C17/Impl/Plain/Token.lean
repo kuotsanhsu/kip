@@ -1,7 +1,7 @@
 module
 
 public import C17.Impl.Plain.Pred
-public import C17.Impl.TokenStep
+public import C17.Impl.TokenAutomaton
 import C17.Theory.PreprocessingToken
 
 /-! # What the automaton of preprocessing tokens does at plain bytes (`decide +kernel`) -/

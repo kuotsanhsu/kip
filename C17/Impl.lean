@@ -7,6 +7,7 @@ import C17.Impl.FastPath
 import C17.Impl.FiniteStream
 import C17.Impl.IntegerConstantLexer
 import C17.Impl.Iter
+import C17.Impl.Lexeme
 import C17.Impl.Lexer
 import C17.Impl.Loc
 import C17.Impl.Model
@@ -14,8 +15,11 @@ import C17.Impl.Phases
 import C17.Impl.Plain
 import C17.Impl.PPTokenBase
 import C17.Impl.Automaton
+import C17.Impl.Automaton.Run
 import C17.Impl.TokenAutomaton
-import C17.Impl.TokenStep
+import C17.Impl.TokenAutomaton.Complete
+import C17.Impl.TokenAutomaton.Lang
+import C17.Impl.TokenAutomaton.Sound
 import C17.Impl.PreprocessingTokenLexer
 import C17.Impl.Scan
 import C17.Impl.Scanner

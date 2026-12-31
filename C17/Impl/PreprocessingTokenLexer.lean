@@ -1,6 +1,7 @@
 module
 
-public import C17.Impl.TokenAutomaton
+public import C17.Impl.Lexer
+public import C17.Impl.TokenAutomaton.Lang
 
 /-! # Lexing preprocessing tokens (6.4)
 
@@ -26,83 +27,6 @@ def headerName : Lexer HeaderName :=
   }
 
 end FiniteStream.Lexer
-
-/-! ## The kinds, for the lexer (6.4p1) -/
-
-/-- **DD 6.4p1, 6.4p3** `Behavior.otherCategory`: where no longer token starts, a non-white-space
-character is a token of one character, of the last kind if of no other. -/
-@[expose]
-public
-def NonWhiteSpace (c : Char) : Prop := ¬WhiteSpace c
-
-public
-instance : DecidablePred NonWhiteSpace := fun _ => inferInstanceAs (Decidable (¬_))
-public
-instance : CharClass NonWhiteSpace := .any _
-
-namespace PreprocessingToken
-
-theorem of_word {header w} : Token.Word w → PreprocessingToken header w
-  | .inl h                      => .identifier         w h
-  | .inr $ .inl h               => .pp_number          w h
-  | .inr $ .inr $ .inl h        => .character_constant w h
-  | .inr $ .inr $ .inr $ .inl h => .string_literal     w h
-  | .inr $ .inr $ .inr $ .inr h => .punctuator         w h
-
-/-- Every non-white-space character is a preprocessing token on its own. -/
-public
-theorem single {header c} (hc : ¬WhiteSpace c) : PreprocessingToken header [c] :=
-  (Classical.em (Token.Word [c])).elim of_word fun h => .other c
-    ⟨hc, HeaderName.not_singleton, h ∘ .inl, h ∘ .inr ∘ .inl, h ∘ .inr ∘ .inr ∘ .inl,
-      h ∘ .inr ∘ .inr ∘ .inr ∘ .inl, h ∘ .inr ∘ .inr ∘ .inr ∘ .inr⟩
-
-public
-theorem iff_word {header w} :
-    PreprocessingToken header w ↔ (header ∧ HeaderName w) ∨ Token.Word w ∨ Single NonWhiteSpace w where
-  mp
-    | .header_name        _ h hb   => .inl ⟨hb, h⟩
-    | .identifier         _ h      => .inr $ .inl $ .inl h
-    | .pp_number          _ h      => .inr $ .inl $ .inr $ .inl h
-    | .character_constant _ h      => .inr $ .inl $ .inr $ .inr $ .inl h
-    | .string_literal     _ h      => .inr $ .inl $ .inr $ .inr $ .inr $ .inl h
-    | .punctuator         _ h      => .inr $ .inl $ .inr $ .inr $ .inr $ .inr h
-    | .other              c ⟨h, _⟩ => .inr $ .inr ⟨c, h, rfl⟩
-  mpr
-    | .inl ⟨hb, h⟩          => .header_name w h hb
-    | .inr $ .inl h         => of_word h
-    | .inr $ .inr ⟨_, h, e⟩ => e ▸ single h
-
-/-- What the automaton reads to a state that accepts is a token. -/
-public
-theorem of_read {header w q} (h : w.foldlM Token.step .start = some q) (hq : Token.accept q) :
-    PreprocessingToken header w :=
-  of_word $ Token.lang_iff.mp $ show (w.foldlM Token.step .start).any Token.accept from h ▸ hq
-
-/-- **Where a token ends**: before a character that the automaton's state after it does not take,
-if no header name goes on there. -/
-public
-theorem stop {header : Bool} {w q c x} (h : w.foldlM Token.step .start = some q) (hq : Token.accept q)
-    (hc : Token.step q c = none) (hh : header → ¬HeaderName (w ++ c :: x)) :
-    ¬PreprocessingToken header (w ++ c :: x) := fun ht =>
-  match iff_word.mp ht with
-  | .inl ⟨hb, hn⟩ => hh hb hn
-  | .inr $ .inl hw =>
-    have : (w ++ c :: x).foldlM Token.step .start = none := List.foldlM_append.trans $ h ▸ congrArg (· >>= _) hc
-    nomatch (congrArg (Option.any Token.accept) this).symm.trans (Token.lang_iff.mpr hw)
-  | .inr $ .inr ⟨_, _, e⟩ => match w, h with
-    | [], rfl => nomatch hq
-    | _ :: _, _ => nomatch (List.append_eq_nil_iff.mp (List.cons.inj e).right).right
-
-/-- No token starts with white space. -/
-public
-theorem not_whiteSpace {header a w} (h : PreprocessingToken header (a :: w)) (ha : WhiteSpace a) : False :=
-  match iff_word.mp h with
-  | .inl ⟨_, h⟩ => HeaderName.not_start (nomatch · ▸ ha) (nomatch · ▸ ha) h
-  | .inr $ .inl h => match a, ha, Token.lang_iff.mpr h with
-    | _, .space, h | _, .horizontalTab, h | _, .newLine, h | _, .verticalTab, h | _, .formFeed, h => nomatch h
-  | .inr $ .inr ⟨_, h, e⟩ => h ((List.cons.inj e).left ▸ ha)
-
-end PreprocessingToken
 
 /-! ## Preprocessing tokens (6.4) -/
 

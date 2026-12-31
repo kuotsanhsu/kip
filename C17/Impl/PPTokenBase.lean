@@ -2,6 +2,7 @@ module
 
 public import C17.Decidable.PreprocessingToken
 public import C17.Impl.CharactersLexer
+public import C17.Theory.PreprocessingToken
 
 /-! # Character classes of preprocessing tokens (6.4) -/
 
@@ -66,6 +67,9 @@ instance : CharClass HChar where
 instance : CharClass QChar where
   ranges := [('\x00', '\t'), ('\x0B', '!'), ('#', Char.maxValue)]
   mem c h := by char_ranges c [QChar]
+
+instance : DecidablePred NonWhiteSpace := fun _ => inferInstanceAs (Decidable (¬_))
+instance : CharClass NonWhiteSpace := .any _
 
 end
 
