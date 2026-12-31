@@ -33,19 +33,19 @@ theorem countNewLines_eq (a : ByteArray) (i j : USize) (n : Nat) :
   countNewLines.induct a j (motive := fun i n => countNewLines a i j n =
       n + ((a.data.toList.drop i.toNat).take (j.toNat - i.toNat)).count 10)
     (fun i n h ih =>
-      have hl : i.toNat < a.data.toList.length := by simpa using h.2
-      have hs := USize.toNat_succ_of_lt_usize h.1
-      have hj := USize.lt_iff_toNat_lt.mp h.1
+      have hl : i.toNat < a.data.toList.length := by simpa using h.right
+      have hs := USize.toNat_succ_of_lt_usize h.left
+      have hj := USize.lt_iff_toNat_lt.mp h.left
       have hk : j.toNat - (i.toNat + 1) + 1 = j.toNat - i.toNat := by omega
-      have hu : a.uget i h.2 = a.data.toList[i.toNat] := by simp [ByteArray.uget]
+      have hu : a.uget i h.right = a.data.toList[i.toNat] := by simp [ByteArray.uget]
       have e : (a.data.toList.drop i.toNat).take (j.toNat - i.toNat) = a.data.toList[i.toNat] ::
           (a.data.toList.drop (i.toNat + 1)).take (j.toNat - (i.toNat + 1)) :=
         Eq.subst (motive := fun k => (a.data.toList.drop i.toNat).take k = _) hk
           (congrArg (List.take _) (List.drop_eq_getElem_cons hl))
       calc countNewLines a i j n
-       _ = countNewLines a (i + 1) j (if _ : a.uget i h.2 = 10 then n + 1 else n) :=
+       _ = countNewLines a (i + 1) j (if _ : a.uget i h.right = 10 then n + 1 else n) :=
         (countNewLines.eq_1 a i j n).trans (dite_eq_left h)
-       _ = (if _ : a.uget i h.2 = 10 then n + 1 else n) +
+       _ = (if _ : a.uget i h.right = 10 then n + 1 else n) +
           ((a.data.toList.drop (i + 1).toNat).take (j.toNat - (i + 1).toNat)).count 10 := ih
        _ = n + ((a.data.toList.drop i.toNat).take (j.toNat - i.toNat)).count 10 := by
         rw [hs, e, List.count_cons, hu]
@@ -131,7 +131,7 @@ theorem count_trigraphs (l : List Char) : (trigraphs l).count '\n' = l.count '\n
   trigraphs.induct (motive := fun l => (trigraphs l).count '\n' = l.count '\n')
     (fun c w d h ih =>
       have hcd := trigraph?_ne_nl h
-      by simp [trigraphs_qq_of_some h, ih, hcd.1, hcd.2])
+      by simp [trigraphs_qq_of_some h, ih, hcd.left, hcd.right])
     (fun _ _ h ih => by simp [trigraphs_qq_of_none h, ih, List.count_cons])
     (fun c w h ih => by simp [trigraphs.eq_2 c w h, ih, List.count_cons])
     (congrArg (List.count '\n') trigraphs_nil) l

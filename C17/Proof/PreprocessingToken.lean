@@ -12,11 +12,8 @@ variable {ρ : Type} [FiniteStream ρ Char]
 public
 theorem lexeme?_isSome (header) (origin : ρ) {c w} (h : toList origin = c :: w)
     (hc : ¬WhiteSpace c) : (lexeme? header origin).isSome :=
-  match (preprocessingToken header).lexeme?_longest (k := 1)
-    (Eq.subst (motive := fun l => 1 ≤ l.length) h.symm (Nat.succ_le_succ (Nat.zero_le _)))
-    (Eq.subst (motive := fun l => PreprocessingToken header (l.take 1)) h.symm
-      (PreprocessingToken.single hc)) with
-  | ⟨_, ht, _⟩ => Option.isSome_iff_exists.mpr
-      ⟨_, Eq.subst (motive := (· = some _)) (lexeme?_eq header origin).symm ht⟩
+  let ⟨t, ht, _⟩ := (preprocessingToken header).lexeme?_longest (origin := origin) (k := 1)
+    (h ▸ w.length.succ_pos) (h ▸ PreprocessingToken.single hc)
+  Option.isSome_iff_exists.mpr ⟨t, (lexeme?_eq header origin).trans ht⟩
 
 end FiniteStream.Lexer.preprocessingToken

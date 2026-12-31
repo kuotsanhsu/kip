@@ -44,12 +44,12 @@ end FiniteStream
 public
 def countNewLines (a : ByteArray) (i j : USize) (n : Nat) : Nat :=
   if h : i < j ∧ i.toNat < a.size then
-    countNewLines a (i + 1) j (if a.uget i h.2 = 10 then n + 1 else n)
+    countNewLines a (i + 1) j (if a.uget i h.right = 10 then n + 1 else n)
   else n
 termination_by j.toNat - i.toNat
 decreasing_by
-  exact Nat.sub_lt_of_eq_add (USize.lt_iff_toNat_lt.mp h.1) Nat.one_pos
-    (USize.toNat_succ_of_lt_usize h.1)
+  exact Nat.sub_lt_of_eq_add (USize.lt_iff_toNat_lt.mp h.left) Nat.one_pos
+    (USize.toNat_succ_of_lt_usize h.left)
 
 /-- A running count of physical lines: the line (from 0) of the byte at `offset`. -/
 public

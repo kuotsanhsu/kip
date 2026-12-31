@@ -22,8 +22,7 @@ variable {a : Small} {c : Cursor a}
 
 public
 theorem succ_le (h : c.pos < a.usize) : c.pos + 1 ≤ a.usize :=
-  USize.le_iff_toNat_le.mpr (Eq.subst (motive := (· ≤ a.usize.toNat))
-    (USize.toNat_succ_of_lt_usize h).symm (USize.lt_iff_toNat_lt.mp h))
+  USize.le_iff_toNat_le.mpr $ USize.toNat_succ_of_lt_usize h ▸ USize.lt_iff_toNat_lt.mp h
 
 @[expose, inline]
 public
@@ -38,7 +37,7 @@ instance : FiniteStream (Cursor a) Char where
   toList c := (a.bytes.data.toList.drop c.pos.toNat).map Char.ofUInt8
   toList_eq c := next?.fun_cases_unfolding c
     (fun o => (a.bytes.data.toList.drop c.pos.toNat).map Char.ofUInt8 =
-      o.elim [] fun p => p.1 :: (a.bytes.data.toList.drop p.2.pos.toNat).map Char.ofUInt8)
+      o.elim [] fun p => p.fst :: (a.bytes.data.toList.drop p.snd.pos.toNat).map Char.ofUInt8)
     (fun h =>
       have hl : c.pos.toNat < a.bytes.data.toList.length := by simpa using a.lt_iff.mp h
       congrArg (List.map Char.ofUInt8) $ (List.drop_eq_getElem_cons hl).trans $

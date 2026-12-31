@@ -326,7 +326,7 @@ def Source.check (bytes : ByteArray) : Except Error Source :=
           | .ok _ => bytes.IsValidUTF8 ∧ bytes.size < USize.size
           | .error e => e.Spec bytes) h)
       (validate_spec bytes)
-    .ok { bytes, small := hv.2, valid := hv.1 }
+    .ok { bytes, small := hv.right, valid := hv.left }
   | .error e => .error e
 
 /-! ## Reading a validated source -/
@@ -445,10 +445,10 @@ theorem next?_eq_some {c d : Cursor s} {ch : Char} (h : c.next? = some (ch, d)) 
     s.bytes.utf8DecodeChar? c.pos.toNat = some ch ∧ d.pos.toNat = c.pos.toNat + ch.utf8Size :=
   if hlt : c.pos < s.usize then
     have e := Option.some.inj ((dite_eq_left hlt).symm.trans h)
-    have hd : s.bytes.utf8DecodeChar? c.pos.toNat = some (c.step (c.lt_of_lt_usize hlt)).1 := by
+    have hd : s.bytes.utf8DecodeChar? c.pos.toNat = some (c.step (c.lt_of_lt_usize hlt)).fst := by
       simp [step, ByteArray.utf8DecodeChar]
     ⟨hd.trans (congrArg some (congrArg Prod.fst e)),
-      Eq.subst (motive := fun p : Char × Cursor s => p.2.pos.toNat = c.pos.toNat + p.1.utf8Size) e
+      Eq.subst (motive := fun p : Char × Cursor s => p.snd.pos.toNat = c.pos.toNat + p.fst.utf8Size) e
         (toNat_add_of_le s.small (ByteArray.le_size_of_utf8DecodeChar?_eq_some hd))⟩
   else nomatch (dite_eq_right hlt).symm.trans h
 
@@ -472,7 +472,7 @@ theorem sub_lt_of_next? {c d : Cursor s} {ch : Char} (h : c.next? = some (ch, d)
 @[expose]
 public
 def toList (c : Cursor s) : List Char :=
-  c.next?.pelim [] fun p _h => p.1 :: toList p.2
+  c.next?.pelim [] fun p _h => p.fst :: toList p.snd
 termination_by s.bytes.size - c.pos.toNat
 decreasing_by exact sub_lt_of_next? _h
 

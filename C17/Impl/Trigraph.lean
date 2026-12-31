@@ -37,11 +37,11 @@ def question (t : ρ) : Char × Trigraphs ρ :=
 reads its characters through `next?`, and a copy of the lookahead in each of those reads made most
 of the code compiled for the verified lexers; each half returns a scalar, so neither allocates. -/
 @[specialize]
-def questionChar (t : ρ) : Char := (question t).1
+def questionChar (t : ρ) : Char := (question t).fst
 
 /-- The stream after `question`: see `questionChar`. -/
 @[specialize]
-def questionRest (t : ρ) : Trigraphs ρ := (question t).2
+def questionRest (t : ρ) : Trigraphs ρ := (question t).snd
 
 /-- The next character: one comparison, unless it is a `?`. -/
 @[inline]
@@ -70,10 +70,10 @@ theorem next?_of_question {s : Trigraphs ρ} {t : ρ} (h : FiniteStream.next? s.
 /-- `question` reads what trigraph replacement makes of a `?` and the characters after it. -/
 theorem question_eq (t : ρ) :
     trigraphs ('?' :: toList t) = questionChar t :: trigraphs (toList (questionRest t).inner) :=
-  question.fun_cases_unfolding t (fun q => trigraphs ('?' :: toList t) = q.1 :: trigraphs (toList q.2.inner))
+  question.fun_cases_unfolding t (fun q => trigraphs ('?' :: toList t) = q.fst :: trigraphs (toList q.snd.inner))
     (fun h => next?_eq_none.mp h ▸ trigraphs.eq_2 '?' [] nofun)
     (fun _ hv ht => (toList_of_next? ht).trans (congrArg _ (next?_eq_none.mp hv)) ▸
-      trigraphs.eq_2 '?' ['?'] fun _ _ _ e => nomatch (List.cons.inj e).2)
+      trigraphs.eq_2 '?' ['?'] fun _ _ _ e => nomatch (List.cons.inj e).right)
     (fun _ _ _ hv _ h ht => (toList_of_next? ht).trans (congrArg _ (toList_of_next? hv)) ▸ trigraphs_qq_of_some h)
     (fun _ _ _ hv h ht => (toList_of_next? ht).trans (congrArg _ (toList_of_next? hv)) ▸ trigraphs_qq_of_none h)
     (fun _ _ ht hd => toList_of_next? ht ▸ trigraphs_q_of_ne hd)

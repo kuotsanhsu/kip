@@ -69,10 +69,10 @@ instance : FiniteStream (Loc origin) Char where
   toList p := toList p.after
   toList_eq p :=
     calc toList p.after
-     _ = p.toPos.next?.elim [] fun q => q.1 :: toList q.2.after := toList_eq p.toPos
-     _ = (p.next?.map (Prod.map₂ toPos)).elim [] (fun q => q.1 :: toList q.2.after) :=
-      congrArg (Option.elim · [] fun q => q.1 :: toList q.2.after) p.map_next?
-     _ = p.next?.elim [] fun q => q.1 :: toList q.2.after := p.next?.casesOn rfl fun _ => rfl
+     _ = p.toPos.next?.elim [] fun q => q.fst :: toList q.snd.after := toList_eq p.toPos
+     _ = (p.next?.map (Prod.map₂ toPos)).elim [] (fun q => q.fst :: toList q.snd.after) :=
+      congrArg (Option.elim · [] fun q => q.fst :: toList q.snd.after) p.map_next?
+     _ = p.next?.elim [] fun q => q.fst :: toList q.snd.after := p.next?.casesOn rfl fun _ => rfl
 
 end Loc
 

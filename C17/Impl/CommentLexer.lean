@@ -73,7 +73,7 @@ def tail : Lexer BlockComment.Tail where
   nullable := false
   first := CharSet.univ
   follow := []
-  nullable_ok | ⟨_, e, _⟩ => nomatch (List.append_eq_nil_iff.mp e.symm).2
+  nullable_ok | ⟨_, e, _⟩ => nomatch (List.append_eq_nil_iff.mp e.symm).right
   first_ok _ := CharSet.mem_univ _
   follow_ok _ _ _ h h' := (BlockComment.Tail.stop h h').elim
 

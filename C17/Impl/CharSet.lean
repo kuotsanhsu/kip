@@ -15,13 +15,13 @@ namespace CharSet
 /-- `c` lies in one of the ranges. -/
 @[expose]
 public
-def Mem (s : CharSet) (c : Char) : Prop := ∃ r ∈ s, r.1 ≤ c ∧ c ≤ r.2
+def Mem (s : CharSet) (c : Char) : Prop := ∃ r ∈ s, r.fst ≤ c ∧ c ≤ r.snd
 
 /-- Decidable membership in `s`. -/
 @[expose, inline]
 public
 def contains (s : CharSet) (c : Char) : Bool :=
-  s.any fun r => decide (r.1 ≤ c ∧ c ≤ r.2)
+  s.any fun r => decide (r.fst ≤ c ∧ c ≤ r.snd)
 
 public
 theorem contains_iff {s : CharSet} {c : Char} : s.contains c = true ↔ s.Mem c :=
@@ -34,7 +34,7 @@ instance (s : CharSet) (c : Char) : Decidable (s.Mem c) :=
 /-- No range of `s` overlaps a range of `t`. -/
 @[expose]
 public
-def Disjoint (s t : CharSet) : Bool := s.all fun a => t.all fun b => a.2 < b.1 || b.2 < a.1
+def Disjoint (s t : CharSet) : Bool := s.all fun a => t.all fun b => a.snd < b.fst || b.snd < a.fst
 
 /-- All characters. -/
 public
@@ -48,7 +48,7 @@ theorem mem_nil : ¬Mem [] c := fun ⟨_, h, _⟩ => nomatch h
 
 @[simp]
 public
-theorem mem_cons {r} : Mem (r :: s) c ↔ (r.1 ≤ c ∧ c ≤ r.2) ∨ Mem s c where
+theorem mem_cons {r} : Mem (r :: s) c ↔ (r.fst ≤ c ∧ c ≤ r.snd) ∨ Mem s c where
   mp | ⟨_, .head _, h⟩ => .inl h | ⟨r', .tail _ h', h⟩ => .inr ⟨r', h', h⟩
   mpr | .inl h => ⟨r, .head s, h⟩ | .inr ⟨r', h', h⟩ => ⟨r', .tail r h', h⟩
 
@@ -66,16 +66,9 @@ theorem mem_univ (c : Char) : univ.Mem c :=
 
 /-- If each range of `s` is one character, and `p` holds of each, then it holds of all of `s`. -/
 public
-theorem Mem.singletons (p : Char → Bool) (hc : s.Mem c)
-    (h : ∀ r ∈ s, r.1 = r.2 ∧ p r.1 = true := by decide) : p c = true :=
-  match hc with
-  | ⟨(a, b), hr, h1, h2⟩ => match b, h (a, b) hr, h2 with
-    | _, ⟨rfl, hp⟩, h2 => (Char.le_antisymm h1 h2).subst (motive := (p · = true)) hp
-
-public
-theorem Mem.of_singletons {p : Char → Bool}
-    (h : ∀ r ∈ s, r.1 = r.2 ∧ p r.1 = true := by decide) : ∀ c, s.Mem c → p c = true :=
-  fun _ hc => hc.singletons p h
+theorem Mem.of_singletons {p : Char → Bool} (h : ∀ r ∈ s, r.fst = r.snd ∧ p r.fst = true := by decide) :
+    ∀ c, s.Mem c → p c = true
+  | _, ⟨r, hr, h₁, h₂⟩ => let ⟨e, hp⟩ := h r hr; Char.le_antisymm h₁ (e ▸ h₂) ▸ hp
 
 public
 theorem Disjoint.elim (h : Disjoint s t) : s.Mem c → t.Mem c → False

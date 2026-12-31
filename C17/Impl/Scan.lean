@@ -36,14 +36,14 @@ def Directive.next : Directive → String → Directive
 /-- Whether a byte of `a` from `i` up to `j` is a new-line. -/
 def hasNewLine (a : ByteArray) (hs : a.size < USize.size) (i j : USize) : Bool :=
   if h : i < j ∧ i < a.usize then
-    have hlt : i.toNat < a.size := (ByteArray.lt_usize_iff hs).mp h.2
+    have hlt : i.toNat < a.size := (ByteArray.lt_usize_iff hs).mp h.right
     if a.uget i hlt == 10 then true
     else hasNewLine a hs (i + 1) j
   else false
 termination_by j.toNat - i.toNat
 decreasing_by
-  exact Nat.sub_lt_of_eq_add (USize.lt_iff_toNat_lt.mp h.1) Nat.one_pos
-    (USize.toNat_succ_of_lt_usize h.1)
+  exact Nat.sub_lt_of_eq_add (USize.lt_iff_toNat_lt.mp h.left) Nat.one_pos
+    (USize.toNat_succ_of_lt_usize h.left)
 
 section
 
@@ -74,28 +74,24 @@ namespace FiniteStream
 variable {ρ} [FiniteStream ρ Char]
 
 /-- A lexeme of a language without the empty word is not empty. -/
-theorem Lexeme.offset_pos_of_not_nil {L : List Char → Prop} {origin : ρ}
-    (t : Lexeme L origin) (h : ¬L []) : 0 < t.offset :=
-  Nat.pos_of_ne_zero fun he => h (by simpa [Lexeme.text, he] using t.take_offset)
+theorem Lexeme.offset_pos_of_not_nil {L : List Char → Prop} {origin : ρ} (t : Lexeme L origin) (h : ¬L []) :
+    0 < t.offset :=
+  Nat.pos_of_ne_zero fun e => h $ show L ((toList origin).take 0) from e ▸ t.take_offset
 
 /-- Each step reads a lexeme, so it shortens the stream: any element after any white-space lexeme
 `w` at `p`. -/
 theorem Element.shorter {p : ρ} {hdr : Bool} (w : Lexeme WhiteSpaces p) (x : Element hdr w.after) :
     (toList x.after).length < (toList p).length :=
-  have h1 : (toList w.after).length ≤ (toList p).length :=
-    Eq.subst (motive := fun l => l.length ≤ (toList p).length) w.drop_offset
-      (Nat.le_trans (Nat.le_of_eq List.length_drop) (Nat.sub_le ..))
   have hpos : 0 < x.toPos.offset := match x with
-    | .blockComment t => Lexeme.offset_pos_of_not_nil t fun ⟨_, h, _⟩ => nomatch h
-    | .lineComment t => Lexeme.offset_pos_of_not_nil t fun ⟨_, h, _⟩ => nomatch h
-    | .partialComment t => Lexeme.offset_pos_of_not_nil t fun ⟨_, h, _⟩ => nomatch h
-    | .looseLiteral t => Lexeme.offset_pos_of_not_nil t (Lexer.looseLiteral.not_nil rfl)
-    | .ppToken t => Lexeme.offset_pos_of_not_nil t PreprocessingToken.not_nil
-  have h2 : (toList x.after).length < (toList w.after).length :=
-    Eq.subst (motive := fun l => l.length < _) x.toPos.drop_offset
-      (Nat.lt_of_le_of_lt (Nat.le_of_eq List.length_drop)
-        (Nat.sub_lt (Nat.lt_of_lt_of_le hpos x.toPos.offset_le) hpos))
-  Nat.lt_of_lt_of_le h2 h1
+    | .blockComment t => t.offset_pos_of_not_nil fun ⟨_, h, _⟩ => nomatch h
+    | .lineComment t => t.offset_pos_of_not_nil fun ⟨_, h, _⟩ => nomatch h
+    | .partialComment t => t.offset_pos_of_not_nil fun ⟨_, h, _⟩ => nomatch h
+    | .looseLiteral t => t.offset_pos_of_not_nil (Lexer.looseLiteral.not_nil rfl)
+    | .ppToken t => t.offset_pos_of_not_nil PreprocessingToken.not_nil
+  have := w.length_after
+  have : (toList x.after).length = _ := x.toPos.length_after
+  have := x.toPos.offset_le
+  by omega
 
 /-- Each step of `Phase3` reads a lexeme, so it shortens the stream. -/
 theorem Phase3.step_shorter [Phase3 ρ] {p : ρ} {hdr : Bool}

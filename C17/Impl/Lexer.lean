@@ -38,28 +38,24 @@ variable {L : List γ → Prop} {origin : ρ}
 public
 abbrev text (t : Lexeme L origin) : List γ := (toList origin).take t.offset
 
+/-- The lexeme, then what follows it: all of `origin`. -/
+public
+theorem text_append (t : Lexeme L origin) : t.text ++ toList t.after = toList origin :=
+  (congrArg (t.text ++ ·) t.drop_offset.symm).trans (List.take_append_drop ..)
+
 public
 theorem take_offset (t : Lexeme L origin) : L t.text :=
-  t.longest.sound_some.elim fun p ⟨hp, e⟩ =>
-    have :=
-      calc p ++ toList t.after
-       _ = toList origin := e.symm
-       _ = (toList origin).take t.offset ++ (toList origin).drop t.offset := (List.take_append_drop ..).symm
-       _ = t.text ++ toList t.after := congrArg (_ ++ ·) t.drop_offset
-    (congrArg L (List.append_cancel_right this)).mp hp
+  let ⟨_, hp, e⟩ := t.longest.sound_some
+  List.append_cancel_right (e.symm.trans t.text_append.symm) ▸ hp
 
 public
 theorem le_offset (t : Lexeme L origin) {k : Nat} (hk : k ≤ (toList origin).length)
     (h : L ((toList origin).take k)) : k ≤ t.offset :=
   Nat.le_of_sub_le_sub_left hk $
-    Nat.le_trans (Nat.le_of_eq (List.length_drop.symm.trans (congrArg List.length t.drop_offset)))
-      (Nat.le_trans (t.longest.max_some h (List.take_append_drop ..).symm).length_le
-        (Nat.le_of_eq List.length_drop))
-
-/-- The lexeme, then what follows it: all of `origin`. -/
-public
-theorem text_append (t : Lexeme L origin) : t.text ++ toList t.after = toList origin :=
-  Eq.subst (motive := fun l => t.text ++ l = toList origin) t.drop_offset (List.take_append_drop ..)
+    calc (toList origin).length - t.offset
+     _ = (toList t.after).length := t.length_after.symm
+     _ ≤ ((toList origin).drop k).length := (t.longest.max_some h (List.take_append_drop ..).symm).length_le
+     _ = (toList origin).length - k := List.length_drop
 
 /-- The characters of the lexeme, read from `origin` again. -/
 @[inline]
@@ -225,9 +221,8 @@ theorem shorter (f : Lexer L) (hn : f.nullable = false) {ρ} [FiniteStream ρ Ch
     {n m : Nat} (h : f.runN s n = some (t, m)) : (toList t).length < (toList s).length :=
   match f.runN s n, f.munch s n, h with
   | _, m, rfl => match m.sound_some with
-    | ⟨[], hp, _⟩ => absurd hp (f.not_nil hn)
-    | ⟨_ :: p, _, e⟩ => Nat.lt_of_lt_of_eq (Nat.lt_succ_of_le (List.suffix_append p _).length_le)
-      (congrArg List.length e).symm
+    | ⟨[], hp, _⟩ => nomatch f.not_nil hn hp
+    | ⟨_ :: p, _, e⟩ => trans (Nat.lt_succ_of_le (List.suffix_append p _).length_le) (congrArg List.length e).symm
 
 /-- One character satisfying `p`. -/
 @[expose, inline]
@@ -236,15 +231,15 @@ def sat (p : Char → Prop) [DecidablePred p] [CharClass p] : Lexer (Single p) w
   runN s n := next? s >>= fun (c, t) => if p c then some (t, n + 1) else none
   munch {ρ} _ s _ := match next? s, toList_eq s with
     | none, e => ⟨nofun, fun | _, _, ⟨_, _, rfl⟩, e' => nomatch e.symm.trans e'⟩
-    | some (c, _), e =>
-      let motive (o : Option (ρ × Nat)) := MaxMunch (Single p) (toList s) $ o.map (toList ∘ Prod.fst)
-      if hc : p c then (ite_eq_left hc).symm.subst (motive := motive)
-        ⟨fun | _, rfl => ⟨[c], ⟨c, hc, rfl⟩, e⟩,
-          fun | _, _, ⟨_, _, rfl⟩, e' => ⟨_, rfl, [], (List.cons.inj (e.symm.trans e')).2⟩⟩
-      else (ite_eq_right hc).symm.subst (motive := motive)
-        ⟨nofun, fun
-          | _, _, ⟨_, hd, rfl⟩, e' =>
-            (hc (Eq.mp (congrArg p (List.cons.inj (e.symm.trans e')).1.symm) hd)).elim⟩
+    | some (c, _), e => show MaxMunch _ _ ((ite _ _ _ : Option (ρ × Nat)).map _) from
+      if hc : p c then ite_eq_left hc ▸ {
+        sound | _, rfl => ⟨[c], ⟨c, hc, rfl⟩, e⟩
+        max | _, _, ⟨_, _, rfl⟩, e' => ⟨_, rfl, [], (List.cons.inj (e.symm.trans e')).right⟩
+      }
+      else ite_eq_right hc ▸ {
+        sound := nofun
+        max | _, _, ⟨_, hd, rfl⟩, e' => nomatch hc ((show c = _ from (List.cons.inj (e.symm.trans e')).left) ▸ hd)
+      }
   steps {_} _ _ n {_ _} h :=
     let ⟨_, hn, h⟩ := Option.bind_eq_some_iff.mp h
     let ⟨_, rfl⟩ := Option.ite_none_right_eq_some.mp h
@@ -295,20 +290,18 @@ def orElse (f : Lexer L₁) (g : Lexer L₂) (hn : f.nullable = false := by deci
   runN s n := f.runN s n <|> g.runN s n
   munch s n := MaxMunch.orElse (toList ∘ Prod.fst) (f.munch s n) (g.munch s n) (f.not_nil hn)
       fun _ _ _ h₁ h₂ => CharSet.Disjoint.elim hd (f.first_ok h₁) (g.first_ok h₂)
-  steps _ _ s n {t m} h := match hf : f.runN s n with
-    | some q => show StepRel s n t m from
-      match q, show some q = some (t, m) by simpa [hf] using h with
-      | _, rfl => f.steps s n hf
-    | none => g.steps s n (by simpa [hf] using h)
+  steps s n _ _ h := (Option.or_eq_some_iff.mp (Option.orElse_eq_or.symm.trans h)).elim
+    (f.steps s n)
+    (g.steps s n ·.right)
   nullable := g.nullable
   first := f.first ++ g.first
   follow := f.follow ++ g.follow ++ cond g.nullable f.first []
   nullable_ok := Or.rec (False.rec ∘ f.not_nil hn) g.nullable_ok
   first_ok := CharSet.mem_append.mpr ∘ Or.imp f.first_ok g.first_ok
   follow_ok
-    |     [], _, _, .inl h, .inr h' => nomatch f.not_nil hn h
-    | _ :: _, _, _, .inl h, .inr h'
-    | _ :: _, _, _, .inr h', .inl h => nomatch CharSet.Disjoint.elim hd (f.first_ok h) (g.first_ok h')
+    |     [], _, _, .inl h, .inr _ => nomatch f.not_nil hn h
+    | _ :: _, _, _, .inl h, .inr h' | _ :: _, _, _, .inr h', .inl h =>
+      nomatch CharSet.Disjoint.elim hd (f.first_ok h) (g.first_ok h')
     |     [], _, _, .inr h', .inl h =>
       CharSet.mem_append.mpr $ .inr $ (g.nullable_ok h').symm.rec (f.first_ok h)
     |      w, c, x, .inl h, .inl h' =>
@@ -500,9 +493,8 @@ theorem runN_eq_none_of_not_first {L} (g : Lexer L) (hn : g.nullable = false) {s
   match _hg : g.runN s n, g.munch s n with
   | none, _ => rfl
   | some _, m => match m.sound_some with
-    | ⟨[], hp, _⟩ => absurd hp (g.not_nil hn)
-    | ⟨_ :: _, hp, he⟩ => absurd (Eq.subst (motive := g.first.Mem)
-        (List.cons.inj ((toList_of_next? hnext).symm.trans he)).1.symm (g.first_ok hp)) hc
+    | ⟨[], hp, _⟩ => nomatch g.not_nil hn hp
+    | ⟨_ :: _, hp, e⟩ => nomatch hc ((List.cons.inj ((toList_of_next? hnext).symm.trans e)).left ▸ g.first_ok hp)
 
 /-- A lexer with no empty word finds nothing at the end of the input. -/
 public
@@ -510,8 +502,7 @@ theorem runN_eq_none_of_eof {L} (f : Lexer L) (hn : f.nullable = false) {s : ρ}
     (hnext : next? s = none) : f.runN s n = none :=
   match hg : f.runN s n with
   | none => rfl
-  | some _ => absurd (Eq.subst (motive := fun l => _ < l.length) (next?_eq_none.mp hnext)
-      (f.shorter hn hg)) (Nat.not_lt_zero _)
+  | some _ => nomatch next?_eq_none.mp hnext ▸ f.shorter hn hg
 
 /-- `scanSatOr` is `many ((sat p).orElse g)`, given that `gFirst` holds of every character a word
 of `g` starts with: it unfolds as `iterateN` of that lexer does. -/
@@ -574,6 +565,12 @@ def pickLonger {ρ : Type} : (a b : Option (ρ × Nat)) → Option (ρ × Nat)
   | a@(some _), none => a
   | none, b => b
 
+public
+theorem pickLonger_or {ρ} : ∀ a b : Option (ρ × Nat), pickLonger a b = a ∨ pickLonger a b = b
+  | some (_, m), some (_, n) => if h : m ≥ n then .inl (ite_eq_left h) else .inr (ite_eq_right h)
+  | some _, none             => .inl rfl
+  | none, _                  => .inr rfl
+
 /-- The longer of the matches of `f` and `g`, or `f`'s on a tie: longest match with no side
 conditions, at the cost of running both and comparing the counts of characters they read. What
 can follow a word is forgotten, so `longest` is for the last step of a lexer. -/
@@ -583,32 +580,18 @@ def longest (f : Lexer L₁) (g : Lexer L₂) : Lexer fun w => L₁ w ∨ L₂ w
   runN s n := pickLonger (f.runN s n) (g.runN s n)
   munch {ρ} _ s n := match ef : f.runN s n, eg : g.runN s n, f.munch s n, g.munch s n with
     | none, none, hf, hg => hf.or hg (fun _ => .inr) nofun nofun
-    | none, some _, hf, hg => hf.or hg (fun _ => .inr) nofun (⟨·, ·, List.suffix_refl _⟩)
-    | some _, none, hf, hg => hf.or hg (fun _ => .inl) (⟨·, ·, List.suffix_refl _⟩) nofun
-    | some (t₁, m₁), some (t₂, m₂), hf, hg =>
-      let motive (o : Option (ρ × Nat)) := MaxMunch _ (toList s) $ o.map (toList ∘ Prod.fst)
-      if hle : m₂ ≤ m₁ then
-        (ite_eq_left hle).symm.subst (motive := motive) $
-          hf.or hg (fun _ => .inl) (⟨·, ·, List.suffix_refl _⟩)
-            fun | _, rfl => ⟨_, rfl, StepRel.suffix_of_le (f.steps s n ef) (g.steps s n eg) hle⟩
-      else
-        (ite_eq_right hle).symm.subst (motive := motive) $
-          hf.or hg (fun _ => .inr)
-            (fun | _, rfl => ⟨_, rfl, StepRel.suffix_of_le (g.steps s n eg) (f.steps s n ef)
-              (Nat.le_of_not_le hle)⟩)
-            (⟨·, ·, List.suffix_refl _⟩)
-  steps {_} _ s n {t m} h := match ef : f.runN s n, eg : g.runN s n with
-    | none, _ => g.steps s n (by simpa [pickLonger, ef] using h)
-    | some (t₁, m₁), none =>
-      match (by simpa [pickLonger, ef, eg] using h : t₁ = t ∧ m₁ = m) with
-      | ⟨rfl, rfl⟩ => f.steps s n ef
-    | some (t₁, m₁), some (t₂, m₂) =>
-      if hle : m₂ ≤ m₁ then
-        match (by simpa [pickLonger, ef, eg, hle] using h : t₁ = t ∧ m₁ = m) with
-        | ⟨rfl, rfl⟩ => f.steps s n ef
-      else
-        match (by simpa [pickLonger, ef, eg, hle] using h : t₂ = t ∧ m₂ = m) with
-        | ⟨rfl, rfl⟩ => g.steps s n eg
+    | none, some _, hf, hg => hf.or hg (fun _ => .inr) nofun (⟨·, ·, List.suffix_rfl⟩)
+    | some _, none, hf, hg => hf.or hg (fun _ => .inl) (⟨·, ·, List.suffix_rfl⟩) nofun
+    | some (_, m), some (_, k), hf, hg => show MaxMunch _ _ ((ite _ _ _ : Option (ρ × Nat)).map _) from
+      if h : m ≥ k then ite_eq_left h ▸ hf.or hg (fun _ => .inl)
+        (⟨·, ·, List.suffix_rfl⟩)
+        (fun | _, rfl => ⟨_, rfl, (f.steps s n ef).suffix_of_le (g.steps s n eg) h⟩)
+      else ite_eq_right h ▸ hf.or hg (fun _ => .inr)
+        (fun | _, rfl => ⟨_, rfl, (g.steps s n eg).suffix_of_le (f.steps s n ef) (Nat.le_of_not_ge h)⟩)
+        (⟨·, ·, List.suffix_rfl⟩)
+  steps s n _ _ h := (pickLonger_or (f.runN s n) (g.runN s n)).elim
+    (f.steps s n $ ·.symm.trans h)
+    (g.steps s n $ ·.symm.trans h)
   nullable := f.nullable || g.nullable
   first := f.first ++ g.first
   follow := CharSet.univ
@@ -621,10 +604,9 @@ public
 theorem lt_runN (f : Lexer L) (hn : f.nullable = false) {ρ : Type} [FiniteStream ρ Char] {s t : ρ}
     {n m : Nat} (h : f.runN s n = some (t, m)) : n < m :=
   have hs := f.steps s n h
-  Nat.lt_of_le_of_ne hs.le fun e => match m, hs, e with
-    | _, hs, rfl => Nat.lt_irrefl (toList s).length $
-      (hs.eq.symm.trans (congrArg (drop s) n.sub_self)).subst
-        (motive := fun x => (toList x).length < (toList s).length) (f.shorter hn h)
+  have := f.shorter hn h
+  have := List.length_drop.symm.trans (congrArg List.length hs.drop_eq)
+  by omega
 
 /-- `sat p` reads one character. -/
 public

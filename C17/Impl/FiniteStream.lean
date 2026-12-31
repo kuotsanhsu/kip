@@ -122,15 +122,14 @@ theorem toList_drop (s : ρ) : ∀ k, toList (drop s k) = (toList s).drop k
       next? s, rfl with
     | some (_, t), h =>
       (toList_drop t k).trans (congrArg (List.drop (k + 1)) (toList_of_next? h)).symm
-    | none, h =>
-      Eq.subst (motive := fun l : List γ => l = l.drop (k + 1)) (next?_eq_none.mp h).symm rfl
+    | none, h => next?_eq_none.mp h ▸ rfl
 
 public
 theorem read_eq (s : ρ) : ∀ n, read s n = (toList s).take n
   | 0 => rfl
   | n + 1 => (match (motive := ∀ o : Option (γ × ρ),
         (match o with | some (c, t) => c :: read t n | none => []) =
-          (o.elim [] fun p => p.1 :: toList p.2).take (n + 1)) next? s with
+          (o.elim [] fun p => p.fst :: toList p.snd).take (n + 1)) next? s with
     | some (c, t) => congrArg (c :: ·) (read_eq t n)
     | none => rfl).trans (congrArg (List.take (n + 1)) (toList_eq s).symm)
 
@@ -153,6 +152,10 @@ public
 def startPos (origin : ρ) : Pos origin := ⟨origin, 0, Nat.zero_le _, rfl, rfl⟩
 
 variable {origin : ρ}
+
+public
+theorem length_after (p : Pos origin) : (toList p.after).length = (toList origin).length - p.offset :=
+  (congrArg List.length p.drop_offset).symm.trans List.length_drop
 
 /-- A position is its offset. -/
 public

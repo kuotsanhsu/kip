@@ -57,10 +57,10 @@ def next? (s : Splices ρ) : Option (Char × Splices ρ) :=
     else some (c, ⟨t⟩)
 
 theorem next?_backslash (t : ρ) :
-    (if startsSplice t then backslash t else some ('\\', ⟨t⟩)) = backslash t := by
-  cases h : startsSplice t with
+    (if startsSplice t then backslash t else some ('\\', ⟨t⟩)) = backslash t :=
+  match h : startsSplice t with
   | true => rfl
-  | false => exact (backslash_of_not_splice h).symm
+  | false => (backslash_of_not_splice h).symm
 
 public
 theorem next?_of_none {s : Splices ρ} (h : FiniteStream.next? s.inner = none) :
@@ -75,18 +75,18 @@ theorem next?_of_ne {s : Splices ρ} {c : Char} {t : ρ}
 
 theorem backslash_eq : ∀ (t : ρ),
     splices ('\\' :: toList t) =
-      (backslash t).elim [] (fun p => p.1 :: splices (toList p.2.inner)) :=
+      (backslash t).elim [] (fun p => p.fst :: splices (toList p.snd.inner)) :=
   let f l := splices ('\\' :: l)
   let m l := splices ('\\' :: l) = '\\' :: splices l
   backslash.induct_unfolding (motive := fun t r =>
-      f (toList t) = r.elim [] (fun p : Char × Splices ρ => p.1 :: splices (toList p.2.inner)))
+      f (toList t) = r.elim [] (fun p : Char × Splices ρ => p.fst :: splices (toList p.snd.inner)))
     (fun _ _ hu hx => (congrArg f (toList_of_next? hx)).trans $
       congrArg (fun l => splices ('\\' :: '\n' :: l)) (next?_eq_none.mp hu))
     (fun x _ v hx hu ih =>
       calc f (toList x)
        _ = f ('\n' :: '\\' :: toList v) := congrArg f ((toList_of_next? hx).trans (congrArg _ (toList_of_next? hu)))
        _ = f (toList v) := splices.eq_1 _
-       _ = (backslash v).elim [] (fun p => p.1 :: splices (toList p.2.inner)) := ih)
+       _ = (backslash v).elim [] (fun p => p.fst :: splices (toList p.snd.inner)) := ih)
     (fun x _ c v hu hc hx =>
       calc f (toList x)
        _ = f ('\n' :: c :: toList v) := congrArg f ((toList_of_next? hx).trans (congrArg _ (toList_of_next? hu)))

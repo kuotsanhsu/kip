@@ -229,8 +229,7 @@ def partialComment (origin : ρ) (h : PartialComment (toList origin)) :
   let t := Lexer.rest.lexemeOfEmpty nofun origin
   have e : toList t.after = [] :=
     List.suffix_nil.mp (t.longest.max_some (fun _ _ => trivial) (List.append_nil _).symm)
-  ⟨t.toPos,
-    Eq.subst (motive := fun r => MaxMunch PartialComment _ (some r)) e.symm (MaxMunch.whole h)⟩
+  ⟨t.toPos, e ▸ .whole h⟩
 
 /-- Whether `s` starts with a quote. -/
 @[expose, inline]
@@ -288,10 +287,9 @@ public
 def blockOrPartial (header : Bool) (s u : ρ)
     (e : toList s = '/' :: '*' :: toList u) : Option (Element header s) :=
   (Lexer.blockComment.lexeme? s).casesEq
-    (fun hb => some (.partialComment (partialComment s (Eq.subst (motive := PartialComment) e.symm
-      (PartialComment.of_none (Eq.subst (motive := fun l => MaxMunch BlockComment l none) e
-        (Lexer.blockComment.lexeme?_eq_none hb)))))))
-    fun b _ => some (.blockComment b)
+    (fun hb => some $ .partialComment $ partialComment s $
+      e ▸ PartialComment.of_none (e ▸ Lexer.blockComment.lexeme?_eq_none hb))
+    (fun b _ => some $ .blockComment b)
 
 /-- The comment or preprocessing token at `s`, which starts `/` with `t` after it. -/
 @[expose, specialize]
@@ -314,7 +312,7 @@ def element? (header : Bool) (s : ρ) : Option (Element header s) :=
   (next? s).casesEq (fun _ => none) fun
     | (c, t), h =>
       if hc : c = '/' then
-        slash? header s t (Eq.subst (motive := fun d => next? s = some (d, t)) hc h)
+        slash? header s t (hc ▸ h)
       else ppTokenFrom? header s c t h
 
 /-- One step of phase 3 at `origin`. -/
@@ -371,8 +369,8 @@ theorem element?_eq_ppToken? {c w} (h : toList s = c :: w)
       | some (d, _) =>
         have hd : w.head? = some d := (congrArg List.head? ht'.symm).trans
           (congrArg List.head? (toList_of_next? ho))
-        have hd₁ : d ≠ '*' := (hn hc).1 ∘ hd.trans ∘ congrArg some
-        have hd₂ : d ≠ '/' := (hn hc).2 ∘ hd.trans ∘ congrArg some
+        have hd₁ : d ≠ '*' := (hn hc).left ∘ hd.trans ∘ congrArg some
+        have hd₂ : d ≠ '/' := (hn hc).right ∘ hd.trans ∘ congrArg some
         calc element? header s
          _ = if _ : c = '/' then _ else _ := Option.casesEq_some ht
          _ = slash? header s t _ := dite_eq_left hc
@@ -401,8 +399,8 @@ public
 theorem element?_of_ppToken (t : Lexeme (PreprocessingToken header) s) {c w}
     (h : toList s = c :: w) (hc : c ≠ '/' ∧ c ≠ '\'' ∧ c ≠ '"') :
     element? header s = some (.ppToken t) :=
-  (element?_eq_ppToken? h (fun e => absurd e hc.1)).trans $ ppToken?_of_lexeme t $
-    match next?_eq_some h with | ⟨_, hu, _⟩ => by simp [quote?, hu, hc.2.1, hc.2.2]
+  (element?_eq_ppToken? h (fun e => absurd e hc.left)).trans $ ppToken?_of_lexeme t $
+    match next?_eq_some h with | ⟨_, hu, _⟩ => by simp [quote?, hu, hc.right.left, hc.right.right]
 
 /-- Where a character that starts no comment begins a preprocessing token `t` longer than one
 character, it is the lexeme there: a quote and what follows are read loosely only when the token

@@ -110,9 +110,8 @@ def isPunct2Max (a b : UInt8) : Bool :=
 
 /-- Facts of each byte, checked for all 256. -/
 public
-theorem all (P : UInt8 → Prop) [DecidablePred P] (h : ∀ n : Fin 256, P (UInt8.ofNat n))
-    (b : UInt8) : P b :=
-  Eq.subst (motive := P) (UInt8.ofNat_toNat) (h ⟨b.toNat, b.toNat_lt⟩)
+theorem all (P : UInt8 → Prop) [DecidablePred P] (h : ∀ n : Fin 256, P (.ofNat n)) (b : UInt8) : P b :=
+  UInt8.ofNat_toNat (x := b) ▸ h ⟨b.toNat, b.toNat_lt⟩
 
 /-- A byte known by its value is plain, if the value is. -/
 public

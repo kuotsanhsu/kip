@@ -11,15 +11,10 @@ public import C17.Impl.Lexer
 public
 def ExponentChar (c : Char) : Prop := c = 'e' ∨ c = 'E' ∨ c = 'p' ∨ c = 'P'
 
-/-- The characters after the backslash of a *simple-escape-sequence* (§6.4.4.4p1). -/
+/-- The character after the backslash of a *simple-escape-sequence* (§6.4.4.4p1). -/
 @[expose]
 public
-def simpleEscapeChars : List Char := ['\'', '"', '?', '\\', 'a', 'b', 'f', 'n', 'r', 't', 'v']
-
-/-- The character after the backslash of a *simple-escape-sequence*. -/
-@[expose]
-public
-def SimpleEscapeChar (c : Char) : Prop := c ∈ simpleEscapeChars
+def SimpleEscapeChar (c : Char) : Prop := c ∈ ['\'', '"', '?', '\\', 'a', 'b', 'f', 'n', 'r', 't', 'v']
 
 /-- The character of a *c-char* that is not an *escape-sequence*. -/
 @[expose]
@@ -50,8 +45,8 @@ instance : CharClass Nondigit where
   ranges := [('_', '_'), ('a', 'z'), ('A', 'Z')]
   mem
     | _, .inl rfl => by decide
-    | _, .inr (.inl h) => ⟨_, .tail _ (.head _), h⟩
-    | _, .inr (.inr h) => ⟨_, .tail _ (.tail _ (.head [])), h⟩
+    | _, .inr $ .inl h => ⟨_, .tail _ (.head _), h⟩
+    | _, .inr $ .inr h => ⟨_, .tail _ (.tail _ (.head [])), h⟩
 
 instance : CharClass CPlain where
   ranges := [('\x00', '\t'), ('\x0B', '&'), ('(', '['), (']', Char.maxValue)]
@@ -82,7 +77,7 @@ theorem HexadecimalDigit.sPlain {c} (h : HexadecimalDigit c) : SPlain c :=
 
 public
 theorem OctalDigit.hexadecimal {c} (h : OctalDigit c) : HexadecimalDigit c :=
-  .digit ⟨h.1, Char.le_trans h.2 (by decide)⟩
+  .digit ⟨h.left, Char.le_trans h.right (by decide)⟩
 
 public
 theorem ExponentChar.nondigit : ∀ {c}, ExponentChar c → Nondigit c
