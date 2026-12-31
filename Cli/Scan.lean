@@ -1,7 +1,7 @@
 module
 
 public import Cli.Args
-public import C17.Impl.Scan
+public import C17.Impl.Scan.Phase2
 
 /-! # `c17scan`, specified
 

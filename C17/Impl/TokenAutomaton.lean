@@ -22,7 +22,6 @@ inductive State where
   | numU5 | numU6 | numU7 | numU8 | chU1 | chU2 | chU3 | chU4 | chU5 | chU6 | chU7 | chU8
   | strU1 | strU2 | strU3 | strU4 | strU5 | strU6 | strU7 | strU8 | done | eqOnly | dot | dot2
   | minus | plus | amp | pipe | pct | pctC | pctCP | lt | gt | hash | colon
-  deriving DecidableEq
 
 /-- After the first character of a punctuator, other than `.`. -/
 @[expose, inline]

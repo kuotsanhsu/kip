@@ -1,5 +1,6 @@
 module
 
+public import C17.Impl.CharactersLexer
 public import C17.Impl.Lexer
 public import C17.Impl.TokenAutomaton.Lang
 

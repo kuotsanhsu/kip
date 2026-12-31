@@ -68,12 +68,6 @@ public
 abbrev Token.Word (w : List Char) : Prop :=
   Identifier w ∨ PPNumber w ∨ CharacterConstant w ∨ StringLiteral w ∨ Punctuator w
 
-/-- **DD 6.4p1, 6.4p3** `Behavior.otherCategory`: where no longer token starts, a non-white-space
-character is a token of one character, of the last kind if of no other. -/
-@[expose]
-public
-def NonWhiteSpace (c : Char) : Prop := ¬WhiteSpace c
-
 namespace PreprocessingToken
 
 theorem of_word {header w} : Token.Word w → PreprocessingToken header w
@@ -92,7 +86,7 @@ theorem single {header c} (hc : ¬WhiteSpace c) : PreprocessingToken header [c] 
 
 public
 theorem iff_word {header w} :
-    PreprocessingToken header w ↔ (header ∧ HeaderName w) ∨ Token.Word w ∨ Single NonWhiteSpace w where
+    PreprocessingToken header w ↔ (header ∧ HeaderName w) ∨ Token.Word w ∨ Single (¬WhiteSpace ·) w where
   mp
     | .header_name        _ h hb   => .inl ⟨hb, h⟩
     | .identifier         _ h      => .inr $ .inl $ .inl h

@@ -1,8 +1,6 @@
 module
 
 public import C17.Decidable.PreprocessingToken
-public import C17.Impl.CharactersLexer
-public import C17.Theory.PreprocessingToken
 
 /-! # Character classes of preprocessing tokens (6.4) -/
 
@@ -31,6 +29,11 @@ def SPlain (c : Char) : Prop := c ≠ '"' ∧ c ≠ '\\' ∧ c ≠ '\n'
 public
 def CharPrefix (c : Char) : Prop := c = 'L' ∨ c = 'u' ∨ c = 'U'
 
+/-- **DD 6.4p1, 6.4p3** `Behavior.otherCategory`: where no longer token starts, a non-white-space
+character is a token of one character, of the last kind if of no other. -/
+public
+abbrev NonWhiteSpace (c : Char) : Prop := ¬WhiteSpace c
+
 public section
 
 @[inline]
@@ -45,48 +48,6 @@ instance : DecidablePred CPlain := fun _ => inferInstanceAs (Decidable (_ ∧ _)
 @[inline]
 instance : DecidablePred SPlain := fun _ => inferInstanceAs (Decidable (_ ∧ _))
 
-instance : CharClass Nondigit where
-  ranges := [('_', '_'), ('a', 'z'), ('A', 'Z')]
-  mem
-    | _, .inl rfl => by decide
-    | _, .inr $ .inl h => ⟨_, .tail _ (.head _), h⟩
-    | _, .inr $ .inr h => ⟨_, .tail _ (.tail _ (.head [])), h⟩
-
-instance : CharClass CPlain where
-  ranges := [('\x00', '\t'), ('\x0B', '&'), ('(', '['), (']', Char.maxValue)]
-  mem c h := by char_ranges c [CPlain]
-
-instance : CharClass SPlain where
-  ranges := [('\x00', '\t'), ('\x0B', '!'), ('#', '['), (']', Char.maxValue)]
-  mem c h := by char_ranges c [SPlain]
-
-instance : CharClass HChar where
-  ranges := [('\x00', '\t'), ('\x0B', '='), ('?', Char.maxValue)]
-  mem c h := by char_ranges c [HChar]
-
-instance : CharClass QChar where
-  ranges := [('\x00', '\t'), ('\x0B', '!'), ('#', Char.maxValue)]
-  mem c h := by char_ranges c [QChar]
-
 instance : DecidablePred NonWhiteSpace := fun _ => inferInstanceAs (Decidable (¬_))
-instance : CharClass NonWhiteSpace := .any _
 
 end
-
-/-- Digits need no escape. -/
-public
-theorem HexadecimalDigit.cPlain {c} (h : HexadecimalDigit c) : CPlain c :=
-  ⟨CharClass.ne h, CharClass.ne h, CharClass.ne h⟩
-
-public
-theorem HexadecimalDigit.sPlain {c} (h : HexadecimalDigit c) : SPlain c :=
-  ⟨CharClass.ne h, CharClass.ne h, CharClass.ne h⟩
-
-public
-theorem OctalDigit.hexadecimal {c} (h : OctalDigit c) : HexadecimalDigit c :=
-  .digit ⟨h.left, Char.le_trans h.right (by decide)⟩
-
-public
-theorem ExponentChar.nondigit : ∀ {c}, ExponentChar c → Nondigit c
-  | _, .inl rfl | _, .inr $ .inl rfl | _, .inr $ .inr $ .inl rfl | _, .inr $ .inr $ .inr rfl =>
-    .inr (by decide)

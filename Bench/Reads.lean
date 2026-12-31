@@ -1,4 +1,4 @@
-import C17.Impl.Scan
+import C17.Impl.Scan.Phase2
 
 /-! # Reads, counted by layer
 

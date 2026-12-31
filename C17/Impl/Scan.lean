@@ -1,6 +1,7 @@
 module
 
-public import C17.Impl.FastPath
+public import C17.Impl.Phases
+public import C17.Impl.Scanner
 
 /-! # Phase 3 over a file, counted or printed
 
@@ -178,18 +179,5 @@ def endsBadly (a : ByteArray) : Bool :=
       a[n - 4]'(by omega) == 63 && a[n - 3]'(by omega) == 63 && a[n - 2]'(by omega) == 47
     else false)
   else false
-
-/-- Phase 3 over phases 1 and 2: the fast path, or with `model` the verified lexers alone. -/
-def FiniteStream.scanPhase2 (s : Utf8.Source) (dump model : Bool) (st : Stats) : IO Stats :=
-  if dump then
-    if model then @scanDump _ _ _ Phase2.model s.bytes s.small .start {} (Phase2.start s) st
-    else scanDump s.bytes s.small .start {} (Phase2.start s) st
-  else
-    if model then
-      pure (@scanPure _ _ _ Phase2.model s.bytes s.small .start {} (Phase2.start s)
-        st.spaces st.tokens st.comments st.undefined)
-    else
-      pure (scanPure s.bytes s.small .start {} (Phase2.start s)
-        st.spaces st.tokens st.comments st.undefined)
 
 end

@@ -26,6 +26,7 @@ public import C17.Impl.TokenAutomaton.Lang
 public import C17.Impl.TokenAutomaton.Sound
 public import C17.Impl.PreprocessingTokenLexer
 public import C17.Impl.Scan
+public import C17.Impl.Scan.Phase2
 public import C17.Impl.Scanner
 public import C17.Impl.Scanner.Cases
 public import C17.Impl.Splice

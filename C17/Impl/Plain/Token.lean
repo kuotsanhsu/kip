@@ -8,6 +8,8 @@ import C17.Theory.PreprocessingToken
 
 open Token (State step)
 
+deriving instance DecidableEq for State
+
 namespace Plain
 
 /-- A plain byte that starts a preprocessing token but no comment, literal or header name. -/
