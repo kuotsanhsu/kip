@@ -1,7 +1,5 @@
 module
 
-import C17.Spec.Grammar
-
 /-! # Longest match -/
 
 /-- §6.4p4  *longest match*:

@@ -1,7 +1,6 @@
 module
 
 public import C17.Spec.IntegerConstant
-import C17.Decidable.Characters
 
 public
 instance : DecidablePred NonzeroDigit := fun _ => inferInstanceAs (Decidable (_ ∧ _))
