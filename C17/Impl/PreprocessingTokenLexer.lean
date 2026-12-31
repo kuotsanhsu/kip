@@ -25,58 +25,57 @@ def headerName : Lexer HeaderName :=
 
 end FiniteStream.Lexer
 
-/-! ## Each non-white-space character that cannot be one of the above (6.4) -/
+/-! ## The kinds, for the lexer (6.4p1) -/
 
-theorem mem_filterMap_singleton {c : Char} {ws : List (List Char)} :
-    [c] ∈ ws ↔ c ∈ ws.filterMap fun | [d] => some d | _ => none where
-  mp h := List.mem_filterMap.mpr ⟨[c], h, rfl⟩
-  mpr h := match List.mem_filterMap.mp h with
-    | ⟨[_], hw, e⟩ => Eq.subst (motive := ([·] ∈ ws)) (Option.some.inj e) hw
+/-- **DD 6.4p1, 6.4p3** `Behavior.otherCategory`: where no longer token starts, a non-white-space
+character is a token of one character, of the last kind if of no other. -/
+@[expose]
+public
+def NonWhiteSpace (c : Char) : Prop := ¬WhiteSpace c
 
 public
-theorem Punctuator.singleton_iff {c} : Punctuator [c] ↔ c ∈ singlePunctuators :=
-  mem_filterMap_singleton.trans (iff_of_eq (congrArg (c ∈ ·) (by decide +kernel)))
-
+instance : DecidablePred NonWhiteSpace := fun _ => inferInstanceAs (Decidable (¬_))
 public
-theorem Identifier.singleton_iff {c} : Identifier [c] ↔ Nondigit c where
-  mp h := match iff_concat.mp h with
-    | ⟨_, _, .inl ⟨_, hd, rfl⟩, _, e⟩ => Eq.subst (motive := Nondigit) (List.cons.inj e).1.symm hd
-    | ⟨_, _, .inr (.u ..), _, e⟩ | ⟨_, _, .inr (.U ..), _, e⟩ => nomatch (List.cons.inj e).2
-  mpr h := .nondigit [c] (.inl ⟨c, h, rfl⟩)
-
-public
-theorem PPNumber.singleton_iff {c} : PPNumber [c] ↔ Digit c where
-  mp h := match h.head with | ⟨_, rfl, .inl h⟩ => h
-  mpr h := .digit c h
+instance : CharClass NonWhiteSpace := .any _
 
 theorem HeaderName.not_singleton {c} : ¬HeaderName [c] := (go · rfl)
 where go {w} : HeaderName w → w ≠ [c]
-  | .angle s _, e | .quote s _, e =>
-    List.append_ne_nil_of_right_ne_nil s (List.cons_ne_nil _ _) (List.cons.inj e).2
+  | .angle s _, e | .quote s _, e => List.append_ne_nil_of_right_ne_nil s (List.cons_ne_nil _ _) (List.cons.inj e).2
 
-/-- Two characters around a middle are no one character. -/
-theorem append_cons_append_ne_singleton {p q : List Char} {a b c : Char} :
-    p ++ a :: (q ++ [b]) ≠ [c] :=
-  match p with
-  | [] | _ :: _ => fun e => nomatch (List.append_eq_nil_iff.mp (List.cons.inj e).2).2
+namespace PreprocessingToken
 
-theorem CharacterConstant.not_singleton {c} : ¬CharacterConstant [c] := (go · rfl)
-where go {w} : CharacterConstant w → w ≠ [c] | .mk .. => append_cons_append_ne_singleton
-
-theorem StringLiteral.not_singleton {c} : ¬StringLiteral [c] := (go · rfl)
-where go {w} : StringLiteral w → w ≠ [c] | .mk .. => append_cons_append_ne_singleton
-
-/-- The characters of the last kind of preprocessing token are those of `OtherChar`. -/
 public
-theorem OtherChar.iff {c} : OtherChar c ↔ ¬WhiteSpace c ∧ ¬HeaderName [c] ∧ ¬Identifier [c] ∧
-    ¬PPNumber [c] ∧ ¬CharacterConstant [c] ∧ ¬StringLiteral [c] ∧ ¬Punctuator [c] where
+theorem of_word {header w} : Token.Word w → PreprocessingToken header w
+  | .inl h                        => .identifier         w h
+  | .inr $ .inl h                 => .pp_number          w h
+  | .inr $ .inr $ .inl h          => .character_constant w h
+  | .inr $ .inr $ .inr $ .inl h   => .string_literal     w h
+  | .inr $ .inr $ .inr $ .inr h   => .punctuator         w h
+
+/-- Every non-white-space character is a preprocessing token on its own. -/
+public
+theorem single {header c} (hc : ¬WhiteSpace c) : PreprocessingToken header [c] :=
+  (Classical.em (Token.Word [c])).elim of_word fun h => .other c
+    ⟨hc, HeaderName.not_singleton, h ∘ .inl, h ∘ .inr ∘ .inl, h ∘ .inr ∘ .inr ∘ .inl,
+      h ∘ .inr ∘ .inr ∘ .inr ∘ .inl, h ∘ .inr ∘ .inr ∘ .inr ∘ .inr⟩
+
+public
+theorem iff_word {header w} :
+    PreprocessingToken header w ↔ (header ∧ HeaderName w) ∨ Token.Word w ∨ Single NonWhiteSpace w where
   mp
-    | ⟨hw, hn, hd, hp⟩ => ⟨hw, HeaderName.not_singleton, hn ∘ Identifier.singleton_iff.mp,
-      hd ∘ PPNumber.singleton_iff.mp, CharacterConstant.not_singleton,
-      StringLiteral.not_singleton, hp ∘ Punctuator.singleton_iff.mp⟩
+    | .header_name        _ h hb  => .inl ⟨hb, h⟩
+    | .identifier         _ h     => .inr $ .inl $ .inl h
+    | .pp_number          _ h     => .inr $ .inl $ .inr $ .inl h
+    | .character_constant _ h     => .inr $ .inl $ .inr $ .inr $ .inl h
+    | .string_literal     _ h     => .inr $ .inl $ .inr $ .inr $ .inr $ .inl h
+    | .punctuator         _ h     => .inr $ .inl $ .inr $ .inr $ .inr $ .inr h
+    | .other              c ⟨h, _⟩ => .inr $ .inr ⟨c, h, rfl⟩
   mpr
-    | ⟨hw, _, hi, hn, _, _, hp⟩ => ⟨hw, hi ∘ Identifier.singleton_iff.mpr,
-      hn ∘ PPNumber.singleton_iff.mpr, hp ∘ Punctuator.singleton_iff.mpr⟩
+    | .inl ⟨hb, h⟩           => .header_name w h hb
+    | .inr $ .inl h          => of_word h
+    | .inr $ .inr ⟨_, h, e⟩  => e ▸ single h
+
+end PreprocessingToken
 
 /-! ## Preprocessing tokens (6.4) -/
 
@@ -102,47 +101,11 @@ def nonOther : Lexer Token.Word where
   first_ok _ := CharSet.mem_univ _
   follow_ok _ _ _ _ _ := CharSet.mem_univ _
 
-public
-theorem lang_false {w} : (orFallback nonOther OtherChar).Lang w ↔ PreprocessingToken false w where
-  mp
-    | .inl $ .inl $ .inl h        => .identifier         w h
-    | .inl $ .inl $ .inr $ .inl h => .character_constant w h
-    | .inl $ .inl $ .inr $ .inr h => .string_literal     w h
-    | .inl $ .inr $ .inl h        => .pp_number          w h
-    | .inl $ .inr $ .inr h        => .punctuator         w h
-    | .inr $ ⟨c, h, e⟩            => e.symm.subst $ .other c $ OtherChar.iff.mp h
-  mpr
-    | .identifier         _ h => .inl $ .inl $ .inl h
-    | .character_constant _ h => .inl $ .inl $ .inr $ .inl h
-    | .string_literal     _ h => .inl $ .inl $ .inr $ .inr h
-    | .pp_number          _ h => .inl $ .inr $ .inl h
-    | .punctuator         _ h => .inl $ .inr $ .inr h
-    | .other              c h => .inr ⟨c, OtherChar.iff.mpr h, rfl⟩
-
-/-- The tokens other than header names: `nonOther`, or else one `OtherChar`. -/
+/-- The tokens other than header names: `nonOther`, or else one character. -/
 @[expose, inline]
 public
 def withoutHeader : Lexer (PreprocessingToken false) :=
-  (orFallback nonOther OtherChar).subst fun _ => lang_false
-
-public
-theorem lang_true {w} : (longest headerName withoutHeader).Lang w ↔ PreprocessingToken true w where
-  mp
-    | .inl h                         => .header_name        w h rfl
-    | .inr $ .identifier         w h => .identifier         w h
-    | .inr $ .pp_number          w h => .pp_number          w h
-    | .inr $ .character_constant w h => .character_constant w h
-    | .inr $ .string_literal     w h => .string_literal     w h
-    | .inr $ .punctuator         w h => .punctuator         w h
-    | .inr $ .other              c h => .other              c h
-  mpr
-    | .header_name      _ h _ => .inl h
-    | .identifier         w h => .inr $ .identifier w h
-    | .pp_number          w h => .inr $ .pp_number w h
-    | .character_constant w h => .inr $ .character_constant w h
-    | .string_literal     w h => .inr $ .string_literal w h
-    | .punctuator         w h => .inr $ .punctuator w h
-    | .other              c h => .inr $ .other c h
+  (orFallback nonOther NonWhiteSpace).subst fun _ => (PreprocessingToken.iff_word.trans (by simp)).symm
 
 /-- Header names and the other tokens, by longest match.
 
@@ -151,7 +114,8 @@ header name. -/
 @[expose, inline]
 public
 def withHeader : Lexer (PreprocessingToken true) :=
-  (longest headerName withoutHeader).subst fun _ => lang_true
+  (longest headerName withoutHeader).subst fun _ =>
+    (or_congr_right PreprocessingToken.iff_word).trans $ (by simp : _ ↔ _).trans PreprocessingToken.iff_word.symm
 
 end FiniteStream.Lexer.preprocessingToken
 
@@ -188,10 +152,10 @@ def withHeaderCold : Option (Lexeme (PreprocessingToken true) origin) :=
 /-- Past its first character `c`, `withoutHeader` is `step`, or else `c` alone. -/
 public
 theorem withoutHeader_runN_eq : next? origin = some (c, t) →
-    withoutHeader.runN origin 0 = (step 0 c t <|> if OtherChar c then some (t, 1) else none) :=
+    withoutHeader.runN origin 0 = (step 0 c t <|> if NonWhiteSpace c then some (t, 1) else none) :=
   congrArg fun o : Option (Char × ρ) =>
     (o >>= (step 0).uncurry) <|>
-    (o >>= fun (c, t) => if OtherChar c then some (t, 1) else none)
+    (o >>= fun (c, t) => if NonWhiteSpace c then some (t, 1) else none)
 
 /-- `lexeme?` for a caller that has read the first character, `c`, with `t` after it. Without
 header names, it goes straight to `step`. -/

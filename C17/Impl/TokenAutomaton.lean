@@ -201,11 +201,10 @@ def automaton : Automaton State where
 
 /-! ## What each state has read -/
 
-/-- Every kind but header names and the last. Identifiers, character constants and string literals
-can start alike, as can pp-numbers and punctuators; no two kinds from different groups can. -/
+/-- Every kind of preprocessing token but header names and the last. -/
 public
 abbrev Word (w : List Char) : Prop :=
-  (Identifier w ∨ CharacterConstant w ∨ StringLiteral w) ∨ (PPNumber w ∨ Punctuator w)
+  Identifier w ∨ PPNumber w ∨ CharacterConstant w ∨ StringLiteral w ∨ Punctuator w
 
 /-- The states that have read an identifier. -/
 def isId : State → Bool | .id | .u | .u8 | .ul => true | _ => false
@@ -298,7 +297,7 @@ section
 
 variable {B L P : List Char → Prop} {u : List Char} {c d : Char} {r : State}
 
-theorem Word.punctuator (h : u ∈ punctuatorWords) : Word u := .inr $ .inr $ Punctuator.iff_mem.mpr h
+theorem Word.punctuator (h : u ∈ punctuatorWords) : Word u := .inr $ .inr $ .inr $ .inr $ Punctuator.iff_mem.mpr h
 
 theorem mem_snoc {ws : List (List Char)} (hc : c = d) (h : u ++ [d] ∈ ws := by decide) : u ++ [c] ∈ ws :=
   hc ▸ h
@@ -365,13 +364,13 @@ theorem StrPre.snoc {s x} : StrPre s → SChar x → StrPre (s ++ x)
 theorem CharPre.close : Read .ch u → Word (u ++ ['\''])
   | ⟨p, s, hs, e⟩ =>
     have : p ++ '\'' :: (s ++ ['\'']) = u ++ ['\''] := by simp [e]
-    .inl $ .inr $ .inl $ this ▸ CharacterConstant.mk p s hs
+    .inr $ .inr $ .inl $ this ▸ CharacterConstant.mk p s hs
 
 theorem StrPre.close : StrPre u → Word (u ++ ['"'])
   | ⟨p, s, hs, e⟩ =>
     have ⟨o, ho⟩ := Opt.of_word (L := Plus SChar) (w := s) $
       if hn : s = [] then .inr hn else .inl $ (Plus.iff_star' EscapeSequence.not_nil).mpr ⟨hs, hn⟩
-    .inl $ .inr $ .inr $ by simpa [e, ho] using StringLiteral.mk p o
+    .inr $ .inr $ .inr $ .inl $ by simpa [e, ho] using StringLiteral.mk p o
 
 theorem Read.identifier : ∀ {q : State} {u : List Char}, Read q u → isId q → Identifier u
   | .id, _, h, _ => h
@@ -469,7 +468,7 @@ theorem read_step : ∀ {q : State} {u : List Char}, Read q u → step q c = som
   | .dot2,  _, rfl | .pctCP, _, rfl | .hash, _, rfl | .colon, _, rfl => .ite (Word.snoc ·) nofun
 
 theorem Read.word : ∀ {q : State} {u : List Char}, Read q u → accept q → Word u
-  | .id,  _, h, _ | .u, _, h, _ | .u8, _, h, _ | .ul, _, h, _ => .inl $ .inl $ h.identifier rfl
+  | .id,  _, h, _ | .u, _, h, _ | .u8, _, h, _ | .ul, _, h, _ => .inl $ h.identifier rfl
   | .num, _, h, _ | .numE, _, h, _ => .inr $ .inl $ h.ppNumber rfl
   | .done, _, h, _ => h
   | .eqOnly, u, h, _ => .punctuator $ (show ∀ w ∈ eqWords, w ∈ punctuatorWords by decide) u h
@@ -615,12 +614,12 @@ theorem isNum_number : ∀ {w}, PPNumber w → (w.foldlM step .start).any isNum
   | _, .tail_dot _ h => any_append (isNum_number h) (isNum_step $ .inl $ .inr rfl)
 
 theorem reads_word : Word w → automaton.Lang .start w
-  | .inl $ .inl h => any_mono (fun | .id, _ | .u, _ | .u8, _ | .ul, _ => rfl) (isId_identifier h)
-  | .inl $ .inr $ .inl $ .mk p s hs =>
+  | .inl h => any_mono (fun | .id, _ | .u, _ | .u8, _ | .ul, _ => rfl) (isId_identifier h)
+  | .inr $ .inr $ .inl $ .mk p s hs =>
     have hp : (p ++ ['\'']).foldlM step .start = some .ch0 := match p with
       | none | some ⟨_, .inl rfl⟩ | some ⟨_, .inr $ .inl rfl⟩ | some ⟨_, .inr $ .inr rfl⟩ => rfl
     any_of (List.append_cons _ '\'' _ ▸ foldlM_trans hp (foldlM_trans (foldlM_cChars hs) rfl)) (r := .done) rfl
-  | .inl $ .inr $ .inr $ .mk p s =>
+  | .inr $ .inr $ .inr $ .inl $ .mk p s =>
     have hp : (p ++ ['"']).foldlM step .start = some .str := match p with
       | none | some ⟨_, .u8⟩ | some ⟨_, .u⟩ | some ⟨_, .U⟩ | some ⟨_, .L⟩ => rfl
     have hs : (s : List Char).foldlM step .str = some .str := match s with
@@ -628,7 +627,7 @@ theorem reads_word : Word w → automaton.Lang .start w
       | some ⟨_, hs⟩ => foldlM_sChars hs
     any_of (List.append_cons _ '"' _ ▸ foldlM_trans hp (foldlM_trans hs rfl)) (r := .done) rfl
   | .inr $ .inl h => any_mono (fun | .num, _ | .numE, _ => rfl) (isNum_number h)
-  | .inr $ .inr h =>
+  | .inr $ .inr $ .inr $ .inr h =>
     (show ∀ w ∈ punctuatorWords, (w.foldlM step .start).any accept by decide +kernel) w (Punctuator.iff_mem.mp h)
 
 /-- **The automaton reads the preprocessing tokens of §6.4p1**, header names and single other

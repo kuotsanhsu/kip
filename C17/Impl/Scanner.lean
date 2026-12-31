@@ -54,7 +54,7 @@ def AnyChar (_ : Char) : Prop := True
 public
 instance : DecidablePred AnyChar := fun _ => inferInstanceAs (Decidable True)
 public
-instance : CharClass AnyChar := ⟨CharSet.univ, fun c _ => CharSet.mem_univ c⟩
+instance : CharClass AnyChar := .any _
 
 namespace FiniteStream.Lexer
 

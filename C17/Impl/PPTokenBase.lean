@@ -36,22 +36,6 @@ def SPlain (c : Char) : Prop := c ≠ '"' ∧ c ≠ '\\' ∧ c ≠ '\n'
 public
 def CharPrefix (c : Char) : Prop := c = 'L' ∨ c = 'u' ∨ c = 'U'
 
-/-- The punctuators of one character. -/
-@[expose]
-public
-def singlePunctuators : List Char := [
-  '[', ']', '(', ')', '{', '}', '.', '&', '*', '+', '-', '~', '!', '/', '%', '<', '>', '^', '|',
-  '?', ':', ';', '=', ',', '#'
-]
-
-/-- A non-white-space character that is no one-character token of another kind: by `other_iff`, the
-characters of the last kind of preprocessing token.
-
-**DD 6.4p1, 6.4p3** `Behavior.otherCategory`. -/
-@[expose]
-public
-def OtherChar (c : Char) : Prop := ¬WhiteSpace c ∧ ¬Nondigit c ∧ ¬Digit c ∧ c ∉ singlePunctuators
-
 public section
 
 @[inline]
@@ -86,31 +70,6 @@ instance : CharClass QChar where
   mem c h := by char_ranges c [QChar]
 
 end
-
-/-- The ranges of `OtherChar`, the non-ASCII characters first. -/
-@[expose]
-public
-def OtherChar.ranges : CharSet :=
-  [('\x7F', Char.maxValue), ('\x00', '\x08'), ('\x0D', '\x1F'), ('"', '"'), ('$', '$'),
-    ('\'', '\''), ('@', '@'), ('\\', '\\'), ('`', '`')]
-
-/-- `OtherChar` is exactly its ranges, so it is decided by them: below 128 character by character,
-above by arithmetic on code points. -/
-public
-theorem OtherChar.iff_mem {c} : OtherChar c ↔ OtherChar.ranges.Mem c :=
-  if h : c.toNat < 128 then
-    Eq.subst (motive := fun d => OtherChar d ↔ OtherChar.ranges.Mem d) (Char.ofNat_toNat c)
-      ((by decide +kernel : ∀ n : Fin 128, (¬WhiteSpace (Char.ofNat n) ∧ ¬Nondigit (Char.ofNat n) ∧
-        ¬Digit (Char.ofNat n) ∧ Char.ofNat n ∉ singlePunctuators) ↔
-          OtherChar.ranges.Mem (Char.ofNat n)) ⟨c.toNat, h⟩)
-  else by
-    char_ranges c [OtherChar, OtherChar.ranges, WhiteSpace.iff, Nondigit, Digit, singlePunctuators]
-
-public
-instance : DecidablePred OtherChar := fun _ => decidable_of_iff' _ OtherChar.iff_mem
-
-public
-instance : CharClass OtherChar := ⟨OtherChar.ranges, fun _ => OtherChar.iff_mem.mp⟩
 
 /-- Digits need no escape. -/
 public

@@ -4,15 +4,6 @@ public import C17.Impl.PreprocessingTokenLexer
 
 /-! # Lexing preprocessing tokens never gets stuck -/
 
-/-- Every non-white-space character is a preprocessing token on its own or starts a longer one. -/
-public
-theorem PreprocessingToken.single {header c} (hc : ¬WhiteSpace c) :
-    PreprocessingToken header [c] :=
-  if h₁ : Nondigit c then .identifier _ (Identifier.singleton_iff.mpr h₁)
-  else if h₂ : Digit c then .pp_number _ (PPNumber.singleton_iff.mpr h₂)
-  else if h₃ : c ∈ singlePunctuators then .punctuator _ (Punctuator.singleton_iff.mpr h₃)
-  else .other c $ OtherChar.iff.mp ⟨hc, h₁, h₂, h₃⟩
-
 namespace FiniteStream.Lexer.preprocessingToken
 
 variable {ρ : Type} [FiniteStream ρ Char]

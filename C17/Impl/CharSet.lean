@@ -112,6 +112,10 @@ abbrev CharClass.two (a b : Char) : CharClass (fun c => c = a ∨ c = b) where
     | _, .inl rfl => ⟨_, .head _, a.le_refl, a.le_refl⟩
     | _, .inr rfl => ⟨_, .tail _ (.head []), b.le_refl, b.le_refl⟩
 
+/-- A class whose lexers need no ranges: all characters. -/
+public
+abbrev CharClass.any (p : Char → Prop) : CharClass p := ⟨.univ, fun c _ => CharSet.mem_univ c⟩
+
 /-- A member of a class is none of the characters its ranges leave out. -/
 public
 theorem CharClass.ne {p : Char → Prop} [CharClass p] {c d : Char} (h : p c)
