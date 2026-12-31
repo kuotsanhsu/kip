@@ -74,7 +74,6 @@ theorem any_eq (t : Lexeme L origin) (f : γ → Bool) : t.any f = t.text.any f 
   (FiniteStream.any_eq origin f t.offset).trans (congrArg (List.any · f) (FiniteStream.read_eq ..))
 
 /-- Lexemes are unique: `L` and `origin` determine the offset. -/
-public
 theorem offset_eq (t u : Lexeme L origin) : t.offset = u.offset :=
   Nat.le_antisymm (u.le_offset t.offset_le t.take_offset) (t.le_offset u.offset_le u.take_offset)
 
@@ -99,7 +98,6 @@ namespace StepRel
 
 variable {s t : ρ} {m n : Nat}
 
-public
 theorem drop_eq (h : StepRel s m t n) : (toList s).drop (n - m) = toList t :=
   h.eq.rec (toList_drop s (n - m)).symm
 
@@ -256,12 +254,10 @@ variable {p : Char → Prop} [DecidablePred p] [CharClass p] {ρ : Type} [Finite
   {s t : ρ} {c : Char} {n : Nat}
 
 /-- `sat p` reads a character of `p`. -/
-public
 theorem sat.runN_eq_some (h : next? s = some (c, t)) (hc : p c) : (sat p).runN s n = some (t, n + 1) :=
   Option.bind_eq_some_iff.mpr ⟨_, h, ite_eq_left hc⟩
 
 /-- `sat p` reads nothing at a character not of `p`. -/
-public
 theorem sat.runN_eq_none (h : next? s = some (c, t)) (hc : ¬p c) : (sat p).runN s n = none :=
   Option.bind_eq_none_iff.mpr fun _ e => Option.some.inj (h.symm.trans e) ▸ ite_eq_right hc
 
@@ -487,7 +483,6 @@ decreasing_by
   · exact hg.elim fun g ⟨hn, e⟩ => g.shorter hn ((e s n).symm.trans _hg)
 
 /-- A lexer finds nothing before a character none of its words starts with. -/
-public
 theorem runN_eq_none_of_not_first {L} (g : Lexer L) (hn : g.nullable = false) {s t : ρ} {c : Char}
     {n : Nat} (hnext : next? s = some (c, t)) (hc : ¬g.first.Mem c) : g.runN s n = none :=
   match _hg : g.runN s n, g.munch s n with
@@ -497,7 +492,6 @@ theorem runN_eq_none_of_not_first {L} (g : Lexer L) (hn : g.nullable = false) {s
     | ⟨_ :: _, hp, e⟩ => nomatch hc ((List.cons.inj ((toList_of_next? hnext).symm.trans e)).left ▸ g.first_ok hp)
 
 /-- A lexer with no empty word finds nothing at the end of the input. -/
-public
 theorem runN_eq_none_of_eof {L} (f : Lexer L) (hn : f.nullable = false) {s : ρ} {n : Nat}
     (hnext : next? s = none) : f.runN s n = none :=
   match hg : f.runN s n with

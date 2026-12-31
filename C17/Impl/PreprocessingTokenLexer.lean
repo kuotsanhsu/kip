@@ -40,7 +40,6 @@ instance : CharClass NonWhiteSpace := .any _
 
 namespace PreprocessingToken
 
-public
 theorem of_word {header w} : Token.Word w → PreprocessingToken header w
   | .inl h                        => .identifier         w h
   | .inr $ .inl h                 => .pp_number          w h

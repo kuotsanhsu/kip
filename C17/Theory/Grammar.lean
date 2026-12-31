@@ -12,10 +12,8 @@ namespace Star
 
 variable {γ} {L L' : List γ → Prop}
 
-public
 theorem single {w} (h : L w) : Star L w := w.append_nil.subst (cons w [] h nil)
 
-public
 theorem append {u v} : Star L u → Star L v → Star L (u ++ v)
   | nil, h => h
   | cons a b ha hb, h => (List.append_assoc ..).symm.subst (cons a (b ++ v) ha (append hb h))
@@ -23,12 +21,10 @@ theorem append {u v} : Star L u → Star L v → Star L (u ++ v)
 public
 theorem snoc {v w} (hv : Star L v) (hw : L w) : Star L (v ++ w) := append hv (single hw)
 
-public
 theorem flatten (h : ∀ w, L w → Star L' w) {w} : Star L w → Star L' w
   | nil => nil
   | cons u v hu hv => append (h u hu) (flatten h hv)
 
-public
 theorem mono (h : ∀ {w}, L w → L' w) {w} : Star L w → Star L' w := flatten fun _ => single ∘ h
 
 public
@@ -64,7 +60,6 @@ theorem single_iff {p : γ → Prop} {w} : Star (Single p) w ↔ ∀ c ∈ w, p 
 
 /-- With no empty word in `L`, the nonempty words of `Star L` are a word of `L` then words of
 `L`. -/
-public
 theorem cons_iff (hn : ¬L []) {w} : (Star L w ∧ w ≠ []) ↔ Concat L (Star L) w where
   mp | ⟨h, hw⟩ => uncons h hw
   mpr
@@ -124,7 +119,6 @@ namespace Plus
 
 variable {γ} {L : List γ → Prop} {w : List γ}
 
-public
 theorem iff_star : Plus L w ↔ Concat L (Star L) w where
   mp := rec (fun _ => .base) fun _ _ _ hw ih => ih.snoc hw
   mpr := Concat.foldl single tail

@@ -115,7 +115,6 @@ theorem runN_eq (q : σ) (s : ρ) (n : Nat) :
   next ha => rw [loop_eq, Bool.not_eq_true _ |>.mp ha]
 
 /-- **Longest match, once and for all.** -/
-public
 theorem run (q : σ) (s : ρ) (n : Nat) : Run (m.Lang q) s n (m.runN q s n) := by
   rw [runN_eq, runPlus]
   match h : next? s with

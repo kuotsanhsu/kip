@@ -24,7 +24,6 @@ public
 theorem max_none (h : MaxMunch L l none) (hp : L p) (e : l = p ++ r) : False :=
   match h.max _ _ hp e with | ⟨_, h, _⟩ => nomatch h
 
-public
 theorem suffix (h : MaxMunch L l (some r)) : r <:+ l :=
   match h.sound_some with | ⟨p, _, e⟩ => ⟨p, e.symm⟩
 

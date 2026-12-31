@@ -24,7 +24,6 @@ namespace Small
 public
 def usize (a : Small) : USize := USize.ofNatLT a.bytes.size a.small
 
-public
 theorem toNat_usize (a : Small) : a.usize.toNat = a.bytes.size := USize.toNat_ofNatLT
 
 public
