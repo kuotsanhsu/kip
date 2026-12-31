@@ -11,7 +11,7 @@ that starts no character), then read as one pull-based stream:
 
 * phase 1: `Utf8.Cursor` decodes characters, and `Trigraphs` replaces trigraph sequences;
 * phase 2: `Splices` deletes backslash–new-line pairs;
-* phase 3: `FiniteStream.step` reads white space, then a comment or a preprocessing token; over
+* phase 3: `FiniteStream.Phase3` reads white space, then a comment or a preprocessing token; over
   these streams it runs as the proved fast path of `C17.Impl.FastPath`.
 
 Every layer's positions are the layer below's, down to the byte offset in the file
