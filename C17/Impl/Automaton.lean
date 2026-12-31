@@ -50,6 +50,13 @@ theorem Run.unique : ∀ {o o'}, Run L s n o → Run L s n o' → o = o'
 
 namespace Automaton
 
+theorem map_or_bif {a : Bool} : ∀ o : Option (ρ × Nat), (o <|> bif a then some (s, n) else none).map (toList ∘ Prod.fst) =
+    (o.map (toList ∘ Prod.fst)).or (bif a then some (toList s) else none) :=
+  match a with | true | false => fun | none | some _ => rfl
+
+theorem steps_cond {a : Bool} {t : ρ} {k : Nat} : (bif a then some (s, n) else none) = some (t, k) → StepRel s n t k :=
+  a.rec nofun fun | rfl => StepRel.refl
+
 variable {σ : Type} (m : Automaton σ)
 
 /-- The words read from `q` to a state that accepts. -/
@@ -136,8 +143,8 @@ theorem run (q : σ) (s : ρ) (n : Nat) : Run (m.Lang q) s n (m.runN q s n) := b
   | none =>
     show Run _ s n (none <|> _)
     exact {
-      munch := by rw [Trie.map_or_bif, next?_eq_none.mp h]; exact .nil .rfl
-      steps := Trie.steps_cond
+      munch := by rw [map_or_bif, next?_eq_none.mp h]; exact .nil .rfl
+      steps := steps_cond
     }
   | some (c, t) =>
     show Run _ s n ((m.step q c >>= _) <|> _)
@@ -146,18 +153,18 @@ theorem run (q : σ) (s : ρ) (n : Nat) : Run (m.Lang q) s n (m.runN q s n) := b
       show Run _ s n (none <|> _)
       exact {
         munch := by
-          rw [Trie.map_or_bif, toList_of_next? h]
+          rw [map_or_bif, toList_of_next? h]
           exact MaxMunch.empty.cons (fun _ => by simp [Lang, hr]) .rfl
-        steps := Trie.steps_cond
+        steps := steps_cond
       }
     | some r =>
       show Run _ s n (m.runN r t (n + 1) <|> _)
       exact {
         munch := by
-          rw [Trie.map_or_bif, toList_of_next? h]
+          rw [map_or_bif, toList_of_next? h]
           exact (run r t (n + 1)).munch.cons (fun _ => by simp [Lang, hr]) .rfl
         steps := match m.runN r t (n + 1), run r t (n + 1) with
-          | none, _ => Trie.steps_cond
+          | none, _ => steps_cond
           | some _, ih => (StepRel.step h n).trans ∘ ih.steps
       }
 termination_by (toList s).length

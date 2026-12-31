@@ -19,7 +19,6 @@ import C17.Impl.PreprocessingTokenLexer
 import C17.Impl.Scan
 import C17.Impl.Scanner
 import C17.Impl.Splice
-import C17.Impl.Trie
 import C17.Impl.Trigraph
 import C17.Impl.Utf8
 

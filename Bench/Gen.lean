@@ -101,9 +101,9 @@ def solos : Array String := #["[", "]", "(", ")", "{", "}", "~", ",", ";"]
 def shortPuncts : Array String :=
   #["+", "-", "*", "&", "!", "=", "^", "|", ":", "#", "%", ">", "->", "++", "--", "&&", "||", "##",
     "+=", "-=", "*=", "%=", "&=", "^=", "|=", "==", "!=", ">=", ":>", "%>"]
-/-- Punctuators that the fast path reads with the verified trie: their second character could go on
+/-- Punctuators that the fast path leaves to the verified lexers: their second character could go on
 (`Plain.isPunctCont`), and they are no `isPunct2Max`. -/
-def triePuncts : Array String := #[">>=", ">>", "%:", "%:%:"]
+def longPuncts : Array String := #[">>=", ">>", "%:", "%:%:"]
 def trigraphs : Array String := #["??=", "??(", "??)", "??<", "??>", "??!", "??'", "??-", "??/"]
 
 def randWord (chars : Array Char) (lo hi : Nat) : Gen String := do
@@ -205,8 +205,6 @@ def families : Array Family := #[
     fill n do emit (← pick solos)⟩,
   ⟨"fast_punct", "punctuators of one or two bytes", fun n => fill n do
     emit (← pick shortPuncts); emitChar ' '⟩,
-  ⟨"fast_trie", "punctuators read by the trie: `>>`, `>>=`, `%:`, `%:%:`", fun n => fill n do
-    emit (← pick triePuncts); emitChar ' '⟩,
   ⟨"fast_line_comment", "line comments of plain bytes", fun n => fill n do
     emit s!"// {← plainText 0 80}\n"⟩,
   ⟨"fast_block_comment", "block comments of plain bytes, with stars", fun n => fill n do
@@ -215,6 +213,8 @@ def families : Array Family := #[
     fill n do
       emit (← randOf " \t\n\x0B\x0C" 1 40); emitChar 'x'⟩,
   -- Fast path, then the verified lexers again.
+  ⟨"bail_punct", "punctuators that go on past what the fast path reads: `>>`, `>>=`, `%:`, `%:%:`", fun n =>
+    fill n do emit (← pick longPuncts); emitChar ' '⟩,
   ⟨"bail_ident_q", "identifiers right before `?` (not a trigraph)", fun n => fill n do
     emit s!"{← ident}? "⟩,
   ⟨"bail_ident_utf8", "identifiers right before a non-ASCII character", fun n => fill n do

@@ -260,7 +260,7 @@ tracepoints of `spaceFastK` and `elementSubK` report it. -/
 inductive Route where
   | space | spaceModel
   | ident | identModel | number | numberModel | string | stringModel | char | charModel
-  | solo | punct1 | punct2 | punctTrie | punctModel
+  | solo | punct1 | punct2 | punctModel
   | lineComment | lineCommentModel | blockComment | blockCommentModel | slashModel
   | dot | dotModel | lt | ltModel | model
 
@@ -341,18 +341,6 @@ theorem number_munch {header} (c : Utf8.Cursor s) (hlt : c.pos.toNat < s.bytes.s
       let ⟨h12, h3⟩ := Bool.and_eq_true_iff.mp hb
       let ⟨h1, h2⟩ := Bool.and_eq_true_iff.mp h12
       PreprocessingToken.number_stop fa.1 (Plain.not_number b h1 (by simp [hq]) h2 h3)) h
-
-/-- From a punctuator's first byte, the longest punctuator is the longest preprocessing token. -/
-theorem punct_munch {header} (c : Utf8.Cursor s) (hlt : c.pos.toNat < s.bytes.size)
-    (ha : Plain.isPunct (byte c hlt)) (t : Lexeme Punctuator (ofCursor c)) :
-    MaxMunch (PreprocessingToken header) (toList (ofCursor c)) (some (toList t.after)) :=
-  have fa := Plain.punct _ ha
-  have e := toList_plain c hlt (Plain.plain_of_punct _ ha)
-  t.longest.mono (fun
-    | [], _, _, hw => (PreprocessingToken.not_nil hw).elim
-    | _ :: _, _, e', hw => match List.cons.inj (e.symm.trans e') with
-        | ⟨rfl, _⟩ => PreprocessingToken.punctuator_of fa.1 hw)
-    fun w hw => .punctuator w hw
 
 /-- A punctuator that no punctuator continues is the longest preprocessing token. -/
 theorem solo_munch {header} (c : Utf8.Cursor s) (hlt : c.pos.toNat < s.bytes.size)
@@ -659,7 +647,7 @@ def elementSubK {α : Type} (header : Bool) (p : Phase2 s)
       have fa := Plain.punct _ (Plain.solo _ hs).1
       k .solo $ mkPP p hlt hp fa.2 (lexemeSpan p (c.ascii hlt (Plain.lt_of_plain _ hp)) 1
         ⟨_, Span.step c hlt hp, rfl⟩ (solo_munch c hlt hs))
-    -- Another punctuator: one byte, two, or else the trie.
+    -- Another punctuator: one byte, two, or else the verified lexers.
     else if ha : Plain.isPunct a then
       have fa := Plain.punct _ ha; have hp := Plain.plain_of_punct _ ha
       let c₁ := c.ascii hlt (Plain.lt_of_plain _ hp)
@@ -674,9 +662,7 @@ def elementSubK {α : Type} (header : Bool) (p : Phase2 s)
           k .punct2 $ mkPP p hlt hp fa.2 (lexemeSpan p c₂ 2
             ⟨_, (Span.step c hlt hp).trans (Span.step c₁ h1lt hbp), rfl⟩
             (punct2_munch c hlt ha h1lt h2))
-        else match Lexer.punctuator.lexeme? p with
-          | some t => k .punctTrie $ mkPP p hlt hp fa.2 ⟨t.toPos, punct_munch c hlt ha t⟩
-          | none => k .punctModel ⟨element? header p, rfl⟩
+        else k .punctModel ⟨element? header p, rfl⟩
       else k .punct1 $ mkPP p hlt hp fa.2 (lexemeSpan p c₁ 1 ⟨_, Span.step c hlt hp, rfl⟩
         (punct1_munch c hlt ha (.inl h1)))
     -- `/`: a line comment, a block comment, or else the verified lexers.

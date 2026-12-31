@@ -3,7 +3,7 @@ module
 public import C17.Theory.MaxMunch
 public import C17.Impl.CharSet
 public import C17.Impl.FiniteStream
-public import C17.Impl.Trie
+public import C17.Data.Option
 
 /-! # Verified lexers
 
@@ -184,100 +184,6 @@ theorem iterateN_unique {f : ρ → Nat → Option (ρ × Nat)} {hf} (r : ρ →
        _ = r s n := h s n)
 
 end
-
-/-! ## Words of a trie -/
-
-namespace Trie
-
-variable {ρ : Type} [FiniteStream ρ Char]
-
-/-- The longest prefix of `s` in `t`, adding the characters read to `n`. Not tail recursive: meant
-for short words. -/
-@[specialize]
-public
-def runN (s : ρ) (n : Nat) (t : Trie) : Option (ρ × Nat) :=
-  letI o : Option (ρ × Nat) := bif t.accept then some (s, n) else none
-  match t.children with
-  | [] => o
-  | cs => (
-    match _h : next? s with
-    | none => none
-    | some (c, s) => cs.lookup c >>= runN s (n + 1)
-   ) <|> o
-termination_by (toList s).length
-decreasing_by exact length_lt _h
-
-public
-theorem map_or_bif {a : Bool} {s : ρ} {n : Nat} : ∀ o : Option (ρ × Nat),
-    (o <|> bif a then some (s, n) else none).map (toList ∘ Prod.fst) =
-      (o.map (toList ∘ Prod.fst)).or (bif a then some (toList s) else none) :=
-  match a with | true | false => fun | none | some _ => rfl
-
-public
-theorem munch_runN (t : Trie) (s : ρ) (n : Nat) :
-    MaxMunch (t.contains · = true) (toList s) ((runN s n t).map (toList ∘ Prod.fst)) := by
-  fun_induction runN s n t with
-  | case1 t s _ hcs ha => exact {
-      sound _ | rfl => ⟨[], ha, rfl⟩
-      max | [], _, _, e => ⟨_, rfl, [], e⟩
-          | _ :: _, _, h, _ => by simp [Trie.contains, Trie.next, hcs] at h
-    }
-  | case2 t s _ hcs ha => exact {
-      sound := nofun
-      max | [], _, h, _ => nomatch h.symm.trans ha
-          | _ :: _, _, h, _ => by simp [Trie.contains, Trie.next, hcs] at h
-    }
-  | case3 s n t body ih =>
-    rw [map_or_bif]
-    split
-    next h =>
-      rw [next?_eq_none.mp h]
-      exact MaxMunch.nil .rfl
-    next c s' h =>
-      rw [toList_of_next? h]
-      exact match hl : t.children.lookup c with
-      | some t' => (ih c s' h t').cons (fun _ => by simp [Trie.contains, Trie.next, hl]) .rfl
-      | none => MaxMunch.empty.cons (fun _ => by simp [Trie.contains, Trie.next, hl]) .rfl
-
-/-- From a trie without the empty word, the run is its child's at the first character. -/
-public
-theorem runN_of_next? {t : Trie} (ha : t.accept = false) {s s' : ρ} {c : Char} {n : Nat}
-    (h : next? s = some (c, s')) : runN s n t = t.next c >>= runN s' (n + 1) := by
-  fun_cases runN s n t with
-  | case1 _ ha' => nomatch ha.symm.trans ha'
-  | case2 hcs _ => simp [Trie.next, hcs]
-  | case3 =>
-    split
-    next h' => nomatch h'.symm.trans h
-    next c' s'' h' =>
-      cases Option.some.inj (h'.symm.trans h)
-      rw [ha]
-      exact Option.orElse_eq_or.trans Option.or_none
-
-public
-theorem steps_cond {a : Bool} {s u : ρ} {n m : Nat} :
-    (bif a then some (s, n) else none) = some (u, m) → StepRel s n u m :=
-  a.rec nofun fun | rfl => StepRel.refl
-
-public
-theorem steps_runN (t : Trie) (s : ρ) (n : Nat) {u m} :
-    runN s n t = some (u, m) → StepRel s n u m := by
-  fun_induction runN s n t with
-  | case1 => exact fun | rfl => StepRel.refl
-  | case2 => nofun
-  | case3 s n t body ih =>
-    split
-    next => exact steps_cond
-    next c s' h =>
-      match ho : t.children.lookup c >>= runN s' (n + 1) with
-      | none => exact steps_cond
-      | some p =>
-        intro hr
-        rcases Option.bind_eq_some_iff.mp ho with ⟨t', _, hr'⟩
-        cases Option.some.inj hr
-        exact (StepRel.step h n).trans (ih c s' h t' hr')
-
-end Trie
 
 /-! ## Lexers -/
 
@@ -750,26 +656,6 @@ def orFallback (f : Lexer L₁) (p : Char → Prop) [DecidablePred p] [CharClass
     | some _ => match hs : (sat p).runN s n with
       | none => rfl
       | some _ => ite_eq_left $ (count_runN hs).rec (f.lt_runN hn hf)
-
-/-- The longest of the words `ws`, as in a "one of" rule, read with their trie `t`: pass a
-top-level constant for `t`, so the trie is built once. -/
-@[expose, inline]
-public
-def oneOf (ws : List (List Char)) (t : Trie := .ofList ws) (ht : .ofList ws = t := by rfl) :
-    Lexer ws.Mem where
-  runN s n := Trie.runN s n t
-  munch s n :=
-    suffices (t.contains · = true) = ws.Mem from this.rec (Trie.munch_runN t s n)
-    funext fun w => suffices t.contains w = true ↔ w ∈ ws from propext this
-    ht.rec Trie.contains_ofList
-  steps := Trie.steps_runN t
-  nullable := ws.contains []
-  first := ws.filterMap fun w => w.head?.map fun c => (c, c)
-  follow := ws.flatten.map fun c => (c, c)
-  nullable_ok := ws.elem_iff.mpr
-  first_ok {c w} h := ⟨(c, c), ws.mem_filterMap.mpr ⟨c :: w, h, rfl⟩, c.le_refl, c.le_refl⟩
-  follow_ok w c x _ h := suffices _ from ⟨(c, c), this, c.le_refl, c.le_refl⟩
-    ws.flatten.mem_map_of_mem $ ws.mem_flatten_of_mem h $ w.mem_append_right (.head x)
 
 /-! ### Lexemes and decisions -/
 

@@ -10,18 +10,6 @@ character that starts none of them is a token of the last kind. -/
 
 namespace FiniteStream.Lexer
 
-/-- The trie of the punctuators, built once. -/
-@[expose, inline]
-public
-def punctuator.trie : _root_.Trie := .ofList punctuatorWords
-
-/-- Punctuators, by the trie. Its words are spelled in characters, so that `decide` reads its first
-characters without decoding strings. -/
-@[expose, inline]
-public
-def punctuator : Lexer Punctuator :=
-  (oneOf punctuatorWords punctuator.trie).subst fun _ => Punctuator.iff_mem.symm
-
 /-- Header names (6.4.7), in either form. -/
 @[expose, inline]
 public
