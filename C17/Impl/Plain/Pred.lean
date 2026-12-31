@@ -2,9 +2,8 @@ module
 
 /-! # Plain byte predicates, for the fast path
 
-Pure `@[inline]` byte predicates and the `Fin 256` exhaustion helper `Plain.all`, split out from
-the `decide +kernel` proofs (`Plain.Classes`, `Plain.Punct`) so Lake can check those proofs in
-parallel across cores. -/
+The predicates that the readers of `C17.Impl.FastPath` run, and `Plain.all`, by which a fact is checked
+for all 256 bytes. The facts are in `Plain.Classes` and `Plain.Token`. -/
 
 namespace Plain
 

@@ -21,17 +21,6 @@ J.3.3, J.2), keywords used as other tokens (6.4.1p2, J.2), `__func__` (6.4.2.2, 
 of character constants and string literals (6.4.4.4p2, p10–11, 6.4.5p5–6, J.3.4), whether string
 literals share storage (6.4.5p7, J.1), and how header names map to sources (6.4.7p2, J.3.11). -/
 
-/-- How the standard leaves a behavior open. -/
-public
-inductive Behavior.Kind where
-  | undefined
-  | implementationDefined
-  | localeSpecific
-  | unspecified
-  | constraint
-  | deduced
-  deriving DecidableEq, Repr
-
 /-- A behavior of translation phases 1–3 left open by the standard, or deduced from it. -/
 public
 inductive Behavior where
@@ -40,8 +29,7 @@ inductive Behavior where
   UTF-8 (`Utf8.Source`), each Unicode scalar value one source character; ill-formed UTF-8 stops
   translation at the first byte that starts no character (`Utf8.validate`), with nothing replaced
   or skipped. A byte order mark is a character like any other, and end-of-line indicators are
-  `\n` alone (`\r` is a character of its own). `c17scan --bytes` reads each byte as one
-  character instead. -/
+  `\n` alone (`\r` is a character of its own). -/
   | sourceCharacters
   /-- **DD 5.1.1.2p1, phase 1; 5.2.1.1p1**: phase 1 lists the mapping of multibyte characters
   before the replacement of trigraph sequences, while 5.2.1.1p1 puts the replacement "before any
@@ -140,18 +128,6 @@ inductive Behavior where
   deriving DecidableEq, Repr
 
 namespace Behavior
-
-public
-def kind : Behavior → Kind
-  | sourceFileEnd | partialComment | partialToken | nonBasicCharacter | quoteOther | ucnInIdentifier
-  | headerNameCharacters => .undefined
-  | sourceCharacters | whiteSpaceRetained | headerContext | identifierCharacters =>
-    .implementationDefined
-  | extendedCharacters => .localeSpecific
-  | ucnShortIdentifier => .constraint
-  | whiteSpaceRuns | commentNewLines | lineCounter | otherCategory | headerOverString
-  | longestOverHeader | commentPrecedence | escapeDigits | invalidEscape | noU8CharacterConstant
-  | commentInHeaderName | trigraphOrder => .deduced
 
 /-- Where the standard says so. -/
 public
