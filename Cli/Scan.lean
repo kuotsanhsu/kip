@@ -1,5 +1,7 @@
-import Cli.Args
-import C17.Impl.Scan
+module
+
+public import Cli.Args
+public import C17.Impl.Scan
 
 /-! # `c17scan`, specified
 
@@ -8,6 +10,8 @@ The command line of `c17scan`, its raw parsed options (`Raw`), its validated mid
 functions it runs. `Main` routes a validated `Action` to `scanFile` or `validateFile`; everything
 printed is built by the pure functions `summaryLine`, `behaviorLine` and `errorLine`, which
 `C17.Example.Cli` checks. -/
+
+public section
 
 namespace C17Scan
 
@@ -171,3 +175,5 @@ def forFiles (files : Array String) (f : String → IO Bool) : IO UInt32 := do
   return if ok then 0 else 1
 
 end C17Scan
+
+end

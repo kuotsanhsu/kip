@@ -1,3 +1,5 @@
+module
+
 /-! # Command lines, declared once
 
 A command is declared as data: its name, its options, its positional arguments, the record they
@@ -17,6 +19,8 @@ does the work.
 
 A usage error is reported as `NAME: MESSAGE` and the usage line, on standard error, with exit
 status 2; an error while the command runs, as `NAME: MESSAGE` with exit status 1. -/
+
+public section
 
 namespace Cli
 
@@ -248,3 +252,5 @@ def run (args : List String) : IO UInt32 := do
 end Program
 
 end Cli
+
+end
