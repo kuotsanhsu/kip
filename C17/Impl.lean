@@ -13,8 +13,6 @@ import C17.Impl.Model
 import C17.Impl.Phases
 import C17.Impl.Plain
 import C17.Impl.PPTokenBase
-import C17.Impl.IdentNumberLexer
-import C17.Impl.LiteralLexer
 import C17.Impl.Automaton
 import C17.Impl.TokenAutomaton
 import C17.Impl.PreprocessingTokenLexer

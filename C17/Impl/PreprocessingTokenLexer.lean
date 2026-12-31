@@ -1,14 +1,41 @@
 module
 
-public import C17.Impl.IdentNumberLexer
-public import C17.Impl.LiteralLexer
 public import C17.Impl.TokenAutomaton
 
 /-! # Lexing preprocessing tokens (6.4)
 
-The lexers of each kind, put together. Header names meet the rest by longest match. The rest are
-read by one automaton (`Token.automaton`), which reads the words of them all (`Token.lang_iff`); a
+Header names meet the rest by longest match. The rest are read by one automaton (`Token.automaton`),
+which reads the words of them all (`Token.lang_iff`), so that no character is read once per kind; a
 character that starts none of them is a token of the last kind. -/
+
+namespace FiniteStream.Lexer
+
+/-- The trie of the punctuators, built once. -/
+@[expose, inline]
+public
+def punctuator.trie : _root_.Trie := .ofList punctuatorWords
+
+/-- Punctuators, by the trie. Its words are spelled in characters, so that `decide` reads its first
+characters without decoding strings. -/
+@[expose, inline]
+public
+def punctuator : Lexer Punctuator :=
+  (oneOf punctuatorWords punctuator.trie).subst fun _ => Punctuator.iff_mem.symm
+
+/-- Header names (6.4.7), in either form. -/
+@[expose, inline]
+public
+def headerName : Lexer HeaderName :=
+  (((eq '<').seq ((plus HChar).seq (eq '>'))).orElse ((eq '"').seq ((plus QChar).seq (eq '"')))).subst fun w => {
+    mp h := match w, h with
+      | _, .inl ⟨_, _, ⟨_, rfl, rfl⟩, ⟨s, _, hs, ⟨_, rfl, rfl⟩, rfl⟩, rfl⟩ => .angle s (Plus.single_iff.mpr hs)
+      | _, .inr ⟨_, _, ⟨_, rfl, rfl⟩, ⟨s, _, hs, ⟨_, rfl, rfl⟩, rfl⟩, rfl⟩ => .quote s (Plus.single_iff.mpr hs)
+    mpr
+      | .angle _ hs => .inl ⟨_, _, ⟨_, rfl, rfl⟩, ⟨_, _, Plus.single_iff.mp hs, ⟨_, rfl, rfl⟩, rfl⟩, rfl⟩
+      | .quote _ hs => .inr ⟨_, _, ⟨_, rfl, rfl⟩, ⟨_, _, Plus.single_iff.mp hs, ⟨_, rfl, rfl⟩, rfl⟩, rfl⟩
+  }
+
+end FiniteStream.Lexer
 
 /-! ## Each non-white-space character that cannot be one of the above (6.4) -/
 
@@ -31,9 +58,7 @@ theorem Identifier.singleton_iff {c} : Identifier [c] ↔ Nondigit c where
 
 public
 theorem PPNumber.singleton_iff {c} : PPNumber [c] ↔ Digit c where
-  mp h := match FiniteStream.Lexer.ppNumber.iff_concat.mp h with
-    | ⟨_, _, .inl ⟨_, hd, rfl⟩, _, e⟩ => Eq.subst (motive := Digit) (List.cons.inj e).1.symm hd
-    | ⟨_, _, .inr ⟨_, _, ⟨_, rfl, rfl⟩, ⟨_, _, rfl⟩, rfl⟩, _, e⟩ => nomatch (List.cons.inj e).2
+  mp h := match h.head with | ⟨_, rfl, .inl h⟩ => h
   mpr h := .digit c h
 
 theorem HeaderName.not_singleton {c} : ¬HeaderName [c] := (go · rfl)
@@ -75,13 +100,19 @@ public
 def step {ρ : Type} [FiniteStream ρ Char] (n : Nat) (c : Char) (t : ρ) : Option (ρ × Nat) :=
   Token.step .start c >>= (Token.automaton.runN · t (n + 1))
 
-/-- The longest match of every kind but header names and the last, run by the automaton. -/
+/-- Every kind but header names and the last, by the automaton. -/
 @[expose, inline]
 public
-def nonOther : Lexer Token.Word :=
-  let f := longest (longest identifier (longest characterConstant stringLiteral)) (longest ppNumber punctuator)
-  f.refineRunN (fun s n => next? s >>= (step n).uncurry) fun s n =>
-    Run.unique ⟨f.munch s n, f.steps s n⟩ (Token.run s n)
+def nonOther : Lexer Token.Word where
+  runN s n := next? s >>= (step n).uncurry
+  munch s n := (Token.run s n).munch
+  steps s n := (Token.run s n).steps
+  nullable := false
+  first := CharSet.univ
+  follow := CharSet.univ
+  nullable_ok := Token.lang_iff.mpr
+  first_ok _ := CharSet.mem_univ _
+  follow_ok _ _ _ _ _ := CharSet.mem_univ _
 
 public
 theorem lang_false {w} : (orFallback nonOther OtherChar).Lang w ↔ PreprocessingToken false w where

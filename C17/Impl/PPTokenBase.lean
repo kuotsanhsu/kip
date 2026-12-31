@@ -4,19 +4,7 @@ public import C17.Decidable.PreprocessingToken
 public import C17.Impl.CharactersLexer
 public import C17.Impl.Lexer
 
-/-! # Lexing preprocessing tokens (6.4): character classes and universal character names
-
-Each kind of preprocessing token gets a lexer, built from combinators, with a proof that it lexes
-the language of the grammar. Where the grammar's choices overlap (an identifier `L` against a
-character constant `L'x'`, the punctuator `.` against the pp-number `.5`), the longer match wins:
-one automaton reads every kind but header names, so that no character is read once per kind.
-
-The lexers take five modules. This one has the character classes they share and universal
-character names; `IdentNumberLexer` has identifiers, pp-numbers, punctuators and header names;
-`LiteralLexer` has character constants and string literals; `TokenAutomaton` has the automaton;
-`PreprocessingTokenLexer` puts it together with header names. -/
-
-/-! ## Character classes -/
+/-! # Character classes of preprocessing tokens (6.4) -/
 
 /-- The letters of *pp-number* `e` *sign* and its kin (§6.4.8p1). -/
 @[expose]
@@ -175,58 +163,3 @@ public
 theorem ExponentChar.nondigit : ∀ {c}, ExponentChar c → Nondigit c
   | _, .inl rfl | _, .inr $ .inl rfl | _, .inr $ .inr $ .inl rfl | _, .inr $ .inr $ .inr rfl =>
     .inr (by decide)
-
-namespace FiniteStream.Lexer
-
-/-! ## Universal character names (6.4.3) -/
-
-/-- One hexadecimal digit. -/
-public
-abbrev hexadecimalDigit := sat HexadecimalDigit
-
-/-- *hex-quad*: four hexadecimal digits (§6.4.3p1). -/
-@[expose, inline]
-public
-def hexQuad : Lexer HexQuad :=
-  hexadecimalDigit.seq (hexadecimalDigit.seq (hexadecimalDigit.seq hexadecimalDigit))
-  |>.subst fun w =>
-  { mp h := match w, h with
-      | _, ⟨_, _, ⟨a, ha, rfl⟩,
-          ⟨_, _, ⟨b, hb, rfl⟩, ⟨_, _, ⟨c, hc, rfl⟩, ⟨d, hd, rfl⟩, rfl⟩, rfl⟩, rfl⟩ =>
-        .mk a b c d ha hb hc hd
-    mpr h := match w, h with
-      | _, .mk a b c d ha hb hc hd =>
-        ⟨_, _, ⟨a, ha, rfl⟩,
-          ⟨_, _, ⟨b, hb, rfl⟩, ⟨_, _, ⟨c, hc, rfl⟩, ⟨d, hd, rfl⟩, rfl⟩, rfl⟩, rfl⟩ }
-
-/-- A universal character name after its backslash. -/
-@[expose, inline]
-public
-def universalCharacterName.tail : Lexer fun w => UniversalCharacterName ('\\' :: w) :=
-  (((eq 'u').seq hexQuad).orElse ((eq 'U').seq (hexQuad.seq hexQuad))).subst fun w =>
-    { mp h := match w, h with
-        | _, .inl ⟨_, q, ⟨_, rfl, rfl⟩, hq, rfl⟩ => .u q hq
-        | _, .inr ⟨_, _, ⟨_, rfl, rfl⟩, ⟨q₁, q₂, h₁, h₂, rfl⟩, rfl⟩ => .U q₁ q₂ h₁ h₂
-      mpr h := match w, h with
-        | _, .u q hq => .inl ⟨_, q, ⟨_, rfl, rfl⟩, hq, rfl⟩
-        | _, .U q₁ q₂ h₁ h₂ => .inr ⟨_, _, ⟨_, rfl, rfl⟩, ⟨q₁, q₂, h₁, h₂, rfl⟩, rfl⟩ }
-
-/-- A universal character name (§6.4.3p1). -/
-@[expose, inline]
-public
-def universalCharacterName : Lexer UniversalCharacterName :=
-  (eq '\\').seq universalCharacterName.tail
-  |>.subst fun _ => {
-    mp | ⟨_, _, ⟨_, rfl, rfl⟩, h, e⟩ => e.symm.subst h
-    mpr | h@(.u ..) | h@(.U ..) => ⟨_, _, ⟨_, rfl, rfl⟩, h, rfl⟩
-  }
-
-/-- `universalCharacterName.runN`, named so that it specializes once per stream type for every
-lexer that reads universal character names. -/
-@[expose, specialize]
-public
-def universalCharacterNameRunN {ρ : Type} [FiniteStream ρ Char] (s : ρ) (n : Nat) :
-    Option (ρ × Nat) :=
-  universalCharacterName.runN s n
-
-end FiniteStream.Lexer

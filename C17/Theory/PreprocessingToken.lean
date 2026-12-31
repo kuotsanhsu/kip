@@ -319,7 +319,7 @@ theorem elim_cons {a v} {P : Prop} (h : PreprocessingToken header (a :: v))
     (hc : (a = 'L' ∨ a = 'u' ∨ a = 'U' ∨ a = '\'') → CharacterConstant (a :: v) → P)
     (hs : (a = 'u' ∨ a = 'U' ∨ a = 'L' ∨ a = '"') → StringLiteral (a :: v) → P)
     (hp : a ∈ punctuatorHeads → Punctuator (a :: v) → P)
-    (ho : v = [] → ¬Punctuator [a] → P) : P :=
+    (ho : v = [] → ¬WhiteSpace a ∧ ¬Punctuator [a] → P) : P :=
   match h with
   | .header_name _ h hb => hh hb (match h.head with | ⟨_, rfl, h'⟩ => h') h
   | .identifier _ h => hi (match h.head with | ⟨_, rfl, h'⟩ => h') h
@@ -327,7 +327,16 @@ theorem elim_cons {a v} {P : Prop} (h : PreprocessingToken header (a :: v))
   | .character_constant _ h => hc (match h.head with | ⟨_, rfl, h'⟩ => h') h
   | .string_literal _ h => hs (match h.head with | ⟨_, rfl, h'⟩ => h') h
   | .punctuator _ h => hp (h.head a rfl) h
-  | .other _ ⟨_, _, _, _, _, _, np⟩ => ho rfl np
+  | .other _ ⟨hw, _, _, _, _, _, np⟩ => ho rfl ⟨hw, np⟩
+
+/-- No preprocessing token starts with white space. -/
+public
+theorem not_whiteSpace {a v} (h : PreprocessingToken header (a :: v)) (ha : WhiteSpace a) : False :=
+  match a, ha with
+  | _, .space | _, .horizontalTab | _, .newLine | _, .verticalTab | _, .formFeed =>
+    elim_cons h (fun _ h _ => absurd h (by decide)) (fun h _ => absurd h (by decide))
+      (fun h _ => absurd h (by decide)) (fun h _ => absurd h (by decide)) (fun h _ => absurd h (by decide))
+      (fun h _ => absurd h (by decide)) (fun _ h => h.left (by decide))
 
 /-- **An identifier ends** before a character that continues no identifier and is no quote (a quote
 could make it an encoding prefix). -/
@@ -380,7 +389,7 @@ theorem punctuator_of {a v}
     (fun h _ => (h.elim ha.2.1 ha.2.2.2.2.2.2.2.1).elim)
     (fun h _ => (h.elim (fun hd => ha.2.2.1 (.digit hd)) ha.2.2.2.2.2.2.1).elim)
     (fun _ _ => by simp_all) (fun _ _ => by simp_all)
-    (fun _ hp => hp) (fun _ np => (np (Punctuator.single ha.1)).elim)
+    (fun _ hp => hp) (fun _ np => (np.right (Punctuator.single ha.1)).elim)
 
 /-! ### Literals
 
@@ -475,6 +484,6 @@ theorem lt_punctuator {v} (h : PreprocessingToken false ('<' :: v)) : Punctuator
   elim_cons h (fun h _ _ => nomatch h) (fun h _ => absurd h (by decide))
     (fun h _ => absurd h (by decide)) (fun h _ => absurd h (by decide))
     (fun h _ => absurd h (by decide)) (fun _ hp => hp)
-    (fun _ np => (np (Punctuator.single (by decide))).elim)
+    (fun _ np => (np.right (Punctuator.single (by decide))).elim)
 
 end PreprocessingToken

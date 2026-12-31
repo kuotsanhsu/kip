@@ -15,12 +15,6 @@ variable {ρ : Type} [FiniteStream ρ Char]
 
 /-! ## What `step` reads -/
 
-/-- No preprocessing token starts with white space. -/
-theorem first_disjoint_whiteSpace : ∀ header,
-    CharSet.Disjoint (Lexer.preprocessingToken header).first (CharClass.ranges WhiteSpace)
-  | false => by decide
-  | true => by decide
-
 section
 variable {header : Bool} {s : ρ}
 
@@ -44,20 +38,14 @@ theorem element?_nil (h : toList s = []) : element? header s = none :=
 public
 theorem element?_whiteSpace {c w} (h : toList s = c :: w) (hc : WhiteSpace c) :
     element? header s = none :=
-  (element?_eq_ppToken? h fun e => absurd (Eq.subst (motive := WhiteSpace) e hc) (by decide)).trans
-    (ppToken?_eq_none (match e : Lexer.preprocessingToken.lexeme? header s with
-      | none => rfl
-      | some x =>
-        have hx (n) (hk : x.offset = n) : PreprocessingToken header ((toList s).take n) :=
-          Eq.subst (motive := fun n => PreprocessingToken header ((toList s).take n)) hk
-            x.take_offset
-        match hk : x.offset with
-        | 0 => (PreprocessingToken.not_nil (hx 0 hk)).elim
-        | k + 1 =>
-          have hx' : PreprocessingToken header (c :: w.take k) :=
-            Eq.subst (motive := fun l => PreprocessingToken header (l.take (k + 1))) h (hx _ hk)
-          (CharSet.Disjoint.elim (first_disjoint_whiteSpace header)
-            ((Lexer.preprocessingToken header).first_ok hx') (CharClass.mem c hc)).elim))
+  (element?_eq_ppToken? h fun e => absurd (e ▸ hc) (by decide)).trans $ ppToken?_eq_none $
+    match e : Lexer.preprocessingToken.lexeme? header s with
+    | none => rfl
+    | some x =>
+      have hx : PreprocessingToken header ((c :: w).take x.offset) := h ▸ x.take_offset
+      nomatch (match x.offset, hx with
+        | 0, h => PreprocessingToken.not_nil h
+        | _ + 1, h => PreprocessingToken.not_whiteSpace h hc : False)
 
 /-- **DD 6.4.9p1** `Behavior.commentPrecedence`, **UB 5.1.1.2p1, phase 3**
 `Behavior.partialComment`: at `/*`, a block comment, or a partial comment if no `*/` follows. -/
