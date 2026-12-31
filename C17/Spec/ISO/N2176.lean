@@ -43,7 +43,8 @@ structure Config where
   enabled : Bool := true
 deriving Inhabited
 
-private def isAbbrevEnd (acc : String) : Bool :=
+private
+def isAbbrevEnd (acc : String) : Bool :=
   let abbrevs := #["e.g.", "i.e.", "etc.", "vs.", "al.", "No.", "Fig.", "Sec.", "p.", "pp."]
   abbrevs.any fun a => acc.endsWith a
 
@@ -115,39 +116,38 @@ def formatProse (cfg : Config) (html : String) : String :=
 /-- Format `<pre><code>` using `readme.html`'s angle-bracket break style (`<pre><code\n>...`)
     so no extraneous newline is injected into rendered `<pre>` content. -/
 def formatPreCode (cfg : Config) (codeLines : Array String) : String :=
-  let body := String.intercalate "\n" codeLines.toList
+  let body := "\n".intercalate codeLines.toList
   if cfg.enabled then
     s!"<pre><code\n>{body}</code\n></pre>\n"
   else
     s!"<pre><code>{body}</code></pre>\n"
 
 def formatList (cfg : Config) (tag : String) (items : Array String) : String :=
-  let rendered := items.map fun it =>
-    let body := if cfg.enabled then splitSentences it else it
-    if cfg.enabled then s!"  <li>{body}</li>" else s!"<li>{body}</li>"
-  s!"<{tag}>\n" ++ String.intercalate "\n" rendered.toList ++ s!"\n</{tag}>\n"
+  let indent := if cfg.enabled then "  " else ""
+  let rendered := items.map fun it => s!"{indent}<li>{formatProse cfg it}</li>"
+  s!"<{tag}>\n" ++ "\n".intercalate rendered.toList ++ s!"\n</{tag}>\n"
 
 def formatGrammar (cfg : Config) (attrs : String) (entries : Array (Bool × String)) : String :=
   let indent := if cfg.enabled then "  " else ""
   let lines := entries.map fun (isDt, body) =>
     if isDt then s!"{indent}<dt>{body}</dt>" else s!"{indent}<dd>{body}</dd>"
-  s!"<dl class=\"grammar\"{attrs}>\n" ++ String.intercalate "\n" lines.toList ++ "\n</dl>\n"
+  s!"<dl class=\"grammar\"{attrs}>\n" ++ "\n".intercalate lines.toList ++ "\n</dl>\n"
 
 end HtmlStyle
 
 /-! ## 3. JSON extraction & geometry inference (no PDF path or page numbers needed) -/
 
-private def getIntField (j : Json) (k : String) (d : Int := 0) : Int :=
+private
+def getIntField (j : Json) (k : String) (d : Int := 0) : Int :=
   match j.getObjVal? k with
   | .ok (.num n) => n.mantissa / (10 ^ n.exponent)
   | _ => d
 
-private def getStrField (j : Json) (k : String) (d : String := "") : String :=
-  match j.getObjVal? k with
-  | .ok (.str s) => s
-  | _ => d
+private
+def getStrField (j : Json) (k : String) : String := (j.getObjValAs? String k).toOption.getD ""
 
-private def htmlEscape (s : String) (monoNorm : Bool := false) : String := Id.run do
+private
+def htmlEscape (s : String) (monoNorm : Bool := false) : String := Id.run do
   let mut out := ""
   for c in s.toList do
     match c with
@@ -159,10 +159,12 @@ private def htmlEscape (s : String) (monoNorm : Bool := false) : String := Id.ru
     | _ => out := out.push c
   return out
 
-private def isAllDigits (s : String) : Bool :=
+private
+def isAllDigits (s : String) : Bool :=
   !s.isEmpty && s.toList.all Char.isDigit
 
-private def parseFnTag (s : String) : Option Nat :=
+private
+def parseFnTag (s : String) : Option Nat :=
   let t := s.trimAscii.toString
   if t.endsWith ")" then
     let numStr := (t.dropEnd 1).toString
@@ -170,7 +172,8 @@ private def parseFnTag (s : String) : Option Nat :=
   else none
 
 /-- Infer a page's left body margin directly from its own span x-coordinates. -/
-private def inferBodyX (spans : Array Span) : Int := Id.run do
+private
+def inferBodyX (spans : Array Span) : Int := Id.run do
   let mut counts : Array (Int × Nat) := #[]
   for sp in spans do
     if sp.x >= 70 && sp.x <= 95 && sp.size >= 8 && sp.w >= 40 then
@@ -187,7 +190,8 @@ private def inferBodyX (spans : Array Span) : Int := Id.run do
   let best := counts.foldl (fun acc p => if p.2 > acc.2 then p else acc) counts[0]!
   return best.1
 
-private def extractPageSpans (pageJson : Json) : Array Span := Id.run do
+private
+def extractPageSpans (pageJson : Json) : Array Span := Id.run do
   let mut spans : Array Span := #[]
   match pageJson.getObjVal? "blocks" with
   | .ok (.arr blocks) =>
@@ -220,7 +224,8 @@ private def extractPageSpans (pageJson : Json) : Array Span := Id.run do
   | _ => pure ()
   return spans
 
-private def renderSpan (sp : Span) (lineMainSize : Int) (inGrammar : Bool := false) : String :=
+private
+def renderSpan (sp : Span) (lineMainSize : Int) (inGrammar : Bool := false) : String :=
   let core := sp.text.trimAscii.toString
   if core.isEmpty then sp.text
   else
@@ -249,18 +254,31 @@ private def renderSpan (sp : Span) (lineMainSize : Int) (inGrammar : Bool := fal
           s!"{lead}<{tag}>{e}</{tag}>{trail}"
         else s!"{lead}{e}{trail}"
 
-private def rowText (r : Row) : String := Id.run do
+/-- The spans of `r`, each as `render` writes it, with a space where the page leaves a gap. -/
+private
+def joinSpans (r : Row) (render : Span → String) : String := Id.run do
   let mut out := ""
   let mut prevEnd : Option Int := none
   for s in r.spans do
+    let text := render s
     if let some pe := prevEnd then
-      if s.x - pe > 2 && !out.endsWith " " && !s.text.startsWith " " then
-        out := out.push ' '
-    out := out ++ s.text
+      if s.x - pe > 2 && !out.endsWith " " && !text.startsWith " " then out := out.push ' '
+    out := out ++ text
     prevEnd := some (s.x + s.w)
   return out
 
-private def isMonoRow (r : Row) : Bool := Id.run do
+/-- The text of `r`, without white space at either end. -/
+private
+def rowText (r : Row) : String := (joinSpans r Span.text).trimAscii.toString
+
+/-- `r` as HTML, without white space at either end. -/
+private
+def renderRow (r : Row) (inGrammar : Bool := false) : String :=
+  let size := r.spans.foldl (fun m s => max m s.size) 9
+  (joinSpans r (renderSpan · size inGrammar)).trimAscii.toString
+
+private
+def isMonoRow (r : Row) : Bool := Id.run do
   let mut mc := 0
   let mut tc := 0
   for s in r.spans do
@@ -269,12 +287,14 @@ private def isMonoRow (r : Row) : Bool := Id.run do
     if s.isMono then mc := mc + l
   return tc > 0 && mc * 5 >= tc * 3
 
-private def rubricNames : Array String :=
+private
+def rubricNames : Array String :=
   #["Syntax", "Constraints", "Semantics", "Description", "Returns",
     "Environmental limits", "Recommended practice", "Runtime-constraints"]
 
-private def isHeadingRow (r : Row) : Option (Nat × String × String) := Id.run do
-  let txt := (rowText r).trimAscii.toString
+private
+def isHeadingRow (r : Row) : Option (Nat × String × String) := Id.run do
+  let txt := rowText r
   if txt.isEmpty then return none
   let mut boldC := 0
   let mut totC := 0
@@ -304,14 +324,16 @@ private def isHeadingRow (r : Row) : Option (Nat × String × String) := Id.run 
     return none
   | [] => return none
 
-private def isGrammarLhs (r : Row) : Bool :=
-  let txt := (rowText r).trimAscii.toString
+private
+def isGrammarLhs (r : Row) : Bool :=
+  let txt := rowText r
   let hasItal := r.spans.any (·.isItalic)
   if txt.startsWith "(" && txt.contains ':' && hasItal then true
   else if (r.x0 - r.bodyX) < 55 && hasItal && (txt.endsWith ":" || txt.endsWith ": one of") then true
   else false
 
-private def groupPage (pageIdx : Nat) (spans : Array Span) : Array Row × Array (Nat × Array Span) := Id.run do
+private
+def groupPage (pageIdx : Nat) (spans : Array Span) : Array Row × Array (Nat × Array Span) := Id.run do
   let bx := inferBodyX spans
   let sorted := spans.qsort fun a b => if a.y != b.y then a.y < b.y else a.x < b.x
   let mut fnIdx : Option Nat := none
@@ -368,32 +390,44 @@ private def groupPage (pageIdx : Nat) (spans : Array Span) : Array Row × Array 
 
   return (rows, fns)
 
-private def isOrderedItemStart (txt : String) : Option String :=
+private
+def isOrderedItemStart (txt : String) : Option String :=
   match txt.splitOn "." with
   | n :: rest =>
     if !rest.isEmpty && isAllDigits n then
-      let after := String.intercalate "." rest
+      let after := ".".intercalate rest
       if after.startsWith " " then some after.trimAsciiStart.toString else none
     else none
   | [] => none
 
-private def stripBullet (txt : String) : Option String :=
-  if txt.startsWith "—" then some ((txt.drop 1).toString.trimAsciiStart.toString)
-  else if txt.startsWith "–" then some ((txt.drop 1).toString.trimAsciiStart.toString)
-  else none
+private
+def stripBullet (txt : String) : Option String :=
+  if txt.startsWith "—" || txt.startsWith "–" then some (txt.drop 1).trimAsciiStart.toString else none
 
-private def renderRowInline (r : Row) (inGrammar : Bool := false) : String := Id.run do
-  let lineSz := r.spans.foldl (fun m s => max m s.size) 9
-  let mut out := ""
-  let mut prevEnd : Option Int := none
-  for s in r.spans do
-    let rendered := renderSpan s lineSz inGrammar
-    if let some pe := prevEnd then
-      if s.x - pe > 2 && !out.endsWith " " && !rendered.startsWith " " then
-        out := out.push ' '
-    out := out ++ rendered
-    prevEnd := some (s.x + s.w)
-  return out
+/-- The items of the list that starts at row `i`, and the row after it. A row starts an item if `item?` finds the
+text after its bullet or number; `body` takes the bullet or number off the item's HTML. -/
+private
+def listItems (rows : Array Row) (item? : String → Option String) (body : String → String) (i : Nat) :
+    Array String × Nat := Id.run do
+  let stops (r : Row) := r.pnum.isSome || (isHeadingRow r).isSome || rubricNames.contains (rowText r)
+  let starts (r : Row) := r.x0 - r.bodyX >= 5 && (item? (rowText r)).isSome
+  let mut i := i
+  let mut items := #[]
+  while h : i < rows.size do
+    let r := rows[i]
+    if stops r || !starts r then break
+    let mut item := body (renderRow r)
+    let mut prev := r
+    i := i + 1
+    while h : i < rows.size do
+      let r := rows[i]
+      if stops r || starts r || r.x0 - r.bodyX < 8 then break
+      if r.pageIdx == prev.pageIdx && r.y0 - prev.y1 > 7 then break
+      item := item ++ " " ++ renderRow r
+      prev := r
+      i := i + 1
+    items := items.push item
+  return (items, i)
 
 /-! ## 4. Main stdin→stdout converter -/
 
@@ -429,7 +463,7 @@ def convertJson (json : Json) (styleCfg : HtmlStyle.Config) : Except String Stri
 
   while i < n do
     let r := allRows[i]!
-    let txt := (rowText r).trimAscii.toString
+    let txt := rowText r
     let relX := r.x0 - r.bodyX
 
     if txt.startsWith "A.2 Phrase structure grammar" then break
@@ -439,7 +473,7 @@ def convertJson (json : Json) (styleCfg : HtmlStyle.Config) : Except String Stri
     | some (lvl, sid, title) =>
       let mut titleHtml := htmlEscape title
       if sid == "A" && i + 2 < n && (rowText allRows[i + 1]!).contains "(informative)" then
-        let sub := (rowText allRows[i + 2]!).trimAscii.toString
+        let sub := rowText allRows[i + 2]!
         titleHtml := s!"Annex A (informative) &mdash; {htmlEscape sub}"
         i := i + 2
       while !openLevels.isEmpty && openLevels.back! >= lvl do
@@ -470,15 +504,16 @@ def convertJson (json : Json) (styleCfg : HtmlStyle.Config) : Except String Stri
       let mut first := true
       while i < n do
         let gr := allRows[i]!
-        let gtxt := (rowText gr).trimAscii.toString
-        if (!first && gr.pnum.isSome) || (isHeadingRow gr).isSome || rubricNames.contains gtxt then break
-        if gtxt.startsWith "Forward references:" then break
+        let gtxt := rowText gr
+        -- the first row starts the block, whatever else it looks like: so the loop always moves on
+        if !first && (gr.pnum.isSome || (isHeadingRow gr).isSome || rubricNames.contains gtxt ||
+          gtxt.startsWith "Forward references:") then break
         first := false
         if isGrammarLhs gr then
-          entries := entries.push (true, (renderRowInline gr true).trimAscii.toString)
+          entries := entries.push (true, renderRow gr true)
           i := i + 1
         else if (gr.x0 - gr.bodyX) >= 20 then
-          entries := entries.push (false, (renderRowInline gr true).trimAscii.toString)
+          entries := entries.push (false, renderRow gr true)
           i := i + 1
         else break
       out := out ++ HtmlStyle.formatGrammar styleCfg attrs entries
@@ -493,77 +528,39 @@ def convertJson (json : Json) (styleCfg : HtmlStyle.Config) : Except String Stri
         if cr.pnum.isSome || (isHeadingRow cr).isSome then break
         if (cr.x0 - cr.bodyX) < 20 || !isMonoRow cr then break
         let ind := ((cr.x0 - baseX) / 5).toNat
-        let raw := (renderRowInline cr false).replace "<code>" "" |>.replace "</code>" ""
-        codeLines := codeLines.push (String.ofList (List.replicate ind ' ') ++ raw.trimAscii.toString)
+        let raw := (renderRow cr).replace "<code>" "" |>.replace "</code>" ""
+        codeLines := codeLines.push ("".pushn ' ' ind ++ raw.trimAscii.toString)
         i := i + 1
       out := out ++ HtmlStyle.formatPreCode styleCfg codeLines
       continue
 
     -- 5. Unordered bullet list (— ...)
     if r.pnum.isNone && relX >= 5 && (stripBullet txt).isSome then
-      let mut items : Array String := #[]
-      while i < n do
-        let br := allRows[i]!
-        let btxt := (rowText br).trimAscii.toString
-        if br.pnum.isSome || (isHeadingRow br).isSome || rubricNames.contains btxt then break
-        if (br.x0 - br.bodyX) < 5 || (stripBullet btxt).isNone then break
-        let mut itemBuf := (renderRowInline br false).trimAscii.toString
-        if itemBuf.startsWith "—" || itemBuf.startsWith "–" then
-          itemBuf := (itemBuf.drop 1).toString.trimAsciiStart.toString
-        let mut prev := br
-        i := i + 1
-        while i < n do
-          let cr := allRows[i]!
-          let ctxt := (rowText cr).trimAscii.toString
-          if cr.pnum.isSome || (isHeadingRow cr).isSome || rubricNames.contains ctxt then break
-          if (cr.x0 - cr.bodyX) >= 5 && (stripBullet ctxt).isSome then break
-          if (cr.x0 - cr.bodyX) < 8 then break
-          if cr.pageIdx == prev.pageIdx && (cr.y0 - prev.y1) > 7 then break
-          itemBuf := itemBuf ++ " " ++ (renderRowInline cr false).trimAscii.toString
-          prev := cr
-          i := i + 1
-        items := items.push itemBuf
+      let (items, next) := listItems allRows stripBullet (fun s => (stripBullet s).getD s) i
       out := out ++ HtmlStyle.formatList styleCfg "ul" items
+      i := next
       continue
 
     -- 6. Ordered sub-list (1. / 2. ...)
     if r.pnum.isNone && relX >= 5 && (isOrderedItemStart txt).isSome then
-      let mut items : Array String := #[]
-      while i < n do
-        let or_ := allRows[i]!
-        let otxt := (rowText or_).trimAscii.toString
-        if or_.pnum.isSome || (isHeadingRow or_).isSome || rubricNames.contains otxt then break
-        if (or_.x0 - or_.bodyX) < 5 || (isOrderedItemStart otxt).isNone then break
-        let rawLine := (renderRowInline or_ false).trimAscii.toString
-        let mut itemBuf := match rawLine.splitOn ". " with
-          | _ :: rest => String.intercalate ". " rest
-          | [] => rawLine
-        let mut prev := or_
-        i := i + 1
-        while i < n do
-          let cr := allRows[i]!
-          let ctxt := (rowText cr).trimAscii.toString
-          if cr.pnum.isSome || (isHeadingRow cr).isSome || rubricNames.contains ctxt then break
-          if (cr.x0 - cr.bodyX) >= 5 && (isOrderedItemStart ctxt).isSome then break
-          if (cr.x0 - cr.bodyX) < 8 then break
-          if cr.pageIdx == prev.pageIdx && (cr.y0 - prev.y1) > 7 then break
-          itemBuf := itemBuf ++ " " ++ (renderRowInline cr false).trimAscii.toString
-          prev := cr
-          i := i + 1
-        items := items.push itemBuf
+      let dropNumber (s : String) := match s.splitOn ". " with
+        | _ :: rest => ". ".intercalate rest
+        | [] => s
+      let (items, next) := listItems allRows isOrderedItemStart dropNumber i
       out := out ++ HtmlStyle.formatList styleCfg "ol" items
+      i := next
       continue
 
     -- 7. Regular paragraph (prose / note / example / forward-refs)
     let isExample := txt.startsWith "EXAMPLE" && r.spans[0]!.isBold && r.spans[0]!.size <= 8
     let isNote := txt.startsWith "NOTE" && r.spans[0]!.isBold && r.spans[0]!.size <= 8
     let isFwd := txt.startsWith "Forward references:" && r.spans[0]!.isBold
-    let mut pBuf := (renderRowInline r false).trimAscii.toString
+    let mut pBuf := renderRow r
     let mut prev := r
     i := i + 1
     while i < n do
       let nr := allRows[i]!
-      let ntxt := (rowText nr).trimAscii.toString
+      let ntxt := rowText nr
       let nrelX := nr.x0 - nr.bodyX
       if nr.pnum.isSome || (isHeadingRow nr).isSome || rubricNames.contains ntxt then break
       if ntxt.startsWith "Forward references:" then break
@@ -571,7 +568,7 @@ def convertJson (json : Json) (styleCfg : HtmlStyle.Config) : Except String Stri
       if nrelX >= 5 && ((stripBullet ntxt).isSome || (isOrderedItemStart ntxt).isSome) then break
       if inSyntax && isGrammarLhs nr then break
       if nr.pageIdx == prev.pageIdx && (nr.y0 - prev.y1) > 7 then break
-      pBuf := pBuf ++ " " ++ (renderRowInline nr false).trimAscii.toString
+      pBuf := pBuf ++ " " ++ renderRow nr
       prev := nr
       i := i + 1
 
