@@ -76,10 +76,13 @@ def OtherChar (c : Char) : Prop := ¬WhiteSpace c ∧ ¬Nondigit c ∧ ¬Digit c
 
 public section
 
+@[inline]
 instance : DecidablePred ExponentChar := fun _ => inferInstanceAs (Decidable (_ ∨ _))
 instance : DecidablePred NonexponentNondigit := fun _ => inferInstanceAs (Decidable (_ ∧ _))
 instance : DecidablePred SimpleEscapeChar := fun _ => inferInstanceAs (Decidable (_ ∈ _))
+@[inline]
 instance : DecidablePred CPlain := fun _ => inferInstanceAs (Decidable (_ ∧ _))
+@[inline]
 instance : DecidablePred SPlain := fun _ => inferInstanceAs (Decidable (_ ∧ _))
 instance : DecidablePred CharPrefix := fun _ => inferInstanceAs (Decidable (_ ∨ _))
 instance : DecidablePred UOrL := fun _ => inferInstanceAs (Decidable (_ ∨ _))

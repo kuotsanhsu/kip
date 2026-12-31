@@ -3,6 +3,7 @@ module
 public import C17.Spec.PreprocessingToken
 public import C17.Decidable.Characters
 
+@[inline]
 public
 instance : DecidablePred Nondigit := fun _ => inferInstanceAs (Decidable (_ ∨ _))
 

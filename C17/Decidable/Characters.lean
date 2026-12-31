@@ -23,6 +23,7 @@ theorem HexadecimalDigit.iff :
 
 public
 instance : DecidablePred WhiteSpace := fun _ => decidable_of_iff _ WhiteSpace.iff.symm
+@[inline]
 public
 instance : DecidablePred Digit := fun _ => inferInstanceAs (Decidable (_ ∧ _))
 public
