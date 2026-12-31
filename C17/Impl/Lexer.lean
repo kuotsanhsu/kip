@@ -368,7 +368,7 @@ end
 @[expose, inline]
 public
 def eps : Lexer (· = []) where
-  runN s n := some (s, n)
+  runN := Function.curry pure
   munch _ _ := {sound _ | rfl => ⟨[], rfl, rfl⟩, max | _, _, rfl, e => ⟨_, rfl, [], e⟩}
   steps _ _ _ _ | rfl => StepRel.refl
   nullable := true
@@ -414,13 +414,13 @@ start a word of `g`. -/
 public
 def seq (f : Lexer L₁) (g : Lexer L₂) (hd : f.follow.Disjoint g.first := by decide) :
     Lexer (Concat L₁ L₂) where
-  runN s n := f.runN s n >>= g.runN.uncurry
+  runN := (f.runN.uncurry >=> g.runN.uncurry).curry
   munch s n := MaxMunch.seq
     (fun w c x _ h₁ h₂ h₃ => CharSet.Disjoint.elim hd (f.follow_ok w c x h₁ h₂) (g.first_ok h₃))
     (toList ∘ Prod.fst) (toList ∘ Prod.fst) (f.munch s n) (fun p => g.munch p.fst p.snd)
-  steps s n _ _ h := match hf : f.runN s n with
-    | none => by simp [hf] at h
-    | some (t, m) => (f.steps s n hf).trans (g.steps t m (by simpa [hf] using h))
+  steps s n _ _ h :=
+    let ⟨(t, m), hf, hg⟩ := Option.bind_eq_some_iff.mp h
+    (f.steps s n hf).trans (g.steps t m hg)
   nullable := f.nullable && g.nullable
   first := f.first ++ cond f.nullable g.first []
   follow := g.follow ++ cond g.nullable f.follow []
