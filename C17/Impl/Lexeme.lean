@@ -73,6 +73,11 @@ instance : Subsingleton (Lexeme L origin) where
 
 end Lexeme
 
+/-- The lexeme of `L` at `origin` ends at `after`, `n` characters on: a `Lexeme` that is not built. -/
+public
+inductive IsLexeme (L : List γ → Prop) (origin : ρ) : ρ → Nat → Prop where
+  | mk (t : Lexeme L origin) : IsLexeme L origin t.after t.offset
+
 /-- What a run of a lexer did, from `s` with count `n` to `t` with count `m`: it read `m - n`
 characters, and `t` is `s` after them. -/
 public

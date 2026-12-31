@@ -158,6 +158,7 @@ def Kind.name : Kind → String
   | .ppToken => "pp-token" | .looseLiteral => "loose"
 
 /-- Whether the lexeme is, or starts with, a preprocessing token. -/
+@[inline]
 public
 def Kind.isPPToken : Kind → Bool | .ppToken | .looseLiteral => true | _ => false
 
@@ -203,17 +204,48 @@ copy of the header-name lexer in each. -/
 def headerNameCharacters (w : List Char) : Bool :=
   Lexer.headerName.accepts w && headerNameUndefined w
 
-/-- The undefined behavior a lexeme shows by itself. Not `Behavior.nonBasicCharacter`, which
-depends on phase 7, nor `Behavior.ucnInIdentifier`, which needs Annex D. -/
+/-- The undefined behavior a lexeme of `kind` and `n` characters shows by itself. Not
+`Behavior.nonBasicCharacter`, which depends on phase 7, nor `Behavior.ucnInIdentifier`, which needs
+Annex D. -/
 @[inline]
 public
-def undefined (x : Element header origin) : List Behavior :=
-  match x with
-  | partialComment _ => [.partialComment]
-  | looseLiteral _ => [.quoteOther]
-  | ppToken _ =>
-    if header && headerNameCharacters x.read then [.headerNameCharacters] else []
+def Kind.undefined (kind : Kind) (header : Bool) (origin : ρ) (n : Nat) : List Behavior :=
+  match kind with
+  | partialComment => [.partialComment]
+  | looseLiteral => [.quoteOther]
+  | ppToken => if header && headerNameCharacters (FiniteStream.read origin n) then [.headerNameCharacters] else []
   | _ => []
+
+@[inline]
+public
+def undefined (x : Element header origin) : List Behavior := x.kind.undefined header origin x.length
+
+/-- `x?` is an element of `kind` that ends at `after`, `n` characters on. -/
+public
+inductive Found : Option (Element header origin) → Kind → ρ → Nat → Prop where
+  | mk (x : Element header origin) : Found (some x) x.kind x.after x.length
+
+/-- `x?`, taken apart: `stop` if it is `none`, or else `found` of its kind, its end and its length. -/
+@[expose, inline]
+public
+def elim {α : Type} : (x? : Option (Element header origin)) → (stop : x? = none → α) →
+    (found : (kind : Kind) → (after : ρ) → (n : Nat) → Found x? kind after n → α) → α
+  | none, stop, _ => stop rfl
+  | some x, _, found => found x.kind x.after x.length (.mk x)
+
+variable {α : Type} {x? : Option (Element header origin)} {stop : x? = none → α}
+  {found : (kind : Kind) → (after : ρ) → (n : Nat) → Found x? kind after n → α}
+
+public
+theorem elim_none : ∀ h, stop h = elim x? stop found := fun h => by subst h; rfl
+
+public
+theorem elim_found {kind after n} : ∀ h, found kind after n h = elim x? stop found := fun h => by cases h; rfl
+
+public
+theorem elim_congr {y? : Option (Element header origin)} (h : x? = y?) (stop : y? = none → α) found :
+    elim x? (fun e => stop (h ▸ e)) (fun kind after n e => found kind after n (h ▸ e)) = elim y? stop found :=
+  by subst h; rfl
 
 end Element
 
@@ -317,20 +349,34 @@ def step (header : Bool) (s : ρ) : Step header s :=
   let space := Lexer.whiteSpaces.lexemeOfEmpty nofun s
   ⟨space, element? header space.after⟩
 
-/-- How phase 3 reads a stream type: the white space at a position, and the lexeme after it. The
-white space is a `Lexeme`, so it is the one there is; the lexeme must be `element?`'s. By default
-both come from the verified lexers (`Phase3.default`); a stream type may give its own, which
-`@[csimp]` may refine to faster code. -/
+/-- How phase 3 reads a stream type. The scan loops say what to do with what is read (`k`; `stop` and
+`found`), and get it as separate arguments, each with its proof, not as a `Lexeme` or an `Element`:
+the compiler makes the loops' code out of these functions, and passes the arguments in registers, so
+that nothing is allocated. The proofs say what is read: the white space there is, and `element?`'s
+lexeme. By default both come from the verified lexers (`Phase3.default`). -/
 public
 class Phase3 (ρ : Type) [FiniteStream ρ Char] where
-  space (s : ρ) : Lexeme WhiteSpaces s
-  element? (header : Bool) (s : ρ) : Option (Element header s)
-  element?_eq header s : element? header s = FiniteStream.element? header s
+  space {α : Type} (s : ρ) (k : (after : ρ) → (n : Nat) → IsLexeme WhiteSpaces s after n → α) : α
+  space_eq {α : Type} {s : ρ} (k : (after : ρ) → (n : Nat) → IsLexeme WhiteSpaces s after n → α)
+    (t : Lexeme WhiteSpaces s) : space s k = k t.after t.offset (.mk t)
+  element {α : Type} (header : Bool) (s : ρ) (stop : element? header s = none → α)
+    (found : (kind : Element.Kind) → (after : ρ) → (n : Nat) → Element.Found (element? header s) kind after n → α) : α
+  element_eq {α : Type} (header : Bool) (s : ρ) (stop : _ → α) found :
+    element header s stop found = Element.elim (element? header s) stop found
+
+/-- The phase 3 of any code for the white space and for `element?`. -/
+@[inline, expose, instance_reducible]
+public
+def Phase3.of (space : (s : ρ) → Lexeme WhiteSpaces s) (elem? : (header : Bool) → (s : ρ) → Option (Element header s))
+    (h : ∀ header s, elem? header s = element? header s) : Phase3 ρ where
+  space s k := let t := space s; k t.after t.offset (.mk t)
+  space_eq {_ s} _ t := Subsingleton.elim (space s) t ▸ rfl
+  element header s stop found := Element.elim (elem? header s) (fun e => stop (h header s ▸ e)) fun kind after n e =>
+    found kind after n (h header s ▸ e)
+  element_eq header s := Element.elim_congr (h header s)
 
 public
-instance (priority := low) Phase3.default : Phase3 ρ where
-  space s := Lexer.whiteSpaces.lexemeOfEmpty nofun s
-  element? := FiniteStream.element?
-  element?_eq _ _ := rfl
+instance (priority := low) Phase3.default : Phase3 ρ :=
+  .of (Lexer.whiteSpaces.lexemeOfEmpty nofun) element? fun _ _ => rfl
 
 end FiniteStream

@@ -79,26 +79,22 @@ def Profile.add (pr : Profile) (r : Route) (len : Nat) : Profile :=
 /-- Phase 3 over the file, as `scanPure` reads it, with each piece's route. -/
 def profileLoop {s : Utf8.Source} (d : Directive) (p : Phase2 s) (pr : Profile) : Profile :=
   let a := s.bytes
-  let (r, space) := Phase2.spaceFastK p Prod.mk
-  let q := space.after
+  Phase2.spaceK p fun r q n _hs =>
   let i := (byteOffset p).toNat
-  let pr := pr.add (Route.ofFast a false i r) ((byteOffset q).toNat - i)
-  let d := if space.any (· == '\n') then .start else d
+  let j := (byteOffset q).toNat
+  let pr := pr.add (Route.ofFast a false i r) (j - i)
+  let d := if any p (· == '\n') n then .start else d
   let header := d matches .include
-  let (r, e) := Phase2.elementSubK header q Prod.mk
-  match e.val with
-  | none => pr
-  | some x =>
-    let j := (byteOffset q).toNat
+  Phase2.elementK header q (fun _ => pr) fun r kind after m _hx =>
     let r' := Route.ofFast a header j r
-    let k := x.kind.ctorIdx
-    let pr := pr.add r' ((byteOffset x.after).toNat - j)
+    let k := kind.ctorIdx
+    let pr := pr.add r' ((byteOffset after).toNat - j)
     let pr := { pr with kinds := pr.kinds.modify k (· + 1)
                         pairs := pr.pairs.modify (r'.index * 5 + k) (· + 1)
-                        undefined := pr.undefined + x.undefined.length }
-    profileLoop (d.after x) x.after pr
+                        undefined := pr.undefined + (kind.undefined header q m).length }
+    profileLoop (d.after kind q m) after pr
 termination_by (toList p).length
-decreasing_by exact Element.shorter space x
+decreasing_by exact step_shorter _hs _hx
 
 def profile (bytes : ByteArray) : Except String Profile :=
   match Utf8.Source.check bytes with

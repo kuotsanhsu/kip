@@ -105,7 +105,7 @@ new-line byte, read again for a new-line; header names, read again for undefined
 counted apart, and the spellings come from the file's bytes, not from the counted stream. -/
 def readsLoop {s : Utf8.Source} (top : Nat) (d : Directive) (p : Stack s) (c : Array Nat)
     (r : Reads) : Reads :=
-  let (space, c₁) := snapshot (Phase3.space p)
+  let (space, c₁) := snapshot (Lexer.whiteSpaces.lexemeOfEmpty nofun p)
   let r := r.add 0 (layer2 c c₁) space.offset "" top
   let q := space.after
   let (d, c₂) := snapshot $
@@ -123,10 +123,10 @@ def readsLoop {s : Utf8.Source} (top : Nat) (d : Directive) (p : Stack s) (c : A
     let i := (byteOffset q).toNat
     let text := String.fromUTF8? (s.bytes.extract i (min (i + 40) (byteOffset x.after).toNat))
     let r := r.add (x.kind.ctorIdx + 1) (layer2 c₂ c₃) x.toPos.offset (text.getD "") top
-    let ((d, _), c₄) := snapshot (d.after x, x.undefined.length)
+    let ((d, _), c₄) := snapshot (d.after x.kind q x.length, x.undefined.length)
     readsLoop top d x.after c₄ (r.addDriver (delta c₃ c₄))
 termination_by (toList p).length
-decreasing_by exact Element.shorter space x
+decreasing_by exact step_shorter (.mk space) (.mk x)
 
 /-- The reads of phase 3 over `bytes`, by the verified lexers. -/
 def reads (bytes : ByteArray) (top : Nat) : IO (Except String Reads) := do

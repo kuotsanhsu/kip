@@ -57,6 +57,7 @@ def read (s : ρ) : Nat → List γ
 
 /-- Whether one of the first `n` elements of `s` satisfies `f`, read one at a time, nothing
 built. -/
+@[specialize]
 public
 def any (s : ρ) (f : γ → Bool) : Nat → Bool
   | n + 1 =>

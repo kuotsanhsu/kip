@@ -25,10 +25,9 @@ public
 def element? (header : Bool) (p : Phase2 s) : Option (Element header p) :=
   FiniteStream.element? header p
 
-/-- Phase 3 by the verified lexers alone, compiled before the `@[csimp]` of `C17.Impl.FastPath`: to
-measure against. -/
+/-- Phase 3 by the verified lexers alone, to measure against. -/
 @[expose, instance_reducible]
 public
-def model : Phase3 (Phase2 s) := ⟨space, element?, fun _ _ => rfl⟩
+def model : Phase3 (Phase2 s) := .of space element? fun _ _ => rfl
 
 end FiniteStream.Phase2

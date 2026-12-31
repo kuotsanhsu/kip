@@ -34,65 +34,49 @@ inductive Directive where
 
 /-- The next stand after a preprocessing token. -/
 @[inline]
-def Directive.next : Directive → String → Directive
-  | .start, "#"
-  | .start, "%:" => .hash
-  | .hash, "include" => .include
+def Directive.next : Directive → List Char → Directive
+  | .start, ['#']
+  | .start, ['%', ':'] => .hash
+  | .hash, ['i', 'n', 'c', 'l', 'u', 'd', 'e'] => .include
   | _, _ => .other
-
-section
-
-variable {ρ} [FiniteStream ρ Char] {h : Bool} {origin : ρ}
-
-@[inline]
-def Directive.after (d : Directive) (x : FiniteStream.Element h origin) : Directive :=
-  match x.kind, d with
-  -- only `#` and `%:`, then `include`, matter: other lengths are not read
-  | .ppToken, .start => if x.length ≤ 2 then d.next (String.ofList x.read) else .other
-  | .ppToken, .hash => if x.length == 7 then d.next (String.ofList x.read) else .other
-  | .ppToken, _
-  | .looseLiteral, _ => .other
-  | _, d => d
-
-@[inline]
-def Stats.add (st : Stats) (x : FiniteStream.Element h origin) (line offset : Nat) : Stats :=
-  let st :=
-    if x.kind.isPPToken then { st with tokens := st.tokens + 1 }
-    else { st with comments := st.comments + 1 }
-  x.undefined.foldl (init := st) fun st b =>
-    { st with undefined := st.undefined.push (line, offset, b) }
-
-end
 
 namespace FiniteStream
 
-variable {ρ} [FiniteStream ρ Char]
+variable {ρ} [FiniteStream ρ Char] {header : Bool} {p q : ρ} {n m : Nat}
+
+/-- Where a line stands after the lexeme of `kind` and `n` characters at `p`. -/
+@[inline]
+def _root_.Directive.after (d : Directive) (kind : Element.Kind) (p : ρ) (n : Nat) : Directive :=
+  match kind, d with
+  -- only `#` and `%:`, then `include`, matter: other lengths are not read
+  | .ppToken, .start => if n ≤ 2 then d.next (read p n) else .other
+  | .ppToken, .hash => if n == 7 then d.next (read p n) else .other
+  | .ppToken, _
+  | .looseLiteral, _ => .other
+  | _, d => d
 
 /-- A lexeme of a language without the empty word is not empty. -/
 theorem Lexeme.offset_pos_of_not_nil {L : List Char → Prop} {origin : ρ} (t : Lexeme L origin) (h : ¬L []) :
     0 < t.offset :=
   Nat.pos_of_ne_zero fun e => h $ show L ((toList origin).take 0) from e ▸ t.take_offset
 
-/-- Each step reads a lexeme, so it shortens the stream: any element after any white-space lexeme
-`w` at `p`. -/
-theorem Element.shorter {p : ρ} {hdr : Bool} (w : Lexeme WhiteSpaces p) (x : Element hdr w.after) :
-    (toList x.after).length < (toList p).length :=
-  have hpos : 0 < x.toPos.offset := match x with
-    | .blockComment t => t.offset_pos_of_not_nil fun ⟨_, h, _⟩ => nomatch h
-    | .lineComment t => t.offset_pos_of_not_nil fun ⟨_, h, _⟩ => nomatch h
-    | .partialComment t => t.offset_pos_of_not_nil fun ⟨_, h, _⟩ => nomatch h
-    | .looseLiteral t => t.offset_pos_of_not_nil Lexer.looseLiteral.lang_not_nil
-    | .ppToken t => t.offset_pos_of_not_nil PreprocessingToken.not_nil
-  have := w.length_after
-  have : (toList x.after).length = _ := x.toPos.length_after
-  have := x.toPos.offset_le
-  by omega
+theorem Element.offset_pos : ∀ x : Element header p, 0 < x.toPos.offset
+  | .blockComment t => t.offset_pos_of_not_nil fun ⟨_, h, _⟩ => nomatch h
+  | .lineComment t => t.offset_pos_of_not_nil fun ⟨_, h, _⟩ => nomatch h
+  | .partialComment t => t.offset_pos_of_not_nil fun ⟨_, h, _⟩ => nomatch h
+  | .looseLiteral t => t.offset_pos_of_not_nil Lexer.looseLiteral.lang_not_nil
+  | .ppToken t => t.offset_pos_of_not_nil PreprocessingToken.not_nil
 
-/-- Each step of `Phase3` reads a lexeme, so it shortens the stream. -/
-theorem Phase3.step_shorter [Phase3 ρ] {p : ρ} {hdr : Bool}
-    {x : Element hdr (Phase3.space p).after} :
-    (toList x.after).length < (toList p).length :=
-  Element.shorter _ x
+/-- Each step of phase 3 reads a lexeme, so it shortens the stream. -/
+theorem step_shorter {x? : Option (Element header q)} {kind after} (hs : IsLexeme WhiteSpaces p q n)
+    (hx : Element.Found x? kind after m) : (toList after).length < (toList p).length :=
+  match q, n, hs, x?, kind, after, m, hx with
+  | _, _, .mk w, _, _, _, _, .mk x => by
+    have := w.length_after
+    have : (toList x.after).length = _ := x.toPos.length_after
+    have := x.toPos.offset_le
+    have := x.offset_pos
+    omega
 
 /-- Phase 3, counted: white-space runs, preprocessing tokens and comments. The line counter moves
 only to where a lexeme shows undefined behavior, and to the end. -/
@@ -100,49 +84,50 @@ only to where a lexeme shows undefined behavior, and to the end. -/
 def scanPure [ByteOffset ρ] [Phase3 ρ] (a : ByteArray)
     (d : Directive) (lc : LineCounter) (p : ρ)
     (spaces tokens comments : Nat) (ubs : Array (Nat × Nat × Behavior)) : Stats :=
-  let space := Phase3.space p
-  let q := space.after
+  Phase3.space p fun q n _hs =>
   -- A logical new-line in the white space starts a line; spliced new-lines do not. Only white
   -- space with a new-line byte is read again (`Lexeme.any_eq`).
   let d :=
     if d matches .start then d
-    else if hasNewLine a (byteOffset p) (byteOffset q) && space.any (· == '\n') then .start
+    else if hasNewLine a (byteOffset p) (byteOffset q) && any p (· == '\n') n then .start
     else d
-  let spaces := if space.offset == 0 then spaces else spaces + 1
-  match Phase3.element? (d matches .include) q with
-  | none => { lines := (lc.advance a a.usize).line, spaces, tokens, comments, undefined := ubs }
-  | some x =>
-    let tokens := if x.kind.isPPToken then tokens + 1 else tokens
-    let comments := if x.kind.isPPToken then comments else comments + 1
-    let xubs := x.undefined
-    if xubs.isEmpty then
-      scanPure a (d.after x) lc x.after spaces tokens comments ubs
-    else
-      let off := byteOffset q
-      let lc' := lc.advance a off
-      let ubs := xubs.foldl (init := ubs) fun acc b => acc.push (lc'.line, off.toNat, b)
-      scanPure a (d.after x) lc' x.after spaces tokens comments ubs
+  let spaces := if n == 0 then spaces else spaces + 1
+  let header := d matches .include
+  Phase3.element header q
+    (fun _ => { lines := (lc.advance a a.usize).line, spaces, tokens, comments, undefined := ubs })
+    fun kind after m _hx =>
+      let tokens := if kind.isPPToken then tokens + 1 else tokens
+      let comments := if kind.isPPToken then comments else comments + 1
+      match kind.undefined header q m with
+      | [] => scanPure a (Directive.after d kind q m) lc after spaces tokens comments ubs
+      | xubs =>
+        let off := byteOffset q
+        let lc := lc.advance a off
+        let ubs := xubs.foldl (init := ubs) fun acc b => acc.push (lc.line, off.toNat, b)
+        scanPure a (Directive.after d kind q m) lc after spaces tokens comments ubs
 termination_by (toList p).length
-decreasing_by all_goals exact Phase3.step_shorter
+decreasing_by all_goals exact step_shorter _hs _hx
 
 /-- Phase 3, printed: every lexeme with its physical line, byte offset, length and kind. -/
+@[specialize]
 def scanDump [ByteOffset ρ] [Phase3 ρ] (a : ByteArray)
-    (d : Directive) (lc : LineCounter) (p : ρ) (st : Stats) : IO Stats := do
-  let space := Phase3.space p
-  let q := space.after
+    (d : Directive) (lc : LineCounter) (p : ρ) (st : Stats) : IO Stats :=
+  Phase3.space p fun q n _hs =>
   let lp := lc.advance a (byteOffset p)
-  let lc' := lp.advance a (byteOffset q)
-  let d := if lc'.line != lp.line && space.any (· == '\n') then .start else d
-  let st := if space.offset == 0 then st else { st with spaces := st.spaces + 1 }
-  match Phase3.element? (d matches .include) q with
-  | none => pure { st with lines := (lc'.advance a a.usize).line }
-  | some x =>
-    let off := (byteOffset q).toNat
-    println! s!"{lc'.line}:{off} {(byteOffset x.after).toNat - off} {x.kind.name} \
-      {(String.ofList x.read).quote}"
-    scanDump a (d.after x) lc' x.after (st.add x lc'.line off)
+  let lc := lp.advance a (byteOffset q)
+  let d := if lc.line != lp.line && any p (· == '\n') n then .start else d
+  let st := if n == 0 then st else { st with spaces := st.spaces + 1 }
+  let header := d matches .include
+  Phase3.element header q (fun _ => pure { st with lines := (lc.advance a a.usize).line })
+    fun kind after m _hx => do
+      let off := (byteOffset q).toNat
+      println! s!"{lc.line}:{off} {(byteOffset after).toNat - off} {kind.name} \
+        {(String.ofList (read q m)).quote}"
+      let st := if kind.isPPToken then { st with tokens := st.tokens + 1 } else { st with comments := st.comments + 1 }
+      let undefined := (kind.undefined header q m).foldl (init := st.undefined) fun acc b => acc.push (lc.line, off, b)
+      scanDump a (Directive.after d kind q m) lc after { st with undefined }
 termination_by (toList p).length
-decreasing_by all_goals exact Phase3.step_shorter
+decreasing_by exact step_shorter _hs _hx
 
 end FiniteStream
 
