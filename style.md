@@ -21,7 +21,7 @@
 - Take arguments left of `:=` over a `fun` after it (e.g. `steps _ _ _ _ | rfl => …` in `Lexer.eps`), except for a hypothesis that leaves the proof a composition (e.g. `Lexer.not_nil`).
 - Match an equation of constructors on `rfl` over injecting it (e.g. `fun | rfl => …` over `Option.some.inj`), and close a contradiction with `nomatch h` over `absurd` or `.elim`.
 - Put the `none` arm first, start a nested `match` on its own line, merge arms with one right side, and align what parallel arms share (e.g. `PreprocessingToken.iff_word`).
-- Branch on a `Bool` with `bif`, `cond` or `.rec` (e.g. `Lexer.seq`, `Automaton.steps_cond`), on a `Prop` with `if h : …`, in tactic blocks too over `by_cases` (e.g. `Automaton.loop_eq`).
+- Branch on a `Bool` with `bif`, `cond` or `.rec` (e.g. `Lexer.seq`, `Automaton.loop`), on a `Prop` with `if h : …`, in tactic blocks too over `by_cases` (e.g. `Automaton.loop_eq`).
 - Put the main term first and transform it with `|>.` (e.g. `(eq '\\').seq tail |>.subst fun _ => {…}`), and let a structure field that matches take its alternatives directly (e.g. `mp | ⟨…⟩ => …`).
 - Write `n + 1`, not `n.succ` or `Nat.succ n`: it is the `simp` normal form and what `induction` and `cases` produce, and `rw` and `simp` cannot use a lemma whose left side starts with `Nat.succ` on `n + 1`. Keep `succ` in lemma names (e.g. `drop_succ`).
 - Align theorem equation orientations with their consumers to avoid `Eq.symm` artifacts, and omit `Eq.subst` motives when Lean infers them, rewriting with `congrArg` so that it does (e.g. `congrArg f h |>.subst x` over `h.subst (motive := …) x`).

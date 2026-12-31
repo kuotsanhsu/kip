@@ -18,7 +18,7 @@ def automaton : Automaton State where
   step
   accept
   final
-  final_ok {q} h _ := match q, h with | .done, _ => rfl
+  final_ok {q} h := match q, h with | .done, _ => ⟨rfl, fun _ => rfl⟩
 
 /-! ## What each state has read -/
 
