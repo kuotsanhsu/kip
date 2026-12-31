@@ -1,4 +1,5 @@
 import C17.Impl.Phases
+import C17.Impl.Scanner
 
 /-! # Phase 3 over phases 1 and 2, by the verified lexers
 
@@ -9,11 +10,13 @@ program; in a file of its own, that code compiles while the fast path's proofs a
 
 This file is not a module, and neither is anything that imports it. Before it specializes a
 `@[specialize]` definition, the compiler lifts out of it each local function that takes the
-stream's instance (`…._elam_N`): for instance the `runN` of a lexer that a combinator uses twice,
-as `hexQuad` uses `hexadecimalDigit`. Lean 4.36's module system exports such a function without
-its body, so a module could not specialize it, and would pass the instance at run time, through a
-closure, for every character the lexer reads. A file that is not a module sees every body. Measured
-with `c17bench instr`: `fast_char --model` −45%, `mix_strings` −19%, `edge_undefined` −42%. -/
+stream's instance (`…._elam_N`): for instance the `runN` of a lexer that a combinator uses twice, as
+`looseLiteral` uses `eq q`. Lean's module system exports such a function without its body, so a
+module could not specialize it, and would pass the instance at run time, through a closure, for
+every character the lexer reads. A file that is not a module sees every body. The automaton has no
+such function, but the lexers of comments, header names and loose quotes do. Measured with
+`c17bench instr`, as modules: `edge_undefined` +25%, `edge_quotes` +13%, `mix_comments` +10%,
+`mix_code` +1.4%. -/
 
 namespace FiniteStream.Phase2
 

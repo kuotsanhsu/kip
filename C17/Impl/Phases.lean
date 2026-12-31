@@ -3,7 +3,6 @@ module
 public import C17.Impl.Utf8
 public import C17.Impl.Trigraph
 public import C17.Impl.Splice
-import C17.Impl.Scanner
 
 /-! # Translation phases 1 to 3 over a file's bytes
 
