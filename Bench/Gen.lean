@@ -14,11 +14,12 @@ guessing:
 * `bail_*`: every lexeme read first by a fast-path branch that then gives up at its last byte, so
   that the verified lexers read it again (the worst case of the fast path, about twice the work).
 * `model_*`: what only the verified lexers read: trigraph sequences, splices, universal character
-  names, escape sequences, header names, digraphs, and the `u`/`U`/`L` prefixes where three lexers
-  run.
+  names, escape sequences, header names, digraphs, and the `u`/`U`/`L` prefixes, which start tokens
+  of three kinds.
 * `edge_*`: one lexeme as long as the file, a partial comment to the end, a line of unmatched
   quotes (once quadratic), a flood of undefined behavior, control characters, and ill-formed UTF-8
-  at the very end.
+  at the very end. Those whose description says *unlikely* are like no C source: a loss there is
+  accepted for a gain in the rest.
 * `utf8_*`: characters of one, two, three or four bytes, for the cost of decoding.
 
 Like a coverage-guided fuzzer, the generators use a dictionary taken from the specification (the
@@ -247,12 +248,12 @@ def families : Array Family := #[
     emit "\" "⟩,
   ⟨"model_header", "`#include <…>`: header names against the other tokens, by longest match",
     fun n => fill n do emit s!"#{← pick #["", " "]}include <{← ident}/{← ident}.h>\n"⟩,
-  ⟨"model_prefix", "`u`, `U`, `L`, `u8` before quotes, where three lexers run", fun n => fill n do
+  ⟨"model_prefix", "`u`, `U`, `L`, `u8`, which start identifiers, strings and character constants", fun n => fill n do
     emit (← pick #["u8\"a\" ", "L'x' ", "U\"z\" ", "u'q' ", "Lx? ", "uu? ", "U8 "])⟩,
   ⟨"model_digraph", "digraphs and punctuators of three characters", fun n => fill n do
     emit (← pick #["<:", ":>", "<%", "%>", "%:", "%:%:", "<<=", "<=", "<<", "<"]); emitChar ' '⟩,
   -- Edge cases.
-  ⟨"edge_long_ident", "one identifier as long as the file", fun n => do
+  ⟨"edge_long_ident", "unlikely: one identifier as long as the file", fun n => do
     emitChar 'a'; fill (n - 1) (emit "abcdefghij0123456789"); emitChar '\n'⟩,
   ⟨"edge_partial_comment", "`/*` with no `*/`, a non-ASCII character at the end", fun n => do
     emit "/* "; fill (n - 4) (emit (← plainText 10 70)); emit "é\n"⟩,
@@ -318,7 +319,7 @@ def families : Array Family := #[
     emitChar '"'; fill (n - 3) (emit (← plainText 20 80)); emit "\"\n"⟩,
   ⟨"edge_long_number", "one pp-number as long as the file", fun n => do
     emitChar '1'; fill (n - 2) (emit "0123456789abcdef.e+p-"); emitChar '\n'⟩,
-  ⟨"edge_long_splice_line", "one logical line joined by splices", fun n => do
+  ⟨"edge_long_splice_line", "unlikely: one identifier as long as the file, spliced every few characters", fun n => do
     fill (n - 2) (emit s!"{← ident}\\\n"); emitChar 'x'; emitChar '\n'⟩,
   ⟨"edge_bad_utf8_overlong", "valid text, then overlong 2-byte sequence (C0 AF)", fun n => do
     fill (n - 3) (emit s!"{← ident} = {← mixNumber};\n")⟩,

@@ -8,10 +8,9 @@ autoImplicit = false
 relaxedAutoImplicit = false
 
 # The specification, the implementation and its proofs. Every file is a module, so an importer is
-# rebuilt only when what a file exports changes: not for its docstrings, line numbers or proofs.
-# The exceptions are the files where the lexers become code for the streams of phases 1 and 2
-# (`C17.Impl.Model`, `C17.Impl.FastPath`, `C17.Impl.Scan`, `Main`) and the root `C17.Impl` that
-# imports them: see `C17.Impl.Model` for why they are not modules.
+# rebuilt only when what a file exports changes: not for its docstrings, line numbers or proofs. In
+# `C17.Impl`, a file `X.lean` holds definitions and what computes with them, and the files of `X/` what
+# is proved of them, so that code does not wait for proofs it does not use, nor proofs for each other.
 [[lean_lib]]
 name = "C17"
 roots = [

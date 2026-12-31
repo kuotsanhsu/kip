@@ -42,7 +42,8 @@ variable {ρ : Type} [FiniteStream ρ Char]
 
 /-- The longest word at `s` from `q` but the empty one, or else `t` with count `k` if `ok`: the last
 match so far, carried as three arguments so that no character allocates. `accept` and `final` are
-asked of the state that `step` has just named, where the compiler knows the answer. -/
+asked of the state that `step` has just named, where the compiler knows the answer. (Setting `ok`,
+`t` and `k` only where a state that accepts is left for one that does not runs no faster.) -/
 @[specialize]
 def loop (step : σ → Char → Option σ) (accept final : σ → Bool) (q : σ) (s : ρ) (n : Nat)
     (ok : Bool) (t : ρ) (k : Nat) : Option (ρ × Nat) :=
