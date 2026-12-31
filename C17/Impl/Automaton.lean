@@ -29,11 +29,13 @@ structure Run (L : List Char → Prop) (s : ρ) (n : Nat) (o : Option (ρ × Nat
 
 namespace Automaton
 
-theorem map_or_bif {a : Bool} : ∀ o : Option (ρ × Nat), (o <|> bif a then some (s, n) else none).map (toList ∘ Prod.fst) =
-    (o.map (toList ∘ Prod.fst)).or (bif a then some (toList s) else none) :=
+theorem map_or_bif {a : Bool} : ∀ o : Option (ρ × Nat),
+    (o <|> bif a then some (s, n) else none).map (toList ∘ Prod.fst) =
+      (o.map (toList ∘ Prod.fst)).or (bif a then some (toList s) else none) :=
   match a with | true | false => fun | none | some _ => rfl
 
-theorem steps_cond {a : Bool} {t : ρ} {k : Nat} : (bif a then some (s, n) else none) = some (t, k) → StepRel s n t k :=
+theorem steps_cond {a : Bool} {t : ρ} {k : Nat} :
+    (bif a then some (s, n) else none) = some (t, k) → StepRel s n t k :=
   a.rec nofun fun | rfl => StepRel.refl
 
 variable {σ : Type} (m : Automaton σ)

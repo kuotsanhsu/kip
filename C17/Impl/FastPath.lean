@@ -131,7 +131,8 @@ def lexemeSpan {L : List Char → Prop} (p : Phase2 s) (d : Utf8.Cursor s) (n : 
   longest := hm
 
 /-- `d` is the end, or at a byte that satisfies `P`. -/
-abbrev Stop (d : Utf8.Cursor s) (P : UInt8 → Prop) : Prop := ¬d.pos < s.usize ∨ ∃ hd : d.pos.toNat < s.bytes.size, P (byte d hd)
+abbrev Stop (d : Utf8.Cursor s) (P : UInt8 → Prop) : Prop :=
+  ¬d.pos < s.usize ∨ ∃ hd : d.pos.toNat < s.bytes.size, P (byte d hd)
 
 /-- A word of `L` read from `c` to `d` is the longest, if `d` is the end, or a plain byte through
 which no word of `L` goes on. -/
@@ -200,15 +201,19 @@ theorem span_quoted (q : UInt8 → Bool) (hq : ∀ b, q b → Plain.isPlain b) (
     (∃ w : List Char, Span c d w ∧ (d.pos - c.pos).toNat = w.length) ∧ (d.pos - c.pos).toNat ≠ 1 :=
   let ⟨_, hs, _⟩ := skip_spec q hq (past c hlt ha)
   have hs := ((Span.step c hlt ha).trans hs).trans (Span.step _ hd he)
-  ⟨⟨_, hs, hs.toOffset⟩, fun e => nomatch List.append_eq_nil_iff.mp (Nat.succ.inj (hs.toOffset.symm.trans e) |> List.eq_nil_of_length_eq_zero)⟩
+  ⟨⟨_, hs, hs.toOffset⟩, fun e => absurd (hs.toOffset.symm.trans e) (by simp)⟩
 
 /-! ### White space -/
 
 /-- White space of plain bytes is the longest, if the byte after it is plain or the end. -/
-theorem space_munch (c : Utf8.Cursor s) (h : Stop (skip Plain.isSpace Plain.plain_of_space c) (Plain.isPlain ·)) :
-    MaxMunch WhiteSpaces (toList (ofCursor c)) (some (toList (ofCursor (skip Plain.isSpace Plain.plain_of_space c)))) :=
+theorem space_munch (c : Utf8.Cursor s) :
+    let d := skip Plain.isSpace Plain.plain_of_space c
+    Stop d (Plain.isPlain ·) → MaxMunch WhiteSpaces (toList (ofCursor c)) (some (toList (ofCursor d))) := fun h =>
   let ⟨w, hs, hw⟩ := skip_spec Plain.isSpace Plain.plain_of_space c
-  munch_of_stop hs (fun x hx => let ⟨b, hb, e⟩ := hw x hx; e ▸ (Plain.space_iff b (Plain.plain_of_space b hb)).mp hb) $
+  have hw x (hx : x ∈ w) : WhiteSpace x :=
+    let ⟨b, hb, e⟩ := hw x hx
+    e ▸ (Plain.space_iff b (Plain.plain_of_space b hb)).mp hb
+  munch_of_stop hs hw $
     h.imp_right fun ⟨hlt, hb⟩ => ⟨hlt, hb, fun _ hx => Bool.false_ne_true $
       (skip_stop Plain.isSpace Plain.plain_of_space c hlt).symm.trans $
       (Plain.space_iff _ hb).mpr $ hx _ $ List.mem_append_right w $ .head _⟩
@@ -265,8 +270,8 @@ theorem done_munch (hs : Span c d w) (hw : w.foldlM Token.step .start = some .do
 
 /-- The states `qs` read what `skip` skips, if each takes each of its bytes to one of them. -/
 theorem read_run {qs : List Token.State} {f : UInt8 → Bool}
-    (h : ∀ b, f b → ∀ q ∈ qs, ∃ r ∈ qs, Token.step q (Char.ofUInt8 b) = some r) :
-    ∀ {w : List Char} {q}, q ∈ qs → (∀ y ∈ w, ∃ b, f b ∧ y = Char.ofUInt8 b) → ∃ r ∈ qs, w.foldlM Token.step q = some r
+    (h : ∀ b, f b → ∀ q ∈ qs, ∃ r ∈ qs, Token.step q (Char.ofUInt8 b) = some r) : ∀ {w : List Char} {q},
+    q ∈ qs → (∀ y ∈ w, ∃ b, f b ∧ y = Char.ofUInt8 b) → ∃ r ∈ qs, w.foldlM Token.step q = some r
   | [], q, hq, _ => ⟨q, hq, rfl⟩
   | _ :: _, _, hq, hw =>
     let ⟨⟨b, hb, e⟩, hw⟩ := List.forall_mem_cons.mp hw
@@ -281,12 +286,14 @@ theorem run_munch (qs : List Token.State) {f P : UInt8 → Bool} {hf} (c : Utf8.
     (h₀ : ∃ q ∈ qs, Token.step .start (Char.ofUInt8 (byte c hlt)) = some q)
     (h : ∀ b, f b → ∀ q ∈ qs, ∃ r ∈ qs, Token.step q (Char.ofUInt8 b) = some r)
     (h' : ∀ b, P b → f b = false → Plain.isPlain b ∧ ∀ q ∈ qs, Token.step q (Char.ofUInt8 b) = none)
-    (hq : ∀ q ∈ qs, Token.accept q) (hd : Stop (skip f hf (past c hlt ha.left)) (P ·)) :
-    MaxMunch (PreprocessingToken header) (toList (ofCursor c)) (some (toList (ofCursor (skip f hf (past c hlt ha.left))))) :=
+    (hq : ∀ q ∈ qs, Token.accept q) :
+    let d := skip f hf (past c hlt ha.left)
+    Stop d (P ·) → MaxMunch (PreprocessingToken header) (toList (ofCursor c)) (some (toList (ofCursor d))) := fun hd =>
   let ⟨_, hs, hw⟩ := skip_spec f hf (past c hlt ha.left)
   let ⟨_, h₁, e₁⟩ := h₀
   let ⟨r, hr, e⟩ := read_run h h₁ hw
-  token_munch ((Span.step c hlt ha.left).trans hs) (Token.foldlM_cons e₁ e) (hq r hr) (fun _ _ _ => ha.not_header) $
+  have hs := (Span.step c hlt ha.left).trans hs
+  token_munch hs (Token.foldlM_cons e₁ e) (hq r hr) (fun _ _ _ => ha.not_header) $
     hd.imp_right fun ⟨hd, hb⟩ => ⟨hd, (h' _ hb (skip_stop f hf _ hd)).imp_right (· r hr)⟩
 
 /-- **A literal of plain bytes is the longest token**, given that the automaton reads it to `done`. -/
@@ -302,14 +309,16 @@ theorem quoted_munch (f : UInt8 → Bool) (hf) (c : Utf8.Cursor s) (hlt : c.pos.
   have h := h w hw hs.pos_eq
   done_munch (((Span.step c hlt ha).trans hs).trans (Span.step _ hd he)) h.left fun _ => h.right
 
-theorem string_read : ∀ {a e : UInt8}, a = 0x22 → e = 0x22 → (∀ y ∈ w, ∃ b, Plain.isSChar b ∧ y = Char.ofUInt8 b) →
+theorem string_read : ∀ {a e : UInt8}, a = 0x22 → e = 0x22 →
+    (∀ y ∈ w, ∃ b, Plain.isSChar b ∧ y = Char.ofUInt8 b) →
     let l := Char.ofUInt8 a :: (w ++ [Char.ofUInt8 e])
     l.foldlM Token.step .start = some .done ∧ ∀ c x, ¬HeaderName (l ++ c :: x)
   | _, _, rfl, rfl, hw =>
     let ⟨_, .head _, h⟩ := read_run Plain.str (.head _) hw
     ⟨Token.foldlM_cons (r := .str) rfl $ Token.foldlM_trans h rfl, fun _ _ => HeaderName.quote_stop⟩
 
-theorem char_read : ∀ {a e : UInt8}, a = 0x27 → e = 0x27 → (∀ y ∈ w, ∃ b, Plain.isCChar b ∧ y = Char.ofUInt8 b) → w ≠ [] →
+theorem char_read : ∀ {a e : UInt8}, a = 0x27 → e = 0x27 →
+    (∀ y ∈ w, ∃ b, Plain.isCChar b ∧ y = Char.ofUInt8 b) → w ≠ [] →
     let l := Char.ofUInt8 a :: (w ++ [Char.ofUInt8 e])
     l.foldlM Token.step .start = some .done ∧ ∀ c x, ¬HeaderName (l ++ c :: x)
   | _, _, rfl, rfl, hw, hn => match w, hw, hn with
@@ -322,7 +331,8 @@ theorem char_read : ∀ {a e : UInt8}, a = 0x27 → e = 0x27 → (∀ y ∈ w, �
 end
 
 /-- A punctuator's first byte is the longest token, if no punctuator goes on with the byte after it. -/
-theorem punct1_munch {header} {c d : Utf8.Cursor s} {a : UInt8} (hs : Span c d [Char.ofUInt8 a]) (ha : Plain.Starts a)
+theorem punct1_munch {header} {c d : Utf8.Cursor s} {a : UInt8}
+    (hs : Span c d [Char.ofUInt8 a]) (ha : Plain.Starts a)
     (hq : ∃ q ∈ Plain.puncts, Token.step .start (Char.ofUInt8 a) = some q)
     (h : Stop d (fun b => Plain.isPlain b && !Plain.isPunctCont b)) :
     MaxMunch (PreprocessingToken header) (toList (ofCursor c)) (some (toList (ofCursor d))) :=
@@ -339,9 +349,11 @@ theorem lineComment_munch {c c₂ : Utf8.Cursor s} (hs : Span c c₂ ['/', '/'])
     MaxMunch LineComment (toList (ofCursor c))
       (some (toList (ofCursor (skip Plain.isLineChar (Plain.lineChar · · |>.left) c₂)))) :=
   let ⟨w, hs', hw⟩ := skip_spec Plain.isLineChar (Plain.lineChar · · |>.left) c₂
-  munch_of_stop (hs.trans hs') ⟨w, rfl, fun y hy => let ⟨b, hb, e⟩ := hw y hy; e ▸ (Plain.lineChar b hb).right⟩ $
-    h.imp_right fun ⟨hd, hb⟩ => ⟨hd, eq_of_beq hb ▸ rfl, fun _ ⟨_, e, h⟩ =>
-      h '\n' ((List.cons.inj (List.cons.inj e).right).right ▸ List.mem_append_right w (eq_of_beq hb ▸ .head _)) rfl⟩
+  have hw y (hy : y ∈ w) : y ≠ '\n' := let ⟨b, hb, e⟩ := hw y hy; e ▸ (Plain.lineChar b hb).right
+  munch_of_stop (hs.trans hs') ⟨w, rfl, hw⟩ $
+    h.imp_right fun ⟨hd, hb⟩ => ⟨hd, eq_of_beq hb ▸ rfl, fun x ⟨v, e, h⟩ =>
+      have e : w ++ _ :: x = v := (List.cons.inj (List.cons.inj e).right).right
+      h '\n' (e ▸ List.mem_append_right w (eq_of_beq hb ▸ .head x)) rfl⟩
 
 /-! ### Block comments -/
 

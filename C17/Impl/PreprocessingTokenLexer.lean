@@ -14,7 +14,9 @@ namespace FiniteStream.Lexer
 @[inline]
 public
 def headerName : Lexer HeaderName :=
-  (((eq '<').seq ((plus HChar).seq (eq '>'))).orElse ((eq '"').seq ((plus QChar).seq (eq '"')))).subst fun w => {
+  let angle := (eq '<').seq ((plus HChar).seq (eq '>'))
+  let quote := (eq '"').seq ((plus QChar).seq (eq '"'))
+  angle.orElse quote |>.subst fun w => {
     mp h := match w, h with
       | _, .inl ⟨_, _, ⟨_, rfl, rfl⟩, ⟨s, _, hs, ⟨_, rfl, rfl⟩, rfl⟩, rfl⟩ => .angle s (Plus.single_iff.mpr hs)
       | _, .inr ⟨_, _, ⟨_, rfl, rfl⟩, ⟨s, _, hs, ⟨_, rfl, rfl⟩, rfl⟩, rfl⟩ => .quote s (Plus.single_iff.mpr hs)
@@ -80,8 +82,9 @@ theorem of_read {header w q} (h : w.foldlM Token.step .start = some q) (hq : Tok
 if no header name goes on there. -/
 public
 theorem stop {header : Bool} {w q c x} (h : w.foldlM Token.step .start = some q) (hq : Token.accept q)
-    (hc : Token.step q c = none) (hh : header → ¬HeaderName (w ++ c :: x)) : ¬PreprocessingToken header (w ++ c :: x) :=
-  fun ht => match iff_word.mp ht with
+    (hc : Token.step q c = none) (hh : header → ¬HeaderName (w ++ c :: x)) :
+    ¬PreprocessingToken header (w ++ c :: x) := fun ht =>
+  match iff_word.mp ht with
   | .inl ⟨hb, hn⟩ => hh hb hn
   | .inr $ .inl hw =>
     have : (w ++ c :: x).foldlM Token.step .start = none := List.foldlM_append.trans $ h ▸ congrArg (· >>= _) hc

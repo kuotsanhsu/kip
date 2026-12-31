@@ -347,7 +347,8 @@ theorem element?_eq_slash? {t} (h : next? s = some ('/', t)) : element? header s
 /-- **6.4p4**: elsewhere, the longest preprocessing token, or a loose literal where that token is a
 quote of the last kind (**UB 6.4p3** `Behavior.quoteOther`). -/
 public
-theorem element?_eq_ppToken? {c w} (h : toList s = c :: w) (hn : c = '/' → w.head? ≠ some '*' ∧ w.head? ≠ some '/') :
+theorem element?_eq_ppToken? {c w} (h : toList s = c :: w)
+    (hn : c = '/' → w.head? ≠ some '*' ∧ w.head? ≠ some '/') :
     element? header s = ppToken? header s :=
   let ⟨t, ht, ht'⟩ := next?_eq_some h
   if hc : c = '/' then match c, hc, ho : next? t with
@@ -374,7 +375,8 @@ theorem element?_eq_ppToken? {c w} (h : toList s = c :: w) (hn : c = '/' → w.h
 theorem ppToken?_of_lexeme (t : Lexeme (PreprocessingToken header) s) (h : (t.offset == 1 && quote? s) = false) :
     ppToken? header s = some (.ppToken t) :=
   let ⟨t', ht, _⟩ := (Lexer.preprocessingToken header).lexeme?_longest t.offset_le t.take_offset
-  have ht : Lexer.preprocessingToken.lexeme? header s = some t' := (Lexer.preprocessingToken.lexeme?_eq header s).trans ht
+  have ht : Lexer.preprocessingToken.lexeme? header s = some t' :=
+    (Lexer.preprocessingToken.lexeme?_eq header s).trans ht
   by simp [ppToken?, ht, Subsingleton.elim t' t, h]
 
 /-- Where a character that starts no comment and no quote begins a preprocessing token `t`, it is
@@ -424,7 +426,8 @@ theorem element?_of_blockComment (t : Lexeme BlockComment s) {w} (h : toList s =
 
 /-- At `/*` with no closing `*/`, a partial comment is the lexeme there. -/
 public
-theorem element?_of_partialComment {w} (h : toList s = '/' :: '*' :: w) (hb : Lexer.blockComment.lexeme? s = none) :
+theorem element?_of_partialComment {w} (h : toList s = '/' :: '*' :: w)
+    (hb : Lexer.blockComment.lexeme? s = none) :
     (element? header s).map Element.kind = some .partialComment :=
   let ⟨_, hu, hu'⟩ := next?_eq_some h
   let ⟨_, hv, _⟩ := next?_eq_some hu'

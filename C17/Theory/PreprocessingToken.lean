@@ -10,7 +10,8 @@ namespace HeaderName
 public
 theorem not_singleton {c} : ¬HeaderName [c] := (go · rfl)
 where go {w} : HeaderName w → w ≠ [c]
-  | .angle s _, e | .quote s _, e => List.append_ne_nil_of_right_ne_nil s (List.cons_ne_nil _ _) (List.cons.inj e).right
+  | .angle s _, e | .quote s _, e =>
+    List.append_ne_nil_of_right_ne_nil s (List.cons_ne_nil _ _) (List.cons.inj e).right
 
 public
 theorem not_start {a w} (h : a ≠ '<') (h' : a ≠ '"') : ¬HeaderName (a :: w)

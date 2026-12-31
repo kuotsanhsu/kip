@@ -93,7 +93,8 @@ where
 
 /-- The white space read is as much as there is: no white-space character follows it. -/
 public
-theorem Step.not_whiteSpace (x : Step header s) {c w} (h : toList x.space.after = c :: w) : ¬WhiteSpace c := fun hc =>
+theorem Step.not_whiteSpace (x : Step header s) {c w} (h : toList x.space.after = c :: w) :
+    ¬WhiteSpace c := fun hc =>
   have hs : WhiteSpaces (x.space.text ++ [c]) :=
     List.forall_mem_append.mpr ⟨x.space.take_offset, List.forall_mem_singleton.mpr hc⟩
   have e :=

@@ -118,8 +118,8 @@ def ownTimes (ns : Array Node) : Array Float := Id.run do
 def message? (line : String) : Option (String × Nat × Nat × String) := do
   let m ← (Lean.Json.parse line).toOption
   let l ← ((m.getObjValD "pos").getObjValAs? Nat "line").toOption
-  return (← (m.getObjValAs? String "data").toOption, l,
-    ((m.getObjValD "endPos").getObjValAs? Nat "line").toOption.getD l, ← (m.getObjValAs? String "severity").toOption)
+  let e := ((m.getObjValD "endPos").getObjValAs? Nat "line").toOption.getD l
+  return (← (m.getObjValAs? String "data").toOption, l, e, ← (m.getObjValAs? String "severity").toOption)
 
 #guard message? "{\"caption\":\"\",\"data\":\"a\\\"b\\n\",\"endPos\":{\"column\":3,\"line\":9},\
   \"pos\":{\"column\":0,\"line\":7},\"severity\":\"information\"}" ==

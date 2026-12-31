@@ -29,7 +29,8 @@ public
 theorem ident : ∀ b, isIdent b → ∀ q ∈ ids, ∃ r ∈ ids, step q (Char.ofUInt8 b) = some r :=
   all _ (by decide +kernel)
 public
-theorem ident_stop : ∀ b, identStop b → isIdent b = false → isPlain b ∧ ∀ q ∈ ids, step q (Char.ofUInt8 b) = none :=
+theorem ident_stop : ∀ b, identStop b → isIdent b = false →
+    isPlain b ∧ ∀ q ∈ ids, step q (Char.ofUInt8 b) = none :=
   all _ (by decide +kernel)
 
 /-- The states that have read a preprocessing number. -/
@@ -42,7 +43,8 @@ public
 theorem number : ∀ b, isNumber b → ∀ q ∈ nums, ∃ r ∈ nums, step q (Char.ofUInt8 b) = some r :=
   all _ (by decide +kernel)
 public
-theorem number_stop : ∀ b, numberStop b → isNumber b = false → isPlain b ∧ ∀ q ∈ nums, step q (Char.ofUInt8 b) = none :=
+theorem number_stop : ∀ b, numberStop b → isNumber b = false →
+    isPlain b ∧ ∀ q ∈ nums, step q (Char.ofUInt8 b) = none :=
   all _ (by decide +kernel)
 
 /-! ## Literals -/
@@ -65,7 +67,8 @@ public
 theorem punct : ∀ b, isPunct b → Starts b ∧ ∃ q ∈ puncts, step .start (Char.ofUInt8 b) = some q :=
   all _ (by decide +kernel)
 public
-theorem punct_stop : ∀ b, isPlain b && !isPunctCont b → isPlain b ∧ ∀ q ∈ puncts, step q (Char.ofUInt8 b) = none :=
+theorem punct_stop : ∀ b, isPlain b && !isPunctCont b →
+    isPlain b ∧ ∀ q ∈ puncts, step q (Char.ofUInt8 b) = none :=
   all _ (by decide +kernel)
 public
 theorem solo : ∀ b, isSolo b → Starts b ∧ step .start (Char.ofUInt8 b) = some .done := all _ (by decide +kernel)

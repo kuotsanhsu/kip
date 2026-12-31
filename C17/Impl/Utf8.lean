@@ -93,7 +93,8 @@ theorem decode_of_valid {a : ByteArray} {i : Nat} (hv : (a.extract i a.size).IsV
     have e :=
       calc a.extract i a.size
        _ = a.extract i (i + c.utf8Size) ++ a.extract (i + c.utf8Size) a.size :=
-        ByteArray.extract_eq_extract_append_extract _ (Nat.le_add_right ..) (ByteArray.le_size_of_utf8DecodeChar?_eq_some hd)
+        have hle := ByteArray.le_size_of_utf8DecodeChar?_eq_some hd
+        ByteArray.extract_eq_extract_append_extract _ (Nat.le_add_right ..) hle
        _ = [c].utf8Encode ++ a.extract (i + c.utf8Size) a.size := congrArg (· ++ _) (extract_of_decode hd)
     ⟨c, hd, ByteArray.isValidUTF8_utf8Encode_singleton_append_iff.mp (e ▸ hv)⟩
 
@@ -156,7 +157,9 @@ theorem go_eq_none_iff {a : ByteArray} {i : Nat} {hi : i ≤ a.size} :
           (go_of_some h hd).trans $ (ih c hd).mpr $ Option.some.inj (hc.symm.trans hd) ▸ hv
       })
     (fun _ _ h => {
-      mp _ := ByteArray.extract_eq_empty_iff.mpr (trans (Nat.min_le_left ..) (Nat.le_of_not_lt h)) ▸ ByteArray.isValidUTF8_empty
+      mp _ :=
+        have := ByteArray.extract_eq_empty_iff.mpr $ trans (Nat.min_le_left ..) (Nat.le_of_not_lt h)
+        this ▸ ByteArray.isValidUTF8_empty
       mpr _ := go_of_ge h
     })
     i hi
@@ -415,7 +418,8 @@ theorem next?_eq_some {c d : Cursor s} {ch : Char} (h : c.next? = some (ch, d)) 
     have e := Option.some.inj ((dite_eq_left hlt).symm.trans h)
     have hd : s.bytes.utf8DecodeChar? c.pos.toNat = some (c.step (c.lt_of_lt_usize hlt)).fst := by
       simp [step, ByteArray.utf8DecodeChar]
-    match ch, d, e with | _, _, rfl => ⟨hd, toNat_add_of_le s.small (ByteArray.le_size_of_utf8DecodeChar?_eq_some hd)⟩
+    have hle := ByteArray.le_size_of_utf8DecodeChar?_eq_some hd
+    match ch, d, e with | _, _, rfl => ⟨hd, toNat_add_of_le s.small hle⟩
   else nomatch (dite_eq_right hlt).symm.trans h
 
 /-- `next?` stops only at the end. -/

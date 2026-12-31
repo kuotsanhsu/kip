@@ -31,7 +31,8 @@ abbrev unsigned := sat UnsignedSuffix
 abbrev long := ((eq 'l').seq (eq 'l').opt).orElse ((eq 'L').seq (eq 'L').opt)
 abbrev suffix := (unsigned.seq long.opt).orElse (long.seq unsigned.opt).opt
 
-theorem number_iff {n : List Char} : number.Lang n ↔ DecimalConstant n ∨ OctalConstant n ∨ HexadecimalConstant n where
+theorem number_iff {n : List Char} :
+    number.Lang n ↔ DecimalConstant n ∨ OctalConstant n ∨ HexadecimalConstant n where
   mp
     | .inr h                       => .inl $ DecimalConstant.iff_run.mpr h
     | .inl ⟨u, v, hu, .inr hv, e⟩ => .inr $ .inl $ OctalConstant.iff_run.mpr ⟨u, v, hu, hv, e⟩
@@ -93,7 +94,8 @@ theorem lang (w : List Char) : (number.seq suffix).Lang w ↔ IntegerConstant w 
     | .octal _ h o       => hb o $ .inr $ .inl h
     | .hexadecimal _ h o => hb o $ .inr $ .inr h
 where
-  ha {u} (o : Opt IntegerSuffix) : DecimalConstant u ∨ OctalConstant u ∨ HexadecimalConstant u → IntegerConstant (u ++ o)
+  ha {u} (o : Opt IntegerSuffix) :
+      DecimalConstant u ∨ OctalConstant u ∨ HexadecimalConstant u → IntegerConstant (u ++ o)
     | .inl h => .decimal u h o | .inr $ .inl h => .octal u h o | .inr $ .inr h => .hexadecimal u h o
   hb {u} (o : Opt IntegerSuffix) (h : DecimalConstant u ∨ OctalConstant u ∨ HexadecimalConstant u) :
       (number.seq suffix).Lang (u ++ o) :=
