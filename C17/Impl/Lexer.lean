@@ -119,8 +119,8 @@ def sat (p : Char → Prop) [DecidablePred p] [CharClass p] : Lexer (Single p) w
   first := CharClass.ranges p
   follow := []
   nullable_ok := nofun
-  first_ok {c v} h := match c, v, h with | _, [], ⟨w, hd, rfl⟩ => CharClass.mem w hd
-  follow_ok := nofun
+  first_ok | ⟨c, hc, e⟩ => (List.cons.inj e).left ▸ CharClass.mem c hc
+  follow_ok | _, _, _, ⟨_, _, rfl⟩, ⟨_, _, e⟩ => nomatch e
 
 section
 variable {p : Char → Prop} [DecidablePred p] [CharClass p] {ρ : Type} [FiniteStream ρ Char]
