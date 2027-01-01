@@ -26,7 +26,8 @@ def parts (f : Name) : List Name :=
 def origin (f : Name) : Name := (parts f).headD f
 
 /-- The functions that `b` calls. -/
-partial def calls : IR.FnBody → Array Name
+partial
+def calls : IR.FnBody → Array Name
   | .vdecl _ _ (.fap g _) b => #[g] ++ calls b
   | .jdecl _ _ v b => calls v ++ calls b
   | .case _ _ _ cs => cs.flatMap (calls ·.body)
@@ -54,7 +55,8 @@ mutual
 
 /-- How `e` allocates, by itself or in a function it calls, if it does: what was not `seen` yet. A
 constant is evaluated only once. -/
-partial def how? (e : IR.Expr) : StateM NameSet (Option String) := do
+partial
+def how? (e : IR.Expr) : StateM NameSet (Option String) := do
   if let some (c, h) := direct? e then
     return if allowed.contains c then none else some h
   let .fap g ys := e | return none
@@ -64,7 +66,8 @@ partial def how? (e : IR.Expr) : StateM NameSet (Option String) := do
   return (← howBody? b).map (s!"calls `{origin g}`, which {·}")
 
 /-- How some path through `b` allocates, if one does. -/
-partial def howBody? : IR.FnBody → StateM NameSet (Option String)
+partial
+def howBody? : IR.FnBody → StateM NameSet (Option String)
   | .vdecl _ _ e b => do if let some h ← how? e then return some h else howBody? b
   | .jdecl _ _ v b => do if let some h ← howBody? v then return some h else howBody? b
   | .case _ _ _ cs => cs.findSomeM? (howBody? ·.body)
@@ -74,7 +77,8 @@ end
 
 /-- How the paths through `b` that go round, to a call of one of `loop`, allocate: `none` if no path
 goes round. `js` says the same of the join points in scope. -/
-partial def round (loop : Array Name) (js : List (IR.Index × Option (List String))) :
+partial
+def round (loop : Array Name) (js : List (IR.Index × Option (List String))) :
     IR.FnBody → StateM NameSet (Option (List String))
   | .vdecl _ _ e b => do
     let again := if let .fap g _ := e then loop.contains g else false
@@ -89,20 +93,26 @@ partial def round (loop : Array Name) (js : List (IR.Index × Option (List Strin
   | .jmp j _ => return (js.lookup j.idx).join
   | b => if b.isTerminal then return none else round loop js b.body
 
-/-- The functions that call one another in a circle through `f`: none if `f` is no loop. -/
-partial def circle (f : Name) : Array Name :=
-  let rec reach (g : Name) (seen : NameSet) : NameSet :=
-    (find? g).elim #[] calls |>.foldl (init := seen) fun seen h => if seen.contains h then seen else reach h (seen.insert h)
-  let all := reach f {}
-  if all.contains f then all.toArray.filter fun g => (reach g {}).contains f else #[]
+/-- The functions that call one another in a circle through `f`: none if `f` is no loop. They are
+those that `f` reaches and, following the calls among these backwards, those that reach `f`. -/
+partial
+def circle (f : Name) : Array Name :=
+  let rec reach (next : Name → Array Name) (g : Name) (seen : NameSet) : NameSet :=
+    (next g).foldl (init := seen) fun seen h => if seen.contains h then seen else reach next h (seen.insert h)
+  let calls g := (find? g).elim #[] calls
+  let after := reach calls f {}
+  if !after.contains f then #[] else
+  let callers : NameMap (Array Name) := after.toArray.foldl (init := {}) fun m g =>
+    (calls g).foldl (init := m) fun m h => m.insert h ((m.find? h |>.getD #[]).push g)
+  (reach (callers.find? · |>.getD #[]) f {}).toArray
 
 /-- The loops that `f` was compiled to, each as its circle: the copies of `f`, or `f` itself if it
 was not specialized; or, if none of these is a loop, the loops compiled for it, such as that of a
 `for`. -/
 def loops (names : Array (Name × List Name)) (f : Name) : Array (Array Name) :=
   let pick p := names.filter (p ·.snd) |>.map (circle find? ·.fst) |>.filter (!·.isEmpty)
-  #[pick (fun ps => ps.length > 1 && ps.head? == some f), pick (·.head? == some f), pick (·[1]? == some f)].find?
-    (!·.isEmpty) |>.getD #[]
+  let orElse (ls : Array (Array Name)) (p : List Name → Bool) := if ls.isEmpty then pick p else ls
+  orElse (orElse (pick fun ps => ps.length > 1 && ps.head? == some f) (·.head? == some f)) (·[1]? == some f)
 
 /-- The compiled functions of this module and of those it imports, but for Lean's, with the parts of
 their names. -/
