@@ -5,6 +5,14 @@ public import C17.Theory.Grammar
 
 /-! # Facts about preprocessing tokens -/
 
+public
+theorem HexQuad.iff : ∀ {w}, HexQuad w ↔ (∀ y ∈ w, HexadecimalDigit y) ∧ w.length = 4
+  | [a, b, c, d] => {
+    mp | .mk _ _ _ _ ha hb hc hd => by simp [*]
+    mpr h := .mk a b c d (h.left a $ by simp) (h.left b $ by simp) (h.left c $ by simp) (h.left d $ by simp)
+  }
+  | [] | [_] | [_, _] | [_, _, _] | _ :: _ :: _ :: _ :: _ :: _ => ⟨nofun, nofun⟩
+
 namespace HeaderName
 
 public

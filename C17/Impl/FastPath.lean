@@ -143,7 +143,7 @@ def elementK {α : Type} (header : Bool) (p : Phase2 s) (stop : FiniteStream.ele
       have hs := Span.step c hlt ha.left
       found .solo .ppToken (ofCursor (past c hlt ha.left)) 1 $
         found_ppToken p hlt ha.left ha.right.left $ lexemeSpan p _ _ ⟨_, hs, rfl⟩ $
-          done_munch hs (Token.foldlM_cons hq rfl) fun _ _ _ => ha.not_header
+          done_munch hs (Token.read_cons hq rfl) fun _ _ _ => ha.not_header
     -- Another punctuator: one byte, two, or else the verified lexers.
     else if hpu : Plain.isPunct a then
       have ⟨ha, hq⟩ := Plain.punct _ hpu
@@ -161,7 +161,7 @@ def elementK {α : Type} (header : Bool) (p : Phase2 s) (stop : FiniteStream.ele
           have hs := Span.step₂ c hlt ha.left h₁ hb
           found .punct2 .ppToken (ofCursor (past c₁ h₁ hb)) 2 $
             found_ppToken p hlt ha.left ha.right.left $ lexemeSpan p _ _ ⟨_, hs, rfl⟩ $
-              done_munch hs (Token.foldlM_pair hq) fun _ _ _ => ha.not_header
+              done_munch hs hq fun _ _ _ => ha.not_header
         else model .punctModel
       else found .punct1 .ppToken (ofCursor c₁) 1 $
         found_ppToken p hlt ha.left ha.right.left $ lexemeSpan p _ _ ⟨_, hs, rfl⟩ $
@@ -207,7 +207,7 @@ def elementK {α : Type} (header : Bool) (p : Phase2 s) (stop : FiniteStream.ele
       withStop c₁ (fun b => Plain.isPlain b && !Plain.isDigit b && b != 0x2E)
         (fun h => found .dot .ppToken (ofCursor c₁) 1 $
           found_ppToken p hlt ha.left ha.right.left $ lexemeSpan p _ _ ⟨_, hs, rfl⟩ $
-            token_munch hs (Token.foldlM_cons hq rfl) rfl (fun _ _ _ => ha.not_header) $
+            token_munch hs (Token.read_cons hq rfl) rfl (fun _ _ _ => ha.not_header) $
               h.imp_right fun ⟨h, hb⟩ => ⟨h, Plain.dot_stop _ hb⟩)
         (fun _ => model .dotModel)
     -- `<`, `<=`, `<<`, where no header name can start.
@@ -225,7 +225,7 @@ def elementK {α : Type} (header : Bool) (p : Phase2 s) (stop : FiniteStream.ele
           have hs := Span.step₂ c hlt hp h₁ hb
           found .lt .ppToken (ofCursor (past c₁ h₁ hb)) 2 $
             found_ppToken (header := false) p hlt hp hne $ lexemeSpan p _ _ ⟨_, hs, rfl⟩ $
-              done_munch hs (Token.foldlM_cons hq $ Token.foldlM_cons hq' rfl) nofun
+              done_munch hs (Token.read_cons hq $ Token.read_cons hq' rfl) nofun
         else if hb : b = 0x3C then
           have ⟨hb, hq'⟩ := Plain.ltLt _ hb
           have hs := Span.step₂ c hlt hp h₁ hb
@@ -233,17 +233,17 @@ def elementK {α : Type} (header : Bool) (p : Phase2 s) (stop : FiniteStream.ele
           withStop c₂ (fun b => Plain.isPlain b && b != 0x3D)
             (fun h => found .lt .ppToken (ofCursor c₂) 2 $
               found_ppToken (header := false) p hlt hp hne $ lexemeSpan p _ _ ⟨_, hs, rfl⟩ $
-                token_munch hs (Token.foldlM_cons hq $ Token.foldlM_cons hq' rfl) rfl nofun $
+                token_munch hs (Token.read_cons hq $ Token.read_cons hq' rfl) rfl nofun $
                   h.imp_right fun ⟨h, hb⟩ => ⟨h, Plain.ltLt_stop _ hb⟩)
             (fun _ => model .ltModel)
         else if hb : Plain.isPlain b && b != 0x3D && b != 0x3C && b != 0x3A && b != 0x25 then
           found .lt .ppToken (ofCursor c₁) 1 $
             found_ppToken (header := false) p hlt hp hne $ lexemeSpan p _ _ ⟨_, hs, rfl⟩ $
-              token_munch hs (Token.foldlM_cons hq rfl) rfl nofun $ .inr ⟨h₁, Plain.lt_stop _ hb⟩
+              token_munch hs (Token.read_cons hq rfl) rfl nofun $ .inr ⟨h₁, Plain.lt_stop _ hb⟩
         else model .ltModel
       else found .lt .ppToken (ofCursor c₁) 1 $
         found_ppToken (header := false) p hlt hp hne $ lexemeSpan p _ _ ⟨_, hs, rfl⟩ $
-          token_munch hs (Token.foldlM_cons hq rfl) rfl nofun $ .inl h₁
+          token_munch hs (Token.read_cons hq rfl) rfl nofun $ .inl h₁
     else model .model
   else model .model
 

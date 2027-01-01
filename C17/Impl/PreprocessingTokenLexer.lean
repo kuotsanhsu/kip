@@ -38,7 +38,7 @@ namespace FiniteStream.Lexer.preprocessingToken
 @[specialize]
 public
 def step {ρ : Type} [FiniteStream ρ Char] (n : Nat) (c : Char) (t : ρ) : Option (ρ × Nat) :=
-  Token.step .start c >>= (Token.automaton.runN · t (n + 1))
+  Token.automaton.runN t (n + 1) (Token.step .start c)
 
 /-- Every kind but header names and the last, by the automaton. -/
 @[inline]

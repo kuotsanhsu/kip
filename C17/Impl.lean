@@ -21,6 +21,7 @@ public import C17.Impl.Plain
 public import C17.Impl.PPTokenBase
 public import C17.Impl.Automaton
 public import C17.Impl.Automaton.Run
+public import C17.Impl.Automaton.Words
 public import C17.Impl.TokenAutomaton
 public import C17.Impl.TokenAutomaton.Complete
 public import C17.Impl.TokenAutomaton.Lang

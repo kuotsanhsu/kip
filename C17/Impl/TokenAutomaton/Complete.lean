@@ -1,6 +1,7 @@
 module
 
 public import C17.Impl.TokenAutomaton
+import C17.Impl.Automaton.Words
 import C17.Impl.CharactersLexer
 public import C17.Theory.PreprocessingToken
 
@@ -10,70 +11,64 @@ Kind by kind, along the grammar, to a state that accepts. -/
 
 namespace Token
 
-variable {q r : State} {c d : Char} {u v w : List Char} {o : Option State}
+variable {q r : State} {c d : Char} {u v w : List Char} {p : Step State}
 
 public
-theorem foldlM_cons (hc : step q c = some r) (hw : w.foldlM step r = o) : (c :: w).foldlM step q = o :=
-  (congrArg (· >>= w.foldlM step) hc).trans hw
+theorem read_cons (hc : step q c = .to r) (hw : read r w = p) : read q (c :: w) = p :=
+  (congrArg (w.foldl automaton.next ·) hc).trans hw
 
 public
-theorem foldlM_pair (h : step q c >>= (step · d) = some r) : [c, d].foldlM step q = some r :=
-  let ⟨_, hc, hd⟩ := Option.bind_eq_some_iff.mp h
-  foldlM_cons hc $ foldlM_cons hd rfl
-
-public
-theorem foldlM_trans (hu : u.foldlM step q = some r) (hv : v.foldlM step r = o) : (u ++ v).foldlM step q = o :=
-  List.foldlM_append.trans (hu ▸ hv)
+theorem read_trans (hu : read q u = .to r) (hv : read r v = p) : read q (u ++ v) = p :=
+  List.foldl_append.trans $ (congrArg (v.foldl automaton.next ·) hu).trans hv
 
 /-! ### Escapes -/
 
-/-- Every backslash state reads a universal character name alike. -/
-theorem foldlM_ucn {b} (hq : step q '\\' = some b) (hw : UniversalCharacterName w)
-    (hb : (b, r) ∈ [(.idB, .id), (.numB, .num), (.chB, .ch), (.strB, .str)] := by simp) :
-    w.foldlM step q = some r := by
-  simp only [List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at hb
-  obtain ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ := hb
-  all_goals exact match hw with
-    | .u _ (.mk _ _ _ _ h₁ h₂ h₃ h₄) => foldlM_cons hq $ foldlM_cons rfl $
-      foldlM_cons (ite_eq_left h₁) $ foldlM_cons (ite_eq_left h₂) $
-      foldlM_cons (ite_eq_left h₃) $ foldlM_cons (ite_eq_left h₄) rfl
-    | .U _ _ (.mk _ _ _ _ h₁ h₂ h₃ h₄) (.mk _ _ _ _ h₅ h₆ h₇ h₈) => foldlM_cons hq $ foldlM_cons rfl $
-      foldlM_cons (ite_eq_left h₁) $ foldlM_cons (ite_eq_left h₂) $
-      foldlM_cons (ite_eq_left h₃) $ foldlM_cons (ite_eq_left h₄) $
-      foldlM_cons (ite_eq_left h₅) $ foldlM_cons (ite_eq_left h₆) $
-      foldlM_cons (ite_eq_left h₇) $ foldlM_cons (ite_eq_left h₈) rfl
+theorem read_digits {k} (hc : step q c = .past k r) (hv : ∀ y ∈ v, HexadecimalDigit y)
+    (hl : v.length = (k - 1).toNat + 1) : read q (c :: v) = .to r :=
+  (congrArg (v.foldl automaton.next ·) hc).trans (automaton.foldl_digits hv hl)
 
-/-- An escape sequence leads from `q` to `r`, by a backslash state `b` and, after an `x`, by `x`. -/
-theorem foldlM_escape {b x u₄ U₈} (hq : step q '\\' = some b) (hb : step b = escape r x u₄ U₈)
-    (hx : step x = hex r) (hr : ∀ {c}, HexadecimalDigit c → step r c = some r)
-    (hu : ∀ {w}, UniversalCharacterName w → w.foldlM step q = some r) :
-    ∀ {w}, EscapeSequence w → w.foldlM step q = some r
-  | _, .simple _ ⟨_, (h : SimpleEscapeChar _), e⟩ => by simp [e, hq, hb, escape, h]
-  | _, .octal _ (.one _ h) => by simp [hq, hb, escape, h]
-  | _, .octal _ (.two _ _ h h₁) => by simp [hq, hb, escape, h, hr h₁.hexadecimal]
-  | _, .octal _ (.three _ _ _ h h₁ h₂) => by simp [hq, hb, escape, h, hr h₁.hexadecimal, hr h₂.hexadecimal]
-  | _, .hex _ h => go h
-  | _, .ucn _ h => hu h
-where go : ∀ {w}, HexadecimalEscapeSequence w → w.foldlM step q = some r
-  | _, .head _ h => by simp [hq, hb, hx, hex, h, show escape r x u₄ U₈ 'x' = some x from rfl]
-  | _, .tail _ _ h h' => foldlM_trans (go h) (by simp [hr h'])
+/-- A universal character name leads from `q` to `r`, by a backslash state `b`. -/
+theorem read_ucn {b} (hq : step q '\\' = .to b) (hu : step b 'u' = .past 4 r) (hU : step b 'U' = .past 8 r) :
+    ∀ {w}, UniversalCharacterName w → read q w = .to r
+  | _, .u _ h => let ⟨h, hl⟩ := HexQuad.iff.mp h; read_cons hq $ read_digits hu h hl
+  | _, .U _ _ h₁ h₂ =>
+    let ⟨h₁, hl₁⟩ := HexQuad.iff.mp h₁
+    let ⟨h₂, hl₂⟩ := HexQuad.iff.mp h₂
+    read_cons hq $ read_digits hU (List.forall_mem_append.mpr ⟨h₁, h₂⟩) (by simp [hl₁, hl₂])
 
-theorem foldlM_cChar (hq : ∀ {c}, CPlain c → step q c = some .ch) (hb : step q '\\' = some .chB) :
-    CChar w → w.foldlM step q = some .ch
-  | .inl ⟨_, h, e⟩ => e ▸ foldlM_cons (hq h) rfl
-  | .inr h => foldlM_escape hb rfl rfl (ite_eq_left ·.cPlain) (foldlM_ucn hb ·) h
+/-- An escape sequence leads from `q` to `r`, by a backslash state `b`. -/
+theorem read_escape {b} (hq : step q '\\' = .to b) (hb : step b = escape r)
+    (hr : ∀ {c}, HexadecimalDigit c → step r c = .to r) : ∀ {w}, EscapeSequence w → read q w = .to r
+  | _, .simple _ ⟨_, (h : SimpleEscapeChar _), e⟩ => e ▸ read_cons hq (read_cons (hb ▸ ite_eq_left (.inl h)) rfl)
+  | _, .octal _ (.one _ h) => read_cons hq $ one h rfl
+  | _, .octal _ (.two _ _ h h₁) => read_cons hq $ one h $ read_cons (hr h₁.hexadecimal) rfl
+  | _, .octal _ (.three _ _ _ h h₁ h₂) =>
+    read_cons hq $ one h $ read_cons (hr h₁.hexadecimal) $ read_cons (hr h₂.hexadecimal) rfl
+  | _, .hex _ h => hex h
+  | _, .ucn _ h => read_ucn hq (hb ▸ rfl) (hb ▸ rfl) h
+where
+  one {c w p} (h : OctalDigit c) (hw : read r w = p) : read b (c :: w) = p :=
+    read_cons (hb ▸ ite_eq_left (.inr h)) hw
+  hex : ∀ {w}, HexadecimalEscapeSequence w → read q w = .to r
+    | _, .head _ h => read_cons hq $ read_digits (k := 1) (hb ▸ rfl) (List.forall_mem_singleton.mpr h) rfl
+    | _, .tail _ _ h h' => read_trans (hex h) $ read_cons (hr h') rfl
 
-theorem foldlM_sChar : SChar w → w.foldlM step .str = some .str
-  | .inl ⟨_, h, e⟩ => e ▸ foldlM_cons (ite_eq_left h) rfl
-  | .inr h => foldlM_escape (r := .str) rfl rfl rfl (ite_eq_left ·.sPlain) (foldlM_ucn rfl ·) h
+theorem read_cChar (hq : ∀ {c}, CPlain c → step q c = .to .ch) (hb : step q '\\' = .to .chB) :
+    CChar w → read q w = .to .ch
+  | .inl ⟨_, h, e⟩ => e ▸ read_cons (hq h) rfl
+  | .inr h => read_escape hb rfl (ite_eq_left ·.cPlain) h
 
-theorem foldlM_cChars : ∀ {w}, Plus CChar w → w.foldlM step .ch0 = some .ch
-  | _, .single _ h    => foldlM_cChar (ite_eq_left ·) rfl h
-  | _, .tail _ _ h h' => foldlM_trans (foldlM_cChars h) (foldlM_cChar (ite_eq_left ·) rfl h')
+theorem read_sChar : SChar w → read .str w = .to .str
+  | .inl ⟨_, h, e⟩ => e ▸ read_cons (ite_eq_left h) rfl
+  | .inr h => read_escape (b := .strB) rfl rfl (ite_eq_left ·.sPlain) h
 
-theorem foldlM_sChars : ∀ {w}, Plus SChar w → w.foldlM step .str = some .str
-  | _, .single _ h    => foldlM_sChar h
-  | _, .tail _ _ h h' => foldlM_trans (foldlM_sChars h) (foldlM_sChar h')
+theorem read_cChars : ∀ {w}, Plus CChar w → read .ch0 w = .to .ch
+  | _, .single _ h    => read_cChar (ite_eq_left ·) rfl h
+  | _, .tail _ _ h h' => read_trans (read_cChars h) (read_cChar (ite_eq_left ·) rfl h')
+
+theorem read_sChars : ∀ {w}, Plus SChar w → read .str w = .to .str
+  | _, .single _ h    => read_sChar h
+  | _, .tail _ _ h h' => read_trans (read_sChars h) (read_sChar h')
 
 /-! ### Identifiers and numbers -/
 
@@ -83,94 +78,97 @@ def isId : State → Bool | .id | .u | .u8 | .ul => true | _ => false
 /-- The states that have read a pp-number. -/
 def isNum : State → Bool | .num | .numE => true | _ => false
 
-variable {P P' : State → Bool}
+/-- From `q`, `w` leads to one of the states `P`. -/
+def Leads (P : State → Bool) (q : State) (w : List Char) : Prop := ∃ r, read q w = .to r ∧ P r
 
-theorem any_of (h : w.foldlM step q = some r) (hr : P r) : (w.foldlM step q).any P := h ▸ hr
+variable {P : State → Bool}
 
-theorem any_one (h : step q c = some r) (hr : P r) : ([c].foldlM step q).any P := any_of (foldlM_cons h rfl) hr
+theorem Leads.one (h : step q c = .to r) (hr : P r) : Leads P q [c] := ⟨r, read_cons h rfl, hr⟩
 
-theorem any_mono (h : ∀ q, P q → P' q) (ho : o.any P) : o.any P' :=
-  let ⟨q, e, hq⟩ := (Option.any_eq_true ..).mp ho
-  e ▸ h q hq
+theorem Leads.append : Leads P q u → (∀ r, P r → Leads P r v) → Leads P q (u ++ v)
+  | ⟨_, hu, hr⟩, h => let ⟨r, hv, hr⟩ := h _ hr; ⟨r, read_trans hu hv, hr⟩
 
-theorem any_append (h : (u.foldlM step q).any P)
-    (h' : ∀ r, P r → (v.foldlM step r).any P') : ((u ++ v).foldlM step q).any P' :=
-  let ⟨r, hu, hr⟩ := (Option.any_eq_true ..).mp h
-  List.foldlM_append (f := step) ▸ hu ▸ h' r hr
+theorem Leads.lang (h : ∀ q, P q → accept q) : Leads P q w → automaton.Lang (.to q) w
+  | ⟨r, e, hr⟩ => show automaton.accepts (read q w) from e ▸ h r hr
 
-theorem isId_step (hc : Nondigit c ∨ Digit c) : ∀ q, isId q → ([c].foldlM step q).any isId :=
+theorem isId_step (hc : Nondigit c ∨ Digit c) : ∀ q, isId q → Leads isId q [c] :=
   have ne {d} (hd : ¬(Nondigit d ∨ Digit d)) : c ≠ d := fun e => hd (e ▸ hc)
   have h₁ : c ≠ '"' := ne (by decide)
   have h₂ : c ≠ '\'' := ne (by decide)
   fun
-  | .id, _ => any_one (ite_eq_left hc) rfl
-  | .u8, _ | .ul, _ => any_one (show ite _ _ _ = some .id by simp [idRest, *]) rfl
+  | .id, _ => Leads.one (ite_eq_left hc) rfl
+  | .u8, _ | .ul, _ => Leads.one (show ite _ _ _ = Step.to .id by simp [idRest, *]) rfl
   | .u, _ =>
-    if h : c = '8' then any_one (ite_eq_left h) rfl
-    else any_one (show ite _ _ _ = some .id by simp [idRest, *]) rfl
+    if h : c = '8' then Leads.one (ite_eq_left h) rfl
+    else Leads.one (show ite _ _ _ = Step.to .id by simp [idRest, *]) rfl
 
-theorem isId_ucn (h : UniversalCharacterName w) : ∀ q, isId q → (w.foldlM step q).any isId
-  | .id, _ | .u, _ | .u8, _ | .ul, _ => any_of (foldlM_ucn (r := .id) rfl h) rfl
+theorem isId_ucn (h : UniversalCharacterName w) : ∀ q, isId q → Leads isId q w
+  | .id, _ | .u, _ | .u8, _ | .ul, _ => ⟨.id, read_ucn rfl rfl rfl h, rfl⟩
 
-theorem isId_identifier : ∀ {w}, Identifier w → (w.foldlM step .start).any isId
+theorem isId_identifier : ∀ {w}, Identifier w → Leads isId .start w
   | _, .nondigit _ (.inl ⟨c, h, rfl⟩) =>
-    if h₁ : c = 'u' then any_one (ite_eq_left h₁) rfl
-    else if h₂ : c = 'U' ∨ c = 'L' then any_one (show ite _ _ _ = some .ul by simp [h₁, h₂]) rfl
-    else any_one (show ite _ _ _ = some .id by simp [*]) rfl
-  | _, .nondigit _ (.inr h) => any_of (foldlM_ucn (r := .id) rfl h) rfl
-  | _, .tail_nondigit _ _ h (.inl ⟨_, h', rfl⟩) => any_append (isId_identifier h) (isId_step $ .inl h')
-  | _, .tail_nondigit _ _ h (.inr h') => any_append (isId_identifier h) (isId_ucn h')
-  | _, .tail_digit _ _ h h' => any_append (isId_identifier h) (isId_step $ .inr h')
+    if h₁ : c = 'u' then Leads.one (ite_eq_left h₁) rfl
+    else if h₂ : c = 'U' ∨ c = 'L' then Leads.one (show ite _ _ _ = Step.to .ul by simp [h₁, h₂]) rfl
+    else Leads.one (show ite _ _ _ = Step.to .id by simp [*]) rfl
+  | _, .nondigit _ (.inr h) => ⟨.id, read_ucn rfl rfl rfl h, rfl⟩
+  | _, .tail_nondigit _ _ h (.inl ⟨_, h', rfl⟩) => Leads.append (isId_identifier h) (isId_step $ .inl h')
+  | _, .tail_nondigit _ _ h (.inr h') => Leads.append (isId_identifier h) (isId_ucn h')
+  | _, .tail_digit _ _ h h' => Leads.append (isId_identifier h) (isId_step $ .inr h')
 
-theorem isNum_step (hc : (Digit c ∨ c = '.') ∨ Nondigit c) : ∀ q, isNum q → ([c].foldlM step q).any isNum :=
-  have ⟨r, h, hr⟩ : ∃ r, numRest c = some r ∧ isNum r :=
+theorem isNum_step (hc : (Digit c ∨ c = '.') ∨ Nondigit c) : ∀ q, isNum q → Leads isNum q [c] :=
+  have ⟨r, h, hr⟩ : ∃ r, numRest c = .to r ∧ isNum r :=
     if h₁ : Digit c ∨ c = '.' then ⟨.num, ite_eq_left h₁, rfl⟩
     else if h₂ : ExponentChar c then ⟨.numE, by simp [numRest, h₁, h₂], rfl⟩
     else ⟨.num, by simp [numRest, h₁, h₂, hc.resolve_left h₁], rfl⟩
   fun
-  | .num, _ => any_one h hr
+  | .num, _ => Leads.one h hr
   | .numE, _ =>
-    if h' : Sign c then any_one (ite_eq_left h') rfl
-    else any_one ((ite_eq_right h').trans h) hr
+    if h' : Sign c then Leads.one (ite_eq_left h') rfl
+    else Leads.one ((ite_eq_right h').trans h) hr
 
-theorem isNum_ucn (h : UniversalCharacterName w) : ∀ q, isNum q → (w.foldlM step q).any isNum
-  | .num, _ | .numE, _ => any_of (foldlM_ucn (r := .num) rfl h) rfl
+theorem isNum_ucn (h : UniversalCharacterName w) : ∀ q, isNum q → Leads isNum q w
+  | .num, _ | .numE, _ => ⟨.num, read_ucn rfl rfl rfl h, rfl⟩
 
-theorem isNum_sign (hc : ExponentChar c) (hd : Sign d) : ∀ q, isNum q → ([c, d].foldlM step q).any isNum
+theorem isNum_sign (hc : ExponentChar c) (hd : Sign d) : ∀ q, isNum q → Leads isNum q [c, d]
   | .num, _ | .numE, _ =>
-    have : step _ c = some .numE := by obtain rfl | rfl | rfl | rfl := hc <;> rfl
-    any_of (foldlM_cons this $ foldlM_cons (ite_eq_left hd) rfl) rfl
+    have : step _ c = .to .numE := by obtain rfl | rfl | rfl | rfl := hc <;> rfl
+    ⟨.num, read_cons this $ read_cons (ite_eq_left hd) rfl, rfl⟩
 
-theorem isNum_number : ∀ {w}, PPNumber w → (w.foldlM step .start).any isNum
+theorem isNum_number : ∀ {w}, PPNumber w → Leads isNum .start w
   | _, .digit d h =>
     have h₁ : d ≠ 'u' := CharClass.ne h
     have h₂ : ¬(d = 'U' ∨ d = 'L') := not_or.mpr ⟨CharClass.ne h, CharClass.ne h⟩
     have h₃ : ¬Nondigit d := CharSet.Disjoint.elim (by decide +kernel) (CharClass.mem d h) ∘ CharClass.mem d
-    any_one (show ite _ _ _ = some .num by simp [*]) rfl
-  | _, .dot_digit _ h => any_of (foldlM_cons (r := .dot) rfl $ foldlM_cons (ite_eq_left h) rfl) rfl
-  | _, .tail_digit _ _ h h' => any_append (isNum_number h) (isNum_step $ .inl $ .inl h')
-  | _, .tail_nondigit _ _ h (.inl ⟨_, h', rfl⟩) => any_append (isNum_number h) (isNum_step $ .inr h')
-  | _, .tail_nondigit _ _ h (.inr h') => any_append (isNum_number h) (isNum_ucn h')
-  | _, .tail_sign _ _ _ h hc hd => any_append (isNum_number h) (isNum_sign hc hd)
-  | _, .tail_dot _ h => any_append (isNum_number h) (isNum_step $ .inl $ .inr rfl)
+    Leads.one (show ite _ _ _ = Step.to .num by simp [*]) rfl
+  | _, .dot_digit _ h => ⟨.num, read_cons (r := .dot) rfl $ read_cons (ite_eq_left h) rfl, rfl⟩
+  | _, .tail_digit _ _ h h' => Leads.append (isNum_number h) (isNum_step $ .inl $ .inl h')
+  | _, .tail_nondigit _ _ h (.inl ⟨_, h', rfl⟩) => Leads.append (isNum_number h) (isNum_step $ .inr h')
+  | _, .tail_nondigit _ _ h (.inr h') => Leads.append (isNum_number h) (isNum_ucn h')
+  | _, .tail_sign _ _ _ h hc hd => Leads.append (isNum_number h) (isNum_sign hc hd)
+  | _, .tail_dot _ h => Leads.append (isNum_number h) (isNum_step $ .inl $ .inr rfl)
 
 /-- **The automaton reads every word.** -/
 public
-theorem complete : Word w → automaton.Lang .start w
-  | .inl h => any_mono (fun | .id, _ | .u, _ | .u8, _ | .ul, _ => rfl) (isId_identifier h)
+theorem complete : Word w → automaton.Lang (.to .start) w
+  | .inl h => (isId_identifier h).lang fun | .id, _ | .u, _ | .u8, _ | .ul, _ => rfl
   | .inr $ .inr $ .inl $ .mk p s hs =>
-    have hp : (p ++ ['\'']).foldlM step .start = some .ch0 := match p with
+    have hp : read .start (p ++ ['\'']) = .to .ch0 := match p with
       | none | some ⟨_, .inl rfl⟩ | some ⟨_, .inr $ .inl rfl⟩ | some ⟨_, .inr $ .inr rfl⟩ => rfl
-    any_of (List.append_cons _ '\'' _ ▸ foldlM_trans hp (foldlM_trans (foldlM_cChars hs) rfl)) (r := .done) rfl
+    done hp $ read_trans (read_cChars hs) rfl
   | .inr $ .inr $ .inr $ .inl $ .mk p s =>
-    have hp : (p ++ ['"']).foldlM step .start = some .str := match p with
+    have hp : read .start (p ++ ['"']) = .to .str := match p with
       | none | some ⟨_, .u8⟩ | some ⟨_, .u⟩ | some ⟨_, .U⟩ | some ⟨_, .L⟩ => rfl
-    have hs : (s : List Char).foldlM step .str = some .str := match s with
+    have hs : read .str s = .to .str := match s with
       | none => rfl
-      | some ⟨_, hs⟩ => foldlM_sChars hs
-    any_of (List.append_cons _ '"' _ ▸ foldlM_trans hp (foldlM_trans hs rfl)) (r := .done) rfl
-  | .inr $ .inl h => any_mono (fun | .num, _ | .numE, _ => rfl) (isNum_number h)
+      | some ⟨_, hs⟩ => read_sChars hs
+    done hp $ read_trans hs rfl
+  | .inr $ .inl h => (isNum_number h).lang fun | .num, _ | .numE, _ => rfl
   | .inr $ .inr $ .inr $ .inr h =>
-    (show ∀ w ∈ punctuatorWords, (w.foldlM step .start).any accept by decide +kernel) w (Punctuator.iff_mem.mp h)
+    (show ∀ w ∈ punctuatorWords, automaton.accepts (read .start w) by decide +kernel) w (Punctuator.iff_mem.mp h)
+where
+  done {u v d q} (hu : read .start (u ++ [d]) = .to q) (hv : read q v = .to .done) :
+      automaton.Lang (.to .start) (u ++ d :: v) :=
+    have : read .start (u ++ d :: v) = .to .done := u.append_cons d v ▸ read_trans hu hv
+    show automaton.accepts (read .start (u ++ d :: v)) from this ▸ rfl
 
 end Token

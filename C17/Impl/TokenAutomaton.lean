@@ -12,171 +12,127 @@ it reads every word. `….Lang` puts them together. -/
 
 namespace Token
 
-/-- The states. `idB`, `numB`, `chB` and `strB` have read a backslash, `chX` and `strX` an `x` after
-it; `idU4` lacks four hexadecimal digits of a universal character name; `done` has read a token that
+/-- The states. `idB`, `numB`, `chB` and `strB` have read a backslash; `done` has read a token that
 nothing continues. -/
 public
 inductive State where
-  | start | id | u | u8 | ul | idB | num | numE | numB | ch0 | ch | chB | chX | str | strB
-  | strX | idU1 | idU2 | idU3 | idU4 | idU5 | idU6 | idU7 | idU8 | numU1 | numU2 | numU3 | numU4
-  | numU5 | numU6 | numU7 | numU8 | chU1 | chU2 | chU3 | chU4 | chU5 | chU6 | chU7 | chU8
-  | strU1 | strU2 | strU3 | strU4 | strU5 | strU6 | strU7 | strU8 | done | eqOnly | dot | dot2
-  | minus | plus | amp | pipe | pct | pctC | pctCP | lt | gt | hash | colon
+  | start | id | u | u8 | ul | idB | num | numE | numB | ch0 | ch | chB | str | strB | done | eqOnly
+  | dot | dot2 | minus | plus | amp | pipe | pct | pctC | pctCP | lt | gt | hash | colon
 
 /-- After the first character of a punctuator, other than `.`. -/
 @[expose, inline]
 public
-def punctuatorStart (c : Char) : Option State :=
+def punctuatorStart (c : Char) : Step State :=
   if c = '(' ∨ c = ')' ∨ c = ';' ∨ c = ',' ∨ c = '[' ∨ c = ']' ∨ c = '{' ∨ c = '}' ∨ c = '~' ∨ c = '?' then
-    some .done
-  else if c = '=' ∨ c = '*' ∨ c = '/' ∨ c = '!' ∨ c = '^' then some .eqOnly
-  else if c = '-' then some .minus
-  else if c = '+' then some .plus
-  else if c = '&' then some .amp
-  else if c = '|' then some .pipe
-  else if c = '<' then some .lt
-  else if c = '>' then some .gt
-  else if c = '#' then some .hash
-  else if c = ':' then some .colon
-  else if c = '%' then some .pct
-  else none
+    .to .done
+  else if c = '=' ∨ c = '*' ∨ c = '/' ∨ c = '!' ∨ c = '^' then .to .eqOnly
+  else if c = '-' then .to .minus
+  else if c = '+' then .to .plus
+  else if c = '&' then .to .amp
+  else if c = '|' then .to .pipe
+  else if c = '<' then .to .lt
+  else if c = '>' then .to .gt
+  else if c = '#' then .to .hash
+  else if c = ':' then .to .colon
+  else if c = '%' then .to .pct
+  else .stop
 
 @[expose, inline]
 public
-def idRest (c : Char) : Option State :=
-  if Nondigit c ∨ Digit c then some .id
-  else if c = '\\' then some .idB
-  else none
+def idRest (c : Char) : Step State :=
+  if Nondigit c ∨ Digit c then .to .id
+  else if c = '\\' then .to .idB
+  else .stop
 
 @[expose, inline]
 public
-def numRest (c : Char) : Option State :=
-  if Digit c ∨ c = '.' then some .num
-  else if ExponentChar c then some .numE
-  else if Nondigit c then some .num
-  else if c = '\\' then some .numB
-  else none
+def numRest (c : Char) : Step State :=
+  if Digit c ∨ c = '.' then .to .num
+  else if ExponentChar c then .to .numE
+  else if Nondigit c then .to .num
+  else if c = '\\' then .to .numB
+  else .stop
 
-/-- After a backslash in quotes: back to `q`, or on to a hexadecimal escape sequence or a universal
-character name. -/
+/-- After a backslash out of quotes: the rest of a universal character name, and back to `q`. -/
 @[expose, inline]
 public
-def escape (q x u₄ U₈ : State) (c : Char) : Option State :=
-  if SimpleEscapeChar c ∨ OctalDigit c then some q
-  else if c = 'x' then some x
-  else if c = 'u' then some u₄
-  else if c = 'U' then some U₈
-  else none
+def ucn (q : State) (c : Char) : Step State :=
+  if c = 'u' then .past 4 q
+  else if c = 'U' then .past 8 q
+  else .stop
 
-/-- After a backslash out of quotes: on to a universal character name. -/
+/-- After a backslash in quotes: the rest of an escape sequence, and back to `q`, which reads the
+digits that may follow. -/
 @[expose, inline]
 public
-def ucn (u₄ U₈ : State) (c : Char) : Option State :=
-  if c = 'u' then some u₄
-  else if c = 'U' then some U₈
-  else none
+def escape (q : State) (c : Char) : Step State :=
+  if SimpleEscapeChar c ∨ OctalDigit c then .to q
+  else if c = 'x' then .past 1 q
+  else ucn q c
 
 @[expose, inline]
 public
-def hex (q : State) (c : Char) : Option State := if HexadecimalDigit c then some q else none
-
-@[expose, inline]
-public
-def step : State → Char → Option State
+def step : State → Char → Step State
   | .start => fun c =>
-    if c = 'u' then some .u
-    else if c = 'U' ∨ c = 'L' then some .ul
-    else if Nondigit c then some .id
-    else if Digit c then some .num
-    else if c = '"' then some .str
-    else if c = '\'' then some .ch0
-    else if c = '\\' then some .idB
-    else if c = '.' then some .dot
+    if c = 'u' then .to .u
+    else if c = 'U' ∨ c = 'L' then .to .ul
+    else if Nondigit c then .to .id
+    else if Digit c then .to .num
+    else if c = '"' then .to .str
+    else if c = '\'' then .to .ch0
+    else if c = '\\' then .to .idB
+    else if c = '.' then .to .dot
     else punctuatorStart c
   | .u => fun c =>
-    if c = '8' then some .u8
-    else if c = '"' then some .str
-    else if c = '\'' then some .ch0
+    if c = '8' then .to .u8
+    else if c = '"' then .to .str
+    else if c = '\'' then .to .ch0
     else idRest c
   | .u8 => fun c =>
-    if c = '"' then some .str
+    if c = '"' then .to .str
     else idRest c
   | .ul => fun c =>
-    if c = '"' then some .str
-    else if c = '\'' then some .ch0
+    if c = '"' then .to .str
+    else if c = '\'' then .to .ch0
     else idRest c
   | .numE => fun c =>
-    if Sign c then some .num
+    if Sign c then .to .num
     else numRest c
   | .ch0 => fun c =>
-    if CPlain c then some .ch
-    else if c = '\\' then some .chB
-    else none
+    if CPlain c then .to .ch
+    else if c = '\\' then .to .chB
+    else .stop
   | .ch => fun c =>
-    if CPlain c then some .ch
-    else if c = '\\' then some .chB
-    else if c = '\'' then some .done
-    else none
+    if CPlain c then .to .ch
+    else if c = '\\' then .to .chB
+    else if c = '\'' then .to .done
+    else .stop
   | .str => fun c =>
-    if SPlain c then some .str
-    else if c = '\\' then some .strB
-    else if c = '"' then some .done
-    else none
+    if SPlain c then .to .str
+    else if c = '\\' then .to .strB
+    else if c = '"' then .to .done
+    else .stop
   | .id     => idRest
   | .num    => numRest
-  | .idB    => ucn .idU4 .idU8
-  | .numB   => ucn .numU4 .numU8
-  | .chB    => escape .ch .chX .chU4 .chU8
-  | .strB   => escape .str .strX .strU4 .strU8
-  | .chX    => hex .ch
-  | .strX   => hex .str
-  | .idU1   => hex .id
-  | .idU2   => hex .idU1
-  | .idU3   => hex .idU2
-  | .idU4   => hex .idU3
-  | .idU5   => hex .idU4
-  | .idU6   => hex .idU5
-  | .idU7   => hex .idU6
-  | .idU8   => hex .idU7
-  | .numU1  => hex .num
-  | .numU2  => hex .numU1
-  | .numU3  => hex .numU2
-  | .numU4  => hex .numU3
-  | .numU5  => hex .numU4
-  | .numU6  => hex .numU5
-  | .numU7  => hex .numU6
-  | .numU8  => hex .numU7
-  | .chU1   => hex .ch
-  | .chU2   => hex .chU1
-  | .chU3   => hex .chU2
-  | .chU4   => hex .chU3
-  | .chU5   => hex .chU4
-  | .chU6   => hex .chU5
-  | .chU7   => hex .chU6
-  | .chU8   => hex .chU7
-  | .strU1  => hex .str
-  | .strU2  => hex .strU1
-  | .strU3  => hex .strU2
-  | .strU4  => hex .strU3
-  | .strU5  => hex .strU4
-  | .strU6  => hex .strU5
-  | .strU7  => hex .strU6
-  | .strU8  => hex .strU7
-  | .done   => fun _ => none
-  | .eqOnly => fun c => if c = '=' then some .done else none
-  | .dot    => fun c => if Digit c then some .num else if c = '.' then some .dot2 else none
-  | .dot2   => fun c => if c = '.' then some .done else none
-  | .minus  => fun c => if c = '>' ∨ c = '-' ∨ c = '=' then some .done else none
-  | .plus   => fun c => if c = '+' ∨ c = '=' then some .done else none
-  | .amp    => fun c => if c = '&' ∨ c = '=' then some .done else none
-  | .pipe   => fun c => if c = '|' ∨ c = '=' then some .done else none
-  | .pct    => fun c => if c = '=' ∨ c = '>' then some .done else if c = ':' then some .pctC else none
-  | .pctC   => fun c => if c = '%' then some .pctCP else none
-  | .pctCP  => fun c => if c = ':' then some .done else none
-  | .lt     => fun c => if c = '<' then some .eqOnly else if c = '=' ∨ c = ':' ∨ c = '%' then some .done else none
-  | .gt     => fun c => if c = '>' then some .eqOnly else if c = '=' then some .done else none
-  | .hash   => fun c => if c = '#' then some .done else none
-  | .colon  => fun c => if c = '>' then some .done else none
+  | .idB    => ucn .id
+  | .numB   => ucn .num
+  | .chB    => escape .ch
+  | .strB   => escape .str
+  | .done   => fun _ => .stop
+  | .eqOnly => fun c => if c = '=' then .to .done else .stop
+  | .dot    => fun c => if Digit c then .to .num else if c = '.' then .to .dot2 else .stop
+  | .dot2   => fun c => if c = '.' then .to .done else .stop
+  | .minus  => fun c => if c = '>' ∨ c = '-' ∨ c = '=' then .to .done else .stop
+  | .plus   => fun c => if c = '+' ∨ c = '=' then .to .done else .stop
+  | .amp    => fun c => if c = '&' ∨ c = '=' then .to .done else .stop
+  | .pipe   => fun c => if c = '|' ∨ c = '=' then .to .done else .stop
+  | .pct    => fun c => if c = '=' ∨ c = '>' then .to .done else if c = ':' then .to .pctC else .stop
+  | .pctC   => fun c => if c = '%' then .to .pctCP else .stop
+  | .pctCP  => fun c => if c = ':' then .to .done else .stop
+  | .lt     => fun c => if c = '<' then .to .eqOnly else if c = '=' ∨ c = ':' ∨ c = '%' then .to .done else .stop
+  | .gt     => fun c => if c = '>' then .to .eqOnly else if c = '=' then .to .done else .stop
+  | .hash   => fun c => if c = '#' then .to .done else .stop
+  | .colon  => fun c => if c = '>' then .to .done else .stop
 
 @[expose, inline]
 public
@@ -193,8 +149,13 @@ def final : State → Bool | .done => true | _ => false
 public
 def automaton : Automaton State where
   step
+  digit := HexadecimalDigit
   accept
   final
   final_ok {q} h := match q, h with | .done, _ => ⟨rfl, fun _ => rfl⟩
+
+/-- Where `w` leads from `q`. -/
+public
+abbrev read (q : State) (w : List Char) : Step State := w.foldl automaton.next (.to q)
 
 end Token
