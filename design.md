@@ -25,4 +25,4 @@ Separate programs and libraries into three explicit layers:
 
 ## Where Testing Belongs & Documenting Runtime Limits
 - Proofs cover the core and middle layers; **testing targets the outer layer**—OS/filesystem `errno` paths (`ENOENT`, `EACCES`, `EISDIR`), `ENOSPC` (`/dev/full`), `SIGPIPE`/`EPIPE`, concurrent writes (`O_APPEND` atomicity), and abnormal termination (`SIGINT`/`SIGTERM`).
-- Where zero-allocation or complete panic-freedom is not achievable in Lean 4 (e.g., `ByteArray` input buffers, `List Char` lexeme reads, `Array` growth, or fallback boxing), state those exceptions explicitly in comments/docstrings and guard them with tests and IR/instruction benchmarks (`c17bench ir`, `c17bench instr`).
+- Where zero-allocation or complete panic-freedom is not achievable in Lean 4 (e.g., `ByteArray` input buffers, `List Char` lexeme reads, `Array` growth, or fallback boxing), state those exceptions explicitly in comments/docstrings and guard them with tests (`#guard_no_alloc`) and IR/instruction benchmarks (`c17bench ir`, `c17bench instr`).
