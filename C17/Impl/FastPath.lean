@@ -1,7 +1,7 @@
 module
 
 public import C17.Impl.FastPath.Munch
-public import C17.Impl.Model
+public import C17.Impl.Scanner
 import C17.Impl.Scanner.Cases
 
 /-! # The fast path: phase 3 over plain bytes
@@ -17,9 +17,9 @@ spans compose.
 Each fast reader passes on what it read, a kind, an end and a length, with a proof that it is the
 lexeme there (`Element.Found`), and falls back to the verified lexers wherever its condition fails.
 So the common case is fast by proof, and the worst case is the verified lexers, by the same proof;
-`C17.Proof.Scan` concludes that `c17scan` prints the same either way. `Phase2.space` and
-`Phase2.element?`, what the fast path falls back on, are in `C17.Impl.Model`, so that their code, the
-verified lexers specialized to these streams, compiles alongside this module.
+`C17.Proof.Scan` concludes that `c17scan` prints the same either way. What to fall back on is an
+argument (`fast`): `C17.Impl.Model` compiles the verified lexers for these streams, the largest piece
+of code in the program, alongside this module, and `C17.Impl.Scan.Phase2` puts the two together.
 
 **Panic and allocation discipline** (see `design.md`): all fast readers are total and panic-free
 (every byte read carries a proof of `c.pos.toNat < s.bytes.size`), and none allocates; the verified
@@ -42,11 +42,11 @@ inductive Route where
   | lineComment | lineCommentModel | blockComment | blockCommentModel | slashModel
   | dot | dotModel | lt | ltModel | model
 
-/-- White space of plain bytes, if the byte after it is plain or the end; `k` is given a tracepoint, as
-in `elementK`. -/
+/-- White space of plain bytes, if the byte after it is plain or the end, or else by `space`; `k` is
+given a tracepoint, as in `elementK`. -/
 @[inline]
 public
-def spaceK {α : Type} (p : Phase2 s)
+def spaceK {α : Type} (space : (p : Phase2 s) → Lexeme WhiteSpaces p) (p : Phase2 s)
     (k : Route → (after : Phase2 s) → (n : Nat) → IsLexeme WhiteSpaces p after n → α) : α :=
   let c := p.inner.inner
   let d := skip Plain.isSpace Plain.plain_of_space c
@@ -63,22 +63,25 @@ theorem found_ppToken {header} (p : Phase2 s) (hlt : p.inner.inner.pos.toNat < s
     (hp : Plain.isPlain (byte p.inner.inner hlt))
     (hne : Char.ofUInt8 (byte p.inner.inner hlt) ≠ '/' ∧
       Char.ofUInt8 (byte p.inner.inner hlt) ≠ '\'' ∧ Char.ofUInt8 (byte p.inner.inner hlt) ≠ '"')
-    (t : Lexeme (PreprocessingToken header) p) : Element.Found (FiniteStream.element? header p) .ppToken t.after t.offset :=
+    (t : Lexeme (PreprocessingToken header) p) : Element.Found (element? header p) .ppToken t.after t.offset :=
   element?_of_ppToken t (toList_plain p.inner.inner hlt hp) hne ▸ .mk (.ppToken t)
 
 /-- The comment or preprocessing token at `p`: comments, identifiers, numbers, literals and
-punctuators of plain bytes are read here, by their first byte, and the rest by the verified lexers.
-Each branch gives `found` the proof that what it read is `element?`'s.
+punctuators of plain bytes are read here, by their first byte, and the rest by `elem?`. Each branch
+gives `found` the proof that what it read is `element?`'s.
 
 `found` is also given the branch's `Route`: a tracepoint. The instance of `Phase3` drops it, and
 specializing `elementK` to that erases the routes, so the program runs the same code as without
 them; `c17bench profile` keeps them. -/
 @[inline]
 public
-def elementK {α : Type} (header : Bool) (p : Phase2 s) (stop : FiniteStream.element? header p = none → α)
+def elementK {α : Type} (elem? : (header : Bool) → (p : Phase2 s) → Option (Element header p))
+    (he : ∀ header p, elem? header p = element? header p)
+    (header : Bool) (p : Phase2 s) (stop : element? header p = none → α)
     (found : Route → (kind : Element.Kind) → (after : Phase2 s) → (n : Nat) →
-      Element.Found (FiniteStream.element? header p) kind after n → α) : α :=
-  let model r := Element.elim (element? header p) stop (found r)
+      Element.Found (element? header p) kind after n → α) : α :=
+  let model r := Element.elim (elem? header p) (stop $ he header p ▸ ·) fun kind after n h =>
+    found r kind after n (he header p ▸ h)
   let c := p.inner.inner
   if h : c.pos < s.usize then
     have hlt := c.lt_of_lt_usize h
@@ -250,28 +253,33 @@ def elementK {α : Type} (header : Bool) (p : Phase2 s) (stop : FiniteStream.ele
 space there is: `spaceK` gives whatever type is asked for. -/
 @[inline]
 public
-def spaceSub {α : Type} (p : Phase2 s) (k : (after : Phase2 s) → (n : Nat) → IsLexeme WhiteSpaces p after n → α) :
+def spaceSub {α : Type} (space : (p : Phase2 s) → Lexeme WhiteSpaces p) (p : Phase2 s)
+    (k : (after : Phase2 s) → (n : Nat) → IsLexeme WhiteSpaces p after n → α) :
     { y : α // ∀ t : Lexeme WhiteSpaces p, y = k t.after t.offset (.mk t) } :=
-  spaceK p fun _ after n h => ⟨k after n h, fun u => match after, n, h with
+  spaceK space p fun _ after n h => ⟨k after n h, fun u => match after, n, h with
     | _, _, .mk t => Subsingleton.elim t u ▸ rfl⟩
 
 /-- `elementK` without its tracepoints, with the proof that the result is `element?` taken apart. -/
 @[inline]
 public
-def elementSub {α : Type} (header : Bool) (p : Phase2 s) (stop : FiniteStream.element? header p = none → α)
+def elementSub {α : Type} (elem? : (header : Bool) → (p : Phase2 s) → Option (Element header p))
+    (he : ∀ header p, elem? header p = element? header p) (header : Bool) (p : Phase2 s)
+    (stop : element? header p = none → α)
     (found : (kind : Element.Kind) → (after : Phase2 s) → (n : Nat) →
-      Element.Found (FiniteStream.element? header p) kind after n → α) :
-    { y : α // y = Element.elim (FiniteStream.element? header p) stop found } :=
-  elementK header p (fun h => ⟨stop h, Element.elim_none h⟩) fun _ kind after n h =>
+      Element.Found (element? header p) kind after n → α) :
+    { y : α // y = Element.elim (element? header p) stop found } :=
+  elementK elem? he header p (fun h => ⟨stop h, Element.elim_none h⟩) fun _ kind after n h =>
     ⟨found kind after n h, Element.elim_found h⟩
 
-/-- Phase 3 over phases 1 and 2 runs as the fast path. -/
-@[inline]
+/-- Phase 3 over phases 1 and 2 by the fast path, which falls back on `space` and `elem?`. -/
+@[inline, expose, instance_reducible]
 public
-instance : Phase3 (Phase2 s) where
-  space p k := (spaceSub p k).val
-  space_eq k t := (spaceSub _ k).property t
-  element header p stop found := (elementSub header p stop found).val
-  element_eq header p stop found := (elementSub header p stop found).property
+def fast (space : (p : Phase2 s) → Lexeme WhiteSpaces p)
+    (elem? : (header : Bool) → (p : Phase2 s) → Option (Element header p))
+    (he : ∀ header p, elem? header p = element? header p) : Phase3 (Phase2 s) where
+  space p k := (spaceSub space p k).val
+  space_eq k t := (spaceSub space _ k).property t
+  element header p stop found := (elementSub elem? he header p stop found).val
+  element_eq header p stop found := (elementSub elem? he header p stop found).property
 
 end FiniteStream.Phase2

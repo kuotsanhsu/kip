@@ -79,13 +79,13 @@ def Profile.add (pr : Profile) (r : Route) (len : Nat) : Profile :=
 /-- Phase 3 over the file, as `scanPure` reads it, with each piece's route. -/
 def profileLoop {s : Utf8.Source} (d : Directive) (p : Phase2 s) (pr : Profile) : Profile :=
   let a := s.bytes
-  Phase2.spaceK p fun r q n _hs =>
+  Phase2.spaceK Phase2.space p fun r q n _hs =>
   let i := (byteOffset p).toNat
   let j := (byteOffset q).toNat
   let pr := pr.add (Route.ofFast a false i r) (j - i)
   let d := if any p (· == '\n') n then .start else d
   let header := d matches .include
-  Phase2.elementK header q (fun _ => pr) fun r kind after m _hx =>
+  Phase2.elementK Phase2.element? (fun _ _ => rfl) header q (fun _ => pr) fun r kind after m _hx =>
     let r' := Route.ofFast a header j r
     let k := kind.ctorIdx
     let pr := pr.add r' ((byteOffset after).toNat - j)
