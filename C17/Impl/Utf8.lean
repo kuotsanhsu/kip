@@ -59,6 +59,70 @@ theorem utf8Size_ofUInt8 {b : UInt8} (hb : b < 0x80) : (Char.ofUInt8 b).utf8Size
   Char.utf8Size_eq_one_iff.mpr $ UInt32.le_iff_toNat_le.mpr $
     Nat.le_of_lt_succ (UInt8.lt_iff_toNat_lt.mp hb)
 
+/-- Within an array small enough, adding to an index does not wrap. -/
+public
+theorem toNat_add_of_le {a : ByteArray} (hs : a.size < USize.size) {i : USize} {n : Nat}
+    (h : i.toNat + n ≤ a.size) : (i + n.toUSize).toNat = i.toNat + n :=
+  USize.toNat_add_of_lt (Nat.lt_of_le_of_lt h hs)
+
+public
+theorem toNat_succ_of_lt {a : ByteArray} (hs : a.size < USize.size) {i : USize}
+    (h : i.toNat < a.size) : (i + 1).toNat = i.toNat + 1 :=
+  USize.toNat_succ_of_lt (Nat.lt_of_le_of_lt h hs)
+
+/-- Whether more than `n` bytes are left from `i` on, without adding to `i`, which could wrap. -/
+theorem lt_sub_iff {a : ByteArray} (hs : a.size < USize.size) {i : USize} (h : i < a.usize) {n : Nat} (hn : n < 4) :
+    n.toUSize < a.usize - i ↔ i.toNat + n < a.size :=
+  have e : (a.usize - i).toNat = a.size - i.toNat :=
+    (USize.toNat_sub_of_le _ _ $ USize.le_of_lt h).trans (congrArg (· - _) (ByteArray.toNat_usize_of_lt hs))
+  have en : n.toUSize.toNat = n := USize.toNat_ofNat_of_lt_32 (Nat.lt_trans hn (by decide))
+  USize.lt_iff_toNat_lt.trans $ by omega
+
+/-- The byte `n` after `i`. -/
+@[inline]
+def byte (a : ByteArray) (hs : a.size < USize.size) (i : USize) (n : Nat) (h : i.toNat + n < a.size) : UInt8 :=
+  a.uget (i + n.toUSize) (toNat_add_of_le hs (Nat.le_of_lt h) ▸ h)
+
+theorem byte_eq {a hs i n h} : byte a hs i n h = a[i.toNat + n] := by
+  show a[(i + n.toUSize).toNat]'_ = _
+  simp only [toNat_add_of_le hs (Nat.le_of_lt h)]
+
+open ByteArray.utf8DecodeChar? in
+/-- `ByteArray.utf8DecodeChar?` with `USize` indices. -/
+@[inline]
+def decode? (a : ByteArray) (hs : a.size < USize.size) (i : USize) : Option Char :=
+  if h : i < a.usize then
+    let byte := byte a hs i
+    let b := a.uget i ((ByteArray.lt_usize_iff hs).mp h)
+    match hb : parseFirstByte b with
+    | .invalid => none
+    | .done => assemble₁ b hb
+    | .oneMore =>
+      if h₁ : Nat.toUSize 1 < a.usize - i then assemble₂ b (byte 1 $ (lt_sub_iff hs h (by decide)).mp h₁) else none
+    | .twoMore =>
+      if h₂ : Nat.toUSize 2 < a.usize - i then
+        have h₂ := (lt_sub_iff hs h (by decide)).mp h₂
+        assemble₃ b (byte 1 $ by omega) (byte 2 h₂)
+      else none
+    | .threeMore =>
+      if h₃ : Nat.toUSize 3 < a.usize - i then
+        have h₃ := (lt_sub_iff hs h (by decide)).mp h₃
+        assemble₄ b (byte 1 $ by omega) (byte 2 $ by omega) (byte 3 h₃)
+      else none
+  else none
+
+theorem decode?_eq {a : ByteArray} (hs : a.size < USize.size) (i : USize) :
+    decode? a hs i = a.utf8DecodeChar? i.toNat := by
+  rw [decode?, ByteArray.utf8DecodeChar?]
+  if h : i < a.usize then
+    have h' := (ByteArray.lt_usize_iff hs).mp h
+    rw [dite_eq_left h, dite_eq_left h']
+    simp only [byte_eq, lt_sub_iff hs h (by decide : 1 < 4), lt_sub_iff hs h (by decide : 2 < 4),
+      lt_sub_iff hs h (by decide : 3 < 4)]
+    rfl
+  else
+    rw [dite_eq_right h, dite_eq_right (h ∘ (ByteArray.lt_usize_iff hs).mpr)]
+
 /-- A decoded character's bytes are its encoding. -/
 public
 theorem extract_of_decode {a : ByteArray} {i : Nat} {c : Char}
@@ -187,17 +251,6 @@ theorem firstError?_eq_some {a : ByteArray} {j : Nat} (h : firstError? a = some 
   go_eq_some (by simp [ByteArray.isValidUTF8_empty]) h
 
 /-! ## Finding the first error: the refinement -/
-
-/-- Within an array small enough, adding to an index does not wrap. -/
-public
-theorem toNat_add_of_le {a : ByteArray} (hs : a.size < USize.size) {i : USize} {n : Nat}
-    (h : i.toNat + n ≤ a.size) : (i + n.toUSize).toNat = i.toNat + n :=
-  USize.toNat_add_of_lt (Nat.lt_of_le_of_lt h hs)
-
-public
-theorem toNat_succ_of_lt {a : ByteArray} (hs : a.size < USize.size) {i : USize}
-    (h : i.toNat < a.size) : (i + 1).toNat = i.toNat + 1 :=
-  USize.toNat_succ_of_lt (Nat.lt_of_le_of_lt h hs)
 
 /-- **Refinement of `firstError?`.** The same scan with `USize` indices, skipping ASCII bytes
 without decoding them; `firstError?_eq_firstErrorFast` lets the compiler use it instead. -/
@@ -339,12 +392,23 @@ theorem isSome_decode (c : Cursor s) (h : c.pos.toNat < s.bytes.size) :
   let ⟨_, hd, _⟩ := decode_of_valid c.rest h
   hd ▸ rfl
 
+/-- The character at the cursor, kept a call: few characters are not ASCII, and core's decoder is
+long to copy into every loop. -/
+@[noinline]
+public
+def char (c : Cursor s) (h : c.pos.toNat < s.bytes.size) : Char :=
+  (decode? s.bytes s.small c.pos).get (decode?_eq .. ▸ c.isSome_decode h)
+
+theorem char_eq (c : Cursor s) (h : c.pos.toNat < s.bytes.size) :
+    c.char h = s.bytes.utf8DecodeChar c.pos.toNat (c.isSome_decode h) := by
+  simp [char, ByteArray.utf8DecodeChar, decode?_eq]
+
 /-- The character at the cursor, and the cursor after it. -/
 @[inline]
 public
 def step (c : Cursor s) (h : c.pos.toNat < s.bytes.size) : Char × Cursor s :=
-  let ch := s.bytes.utf8DecodeChar c.pos.toNat (c.isSome_decode h)
-  have hd : s.bytes.utf8DecodeChar? c.pos.toNat = some ch := by simp [ch, ByteArray.utf8DecodeChar]
+  let ch := c.char h
+  have hd : s.bytes.utf8DecodeChar? c.pos.toNat = some ch := by simp [ch, char_eq, ByteArray.utf8DecodeChar]
   have hle := ByteArray.le_size_of_utf8DecodeChar?_eq_some hd
   (ch, {
     pos := c.pos + ch.utf8Size.toUSize
@@ -380,9 +444,8 @@ def ascii (c : Cursor s) (h : c.pos.toNat < s.bytes.size) (hb : s.bytes[c.pos.to
 theorem step_of_lt (c : Cursor s) (h : c.pos.toNat < s.bytes.size)
     (hb : s.bytes[c.pos.toNat] < 0x80) :
     c.step h = (Char.ofUInt8 s.bytes[c.pos.toNat], c.ascii h hb) :=
-  have e : s.bytes.utf8DecodeChar c.pos.toNat (c.isSome_decode h) =
-      Char.ofUInt8 s.bytes[c.pos.toNat] := by
-    simp [ByteArray.utf8DecodeChar, utf8DecodeChar?_of_lt h hb]
+  have e : c.char h = Char.ofUInt8 s.bytes[c.pos.toNat] := by
+    simp [char_eq, ByteArray.utf8DecodeChar, utf8DecodeChar?_of_lt h hb]
   Prod.ext e (ext (by simp [step, ascii, e, utf8Size_ofUInt8 hb]))
 
 /-- **Refinement of `next?`.** ASCII is decoded inline. -/
@@ -425,7 +488,7 @@ theorem next?_eq_some {c d : Cursor s} {ch : Char} (h : c.next? = some (ch, d)) 
   if hlt : c.pos < s.usize then
     have e := Option.some.inj ((dite_eq_left hlt).symm.trans h)
     have hd : s.bytes.utf8DecodeChar? c.pos.toNat = some (c.step (c.lt_of_lt_usize hlt)).fst := by
-      simp [step, ByteArray.utf8DecodeChar]
+      simp [step, char_eq, ByteArray.utf8DecodeChar]
     have hle := ByteArray.le_size_of_utf8DecodeChar?_eq_some hd
     match ch, d, e with | _, _, rfl => ⟨hd, toNat_add_of_le s.small hle⟩
   else nomatch (dite_eq_right hlt).symm.trans h
