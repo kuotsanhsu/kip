@@ -1,6 +1,7 @@
 module
 
 public import C17.Impl.Scanner.Cases
+public import C17.Impl.Scanner.Undefined
 import C17.Impl.TokenAutomaton.Lang
 import C17.Theory.PreprocessingToken
 

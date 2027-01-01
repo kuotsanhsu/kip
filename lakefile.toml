@@ -58,7 +58,7 @@ globs = [
   "C17.Theory.+",
   "C17.Impl.Automaton.*", "C17.Impl.TokenAutomaton.*", "C17.Impl.Plain.*",
   "C17.Impl.CharSet", "C17.Impl.CharactersLexer", "C17.Impl.FiniteStream", "C17.Impl.Lexeme",
-  "C17.Impl.Lexer", "C17.Impl.PreprocessingTokenLexer", "C17.Impl.Scanner.Cases",
+  "C17.Impl.Lexer", "C17.Impl.PreprocessingTokenLexer", "C17.Impl.Scanner", "C17.Impl.Scanner.Cases",
   "C17.Impl.Small", "C17.Impl.Splice", "C17.Impl.Trigraph", "C17.Impl.Phases",
   "C17.Impl.FastPath", "C17.Impl.FastPath.Span", "C17.Impl.Scan",
   "Cli.Args",

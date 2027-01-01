@@ -75,28 +75,6 @@ theorem any_eq (s : ρ) (f : γ → Bool) : ∀ n, any s f n = (read s n).any f
     | some (c, t) => congrArg (f c).or (any_eq t f n)
     | none => rfl
 
-/-- Whether the first `n` elements of `s` are `w`, compared one at a time, nothing built. -/
-@[specialize]
-public
-def isWord [BEq γ] (s : ρ) : Nat → List γ → Bool
-  | n + 1, d :: w =>
-    match next? s with
-    | some (c, t) => c == d && isWord t n w
-    | none => false
-  | 0, [] => true
-  | _, _ => false
-
-public
-theorem isWord_iff [BEq γ] [LawfulBEq γ] : ∀ {s : ρ} {n} {w : List γ}, n ≤ (toList s).length →
-    (isWord s n w ↔ read s n = w)
-  | s, n + 1, w, h => by
-    match e : next? s with
-    | none => simp [next?_eq_none.mp e] at h
-    | some (c, t) =>
-      have h : n ≤ (toList t).length := by simpa [toList_of_next? e] using h
-      cases w <;> simp [isWord, read, e, isWord_iff h]
-  | _, 0, [], _ | _, 0, _ :: _, _ => by simp [isWord, read]
-
 /-- `s` after `n` steps, or at its end: where a lexer that read `n` elements stands. -/
 @[expose]
 public

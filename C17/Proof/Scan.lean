@@ -12,7 +12,28 @@ import all C17.Impl.Scan.Phase2
 
 namespace FiniteStream
 
-variable {ρ : Type} [FiniteStream ρ Char] [ByteOffset ρ]
+variable {ρ : Type} [FiniteStream ρ Char]
+
+public
+theorem isWord_iff : ∀ {s : ρ} {n w}, n ≤ (toList s).length → (isWord s n w ↔ read s n = w)
+  | _, 0, [], _ => iff_of_true rfl (read_eq _ _)
+  | s, 0, _ :: _, _ => iff_of_false nofun (read_eq s 0 ▸ nofun)
+  | s, n + 1, w, h =>
+    match e : next? s with
+    | none => nomatch trans h (Nat.le_of_eq $ congrArg List.length $ next?_eq_none.mp e)
+    | some (c, t) =>
+      have h := Nat.le_of_succ_le_succ $ trans h $ Nat.le_of_eq $ congrArg List.length $ toList_of_next? e
+      have er : read s (n + 1) = c :: read t n := by rw [read_eq, read_eq, toList_of_next? e]; rfl
+      match w with
+      | [] => er ▸ iff_of_false nofun nofun
+      | d :: w =>
+        have ew : isWord s (n + 1) (d :: w) = (c == d && isWord t n w) := by rw [isWord, e]
+        calc isWord s (n + 1) (d :: w) = true
+         _ ↔ c == d ∧ isWord t n w := ew ▸ Bool.and_eq_true_iff
+         _ ↔ c = d ∧ read t n = w := and_congr beq_iff_eq (isWord_iff h)
+         _ ↔ read s (n + 1) = d :: w := er ▸ List.cons_eq_cons.symm
+
+variable [ByteOffset ρ]
 
 public
 theorem scanPure_eq (I J : Phase3 ρ) (a : ByteArray) (d : Directive) (lc : LineCounter) (p : ρ)

@@ -1,7 +1,7 @@
 module
 
 public import C17.Impl.Phases
-public import C17.Impl.Scanner
+public import C17.Impl.Scanner.Undefined
 
 /-! # Phase 3 over a file, counted or printed
 
@@ -33,6 +33,16 @@ inductive Directive where
 namespace FiniteStream
 
 variable {ρ} [FiniteStream ρ Char] {header : Bool} {p q : ρ} {n m : Nat}
+
+/-- Whether the first `n` characters of `s` are `w`, compared one at a time, nothing built. -/
+@[specialize]
+def isWord (s : ρ) : Nat → List Char → Bool
+  | n + 1, d :: w =>
+    match next? s with
+    | some (c, t) => c == d && isWord t n w
+    | none => false
+  | 0, [] => true
+  | _, _ => false
 
 /-- Where a line stands after the lexeme of `kind` and `n` characters at `p`. -/
 @[inline]
