@@ -658,8 +658,8 @@ def fuzzCmd : Cli.Command FuzzArgs where
   model := "\
 Mutates a seed corpus using the specification dictionaries, line splices, trigraphs, and UTF-8
 fragments, tracking newly covered `(route, kind)` pairs via `Bench.Profile`. For each candidate,
-compares what the fast path counts against `Phase2.model`; on divergence, automatically shrinks the
-counterexample with `ddmin` and writes it to --out."
+compares what the fast path reads and counts against `Phase2.model`; on divergence, automatically
+shrinks the counterexample with `ddmin` and writes it to --out."
   init := {}
   opts := corpusOpts (·.corpus) ({ · with corpus := · }) ++ [
     .nat "iters" "N" "number of fuzzing iterations (5000)" ({ · with iters := · }),

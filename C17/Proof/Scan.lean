@@ -1,8 +1,9 @@
 module
 
-public import C17.Impl.Scan.Phase2
+public import C17.Impl.Scan.Collect
 import all C17.Impl.Scan
 import all C17.Impl.Scan.Phase2
+import all C17.Impl.Scan.Collect
 import C17.Proof.Scanner
 
 /-! # What phase 3 emits
@@ -239,6 +240,16 @@ theorem counts_count (s : Utf8.Source) (model : Bool) : Phase3.Counts s.events 0
   match model with
   | true => show Phase3.Counts _ _ _ _ (@Phase3.count ..) from Phase3.counts_count (I := Phase2.model) ..
   | false => Phase3.counts_count ..
+
+/-- What the tests collect is `events`. -/
+public
+theorem collect_eq (s : Utf8.Source) (model : Bool) : s.collect model = (s.count false, s.events.toArray) :=
+  (congrFun (phase3_eq (m := StateM _) s _ model) _).trans $ (push ..).trans $ by simp
+where
+  push (r : Stats) : ∀ (es : List (Phase3.Event (Phase2 s))) (a : Array _),
+      Phase3.emitAll (m := StateM _) (fun e => modify (·.push e)) es r a = (r, a ++ es.toArray)
+    | [], _ => by simp; rfl
+    | e :: es, a => (push r es (a.push e)).trans $ by simp
 
 /-- The pieces of a file are its characters after phases 1 and 2. -/
 public

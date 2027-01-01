@@ -1,22 +1,28 @@
 import Bench.Gen
 import Bench.Profile
 import Bench.Shrink
-import C17.Impl.Scan.Phase2
+import C17.Impl.Scan.Collect
 
 /-! # Coverage-guided differential fuzzer
 
 Mutates a seed corpus using `Bench.Gen`'s specification dictionaries, line splices, trigraphs, and
 UTF-8 edge bytes, tracks newly covered `(route, kind)` pairs via `Bench.Profile`, and checks that
-the fast path counts what the verified lexers do (`Phase2.model`). Any divergence is
+the fast path reads and counts what the verified lexers do (`Phase2.model`). Any divergence is
 automatically shrunk with `Bench.Shrink.ddmin`. -/
 
 namespace Bench.Fuzz
 
-/-- True iff `bytes` is valid UTF-8 and the fast path counts something else than the verified lexers. -/
+/-- True iff `bytes` is valid UTF-8 and the fast path reads or counts something else than the verified
+lexers: each piece's kind, bytes and length is compared, and the counts. -/
 def diverges (bytes : ByteArray) : Bool :=
   match Utf8.Source.check bytes with
   | .error _ => false
-  | .ok s => s.count false != s.count true
+  | .ok s => read s false != read s true
+where
+  read (s : Utf8.Source) (model : Bool) :=
+    let r := s.collect model
+    (r.fst, r.snd.map fun e =>
+      (e.kind?.map (·.ctorIdx), FiniteStream.byteOffset e.start, FiniteStream.byteOffset e.after, e.length))
 
 /-- Dictionary fragments used by mutation operators. -/
 def dictTokens : Array ByteArray :=

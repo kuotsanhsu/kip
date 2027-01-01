@@ -1,6 +1,5 @@
 import C17.Proof.Scanner
-import C17.Impl.Loc
-import C17.Impl.Iter
+import C17.Impl.Scan.Collect
 
 /-! # Examples: phase 3, from the standard -/
 
@@ -18,31 +17,32 @@ structure Piece where
   undefined : List Behavior
   deriving BEq, Repr
 
-/-- Phase 3 over all of `src`, from line 0: each run of white space and each lexeme, with its line,
-offset and length. Header names are recognized in `#include` directives (6.10.2): right after `#`
-(or `%:`) and `include` at the start of a line, which is the start of the source or follows white
-space with a new-line (6.10p2).
+/-- Phases 1 to 3 over `src`, by the loop that `c17scan` runs: each run of white space and each
+lexeme, with its physical line from 0, its offset and length, and the undefined behavior reported
+there.
 
 * **DD 5.1.1.2p1, phase 3; 6.10p2** `Behavior.commentNewLines`: a block comment's own new-lines
   do not start a line.
 * **ID 6.4p4** `Behavior.headerContext`: no place within `#pragma` recognizes header names. -/
-def scan (src : String) : List Piece := go src.toList (src.length + 1) [] (.startLoc _)
-where
-  /-- `line` holds the preprocessing tokens so far on this line. -/
-  go {ρ : Type} [FiniteStream ρ Char] (origin : ρ) : Nat → List String → Loc origin → List Piece
-    | 0, _, _ => []
-    | fuel + 1, line, p =>
-      let space := Lexer.whiteSpaces.lexemeOfEmpty nofun p
-      let line := if p.line < space.after.line then [] else line
-      let spaces : List Piece := if space.offset = 0 then [] else
-        [⟨"space", p.line, p.offset, space.offset, .ofList space.text, []⟩]
-      match element? (line == ["#", "include"] || line == ["%:", "include"]) space.after with
-      | none => spaces
-      | some x =>
-        let piece : Piece := ⟨x.kind.name, space.after.line, space.after.offset, x.length,
-          .ofList x.text, x.undefined⟩
-        spaces ++ piece ::
-          go origin fuel (if x.kind.isPPToken then line ++ [piece.text] else line) x.after
+def scan (src : String) : List Piece :=
+  match Utf8.Source.check src.toUTF8 with
+  | .error _ => []
+  | .ok s =>
+    let (st, es) := s.collect false
+    es.toList.map fun e =>
+      let i := byteOffset e.start
+      { kind := e.kind?.elim "space" (·.name)
+        line := (LineCounter.advance s.bytes {} i).line
+        offset := i.toNat
+        length := e.length
+        text := e.text
+        undefined := st.undefined.toList.filterMap fun (_, j, b) => if j = i.toNat then some b else none }
+
+/-- The undefined behavior that phases 1 to 3 report over `src`: line, offset and which. -/
+def undefined (src : String) : List (Nat × Nat × Behavior) :=
+  match Utf8.Source.check src.toUTF8 with
+  | .error _ => []
+  | .ok s => (s.count false).undefined.toList
 
 /-- The preprocessing tokens of `src`. -/
 def tokens (src : String) : List String :=
@@ -152,5 +152,11 @@ def pieces (src : String) : List (String × Nat × Nat × Nat) :=
 #guard (scan "#include <a\\b.h>").map (·.undefined) == [[], [], [], [.headerNameCharacters]]
 #guard (scan "#include \"a//b.h\"").map (·.undefined) == [[], [], [], [.headerNameCharacters]]
 #guard (scan "#include \"a.h\"").map (·.undefined) == [[], [], [], []]
+-- **UB 5.1.1.2p1, phase 2** `Behavior.sourceFileEnd`: no new-line at the end, or a spliced one
+#guard undefined "a;\nb;" == [(1, 5, .sourceFileEnd)]
+#guard undefined "a;\\\n" == [(1, 4, .sourceFileEnd)]
+#guard undefined "a;??/\n" == [(1, 6, .sourceFileEnd)]
+#guard undefined "a;\n" == []
+#guard undefined "" == []
 
 end FiniteStream
