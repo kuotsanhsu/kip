@@ -30,11 +30,12 @@ name = "N2176"
 roots = ["C17.Spec.ISO.N2176", "C17.Spec.ISO.Serve"]
 
 # The examples, checked by `lake test`. Nothing imports them, and `lake build` skips them. They are
-# not modules, so their `#guard`s can run the code they import.
+# not modules, so their `#guard`s can run the code they import. `C17.Alloc` is a command that checks
+# that loops do not allocate, used in `C17.Example.Alloc`.
 [[lean_lib]]
 name = "C17Examples"
 roots = ["C17.Example"]
-globs = ["C17.Example", "C17.Example.+"]
+globs = ["C17.Example", "C17.Example.+", "C17.Alloc"]
 
 # The command lines: a parser and help text derived from each command's declaration, and the
 # specification and functions of `c17scan`. `Main` and `Bench.Main` only route to them.
