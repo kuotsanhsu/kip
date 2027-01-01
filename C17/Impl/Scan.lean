@@ -4,17 +4,21 @@ public import C17.Impl.Phases
 public import C17.Impl.Scanner.Undefined
 public import C17.Impl.NewLines
 
-/-! # Phase 3 over a file, counted or printed
+/-! # Phase 3 over a file
 
-The loops that `c17scan` runs over the stream of phases 1 and 2: white space, then a comment or
-preprocessing token, until the end, recognizing header names after `#include` (6.10.2). They are
-here rather than in `Main` so that the command line and the benchmarks share one compiled copy, and
-a change to either does not compile them again.
+`Phase3.run` pulls phase 3 over a stream to its end: white space, then a comment or preprocessing
+token, again and again, recognizing header names after `#include` (6.10.2). It counts what it reads,
+and gives each piece, a `Phase3.Event`, to `emit`, in whatever monad its caller runs in. So one loop
+serves to print, to collect for a test and to do nothing else (`Phase3.count`), and nothing here does
+IO. What `emit` is given, and what is counted, is proved in `C17.Proof.Scan`.
 
-**Panic and allocation discipline** (see `design.md`): `scanPure`, `hasNewLine`, `endsBadly`, and
-`Behavior.name` are total and panic-free. `scanPure` allocates nothing for a lexeme that the fast path
-reads; `Stats.undefined` grows on undefined behavior (`Array.push` and `(Nat × Nat × Behavior)`
-tuples), header names are read again as lists, and `scanDump` builds the text it prints. -/
+It is here rather than in `Main` so that the command line and the benchmarks share one compiled
+copy, and a change to either does not compile it again.
+
+**Panic and allocation discipline** (see `design.md`): everything here is total and panic-free.
+`Phase3.count` allocates nothing for a lexeme that the fast path reads; `Stats.undefined` grows on
+undefined behavior (`Array.push` and `(Nat × Nat × Behavior)` tuples), and header names are read
+again as lists. What else `run` allocates is what `emit` does. -/
 
 public section
 
@@ -56,6 +60,14 @@ def _root_.Directive.after (d : Directive) (kind : Element.Kind) (p : ρ) (n : N
   | .looseLiteral, _ => .other
   | _, d => d
 
+/-- Where a line stands after the white space from `p` up to `q`, `n` characters: a logical new-line
+in it starts a line, a spliced one does not. Only white space with a new-line byte is read again. -/
+@[inline]
+def _root_.Directive.afterSpace [ByteOffset ρ] (d : Directive) (a : ByteArray) (p q : ρ) (n : Nat) : Directive :=
+  if d matches .start then d
+  else if hasNewLine a (byteOffset p) (byteOffset q) && any p (· == '\n') n then .start
+  else d
+
 /-- A lexeme of a language without the empty word is not empty. -/
 theorem Lexeme.offset_pos_of_not_nil {L : List Char → Prop} {origin : ρ} (t : Lexeme L origin) (h : ¬L []) :
     0 < t.offset :=
@@ -79,56 +91,57 @@ theorem step_shorter {x? : Option (Element header q)} {kind after} (hs : IsLexem
     have := x.offset_pos
     omega
 
-/-- Phase 3, counted: white-space runs, preprocessing tokens and comments. The line counter moves
-only to where a lexeme shows undefined behavior, and to the end. -/
+namespace Phase3
+
+/-- A piece of what phase 3 reads: white space, as much as there is, a comment or a preprocessing
+token. -/
+structure Event (ρ : Type) where
+  /-- `none` for white space. -/
+  kind? : Option Element.Kind
+  start : ρ
+  after : ρ
+  /-- In characters of phase 2. -/
+  length : Nat
+
+/-- The characters of phase 2 that the piece is made of. -/
+@[inline]
+def Event.text (e : Event ρ) : String := .ofList $ read e.start e.length
+
+/-- Phase 3 from `p` to the end: each piece is given to `emit`, and white-space runs, preprocessing
+tokens and comments are counted. The line counter moves only to where a lexeme shows undefined
+behavior, and to the end: an `emit` that wants lines keeps a counter of its own. -/
 @[specialize]
-def scanPure [ByteOffset ρ] [Phase3 ρ] (a : ByteArray)
+def run {m : Type → Type} [Monad m] [ByteOffset ρ] [Phase3 ρ] (a : ByteArray) (emit : Event ρ → m Unit)
     (d : Directive) (lc : LineCounter) (p : ρ)
-    (spaces tokens comments : Nat) (ubs : Array (Nat × Nat × Behavior)) : Stats :=
-  Phase3.space p fun q n _hs =>
-  -- A logical new-line in the white space starts a line; spliced new-lines do not. Only white
-  -- space with a new-line byte is read again (`Lexeme.any_eq`).
-  let d :=
-    if d matches .start then d
-    else if hasNewLine a (byteOffset p) (byteOffset q) && any p (· == '\n') n then .start
-    else d
-  let spaces := if n == 0 then spaces else spaces + 1
+    (spaces tokens comments : Nat) (ubs : Array (Nat × Nat × Behavior)) : m Stats :=
+  space p fun q n _hs =>
+  let d := d.afterSpace a p q n
   let header := d matches .include
-  Phase3.element header q
-    (fun _ => { lines := (lc.advance a a.usize).line, spaces, tokens, comments, undefined := ubs })
-    fun kind after m _hx =>
-      let tokens := if kind.isPPToken then tokens + 1 else tokens
-      let comments := if kind.isPPToken then comments else comments + 1
-      match kind.undefined header q m with
-      | [] => scanPure a (Directive.after d kind q m) lc after spaces tokens comments ubs
-      | xubs =>
-        let off := byteOffset q
-        let lc := lc.advance a off
-        let ubs := xubs.foldl (init := ubs) fun acc b => acc.push (lc.line, off.toNat, b)
-        scanPure a (Directive.after d kind q m) lc after spaces tokens comments ubs
+  let rest spaces :=
+    element header q
+      (fun _ => pure { lines := (lc.advance a a.usize).line, spaces, tokens, comments, undefined := ubs })
+      fun kind after k _hx => emit { kind? := some kind, start := q, after, length := k } >>= fun _ =>
+        let tokens := if kind.isPPToken then tokens + 1 else tokens
+        let comments := if kind.isPPToken then comments else comments + 1
+        match kind.undefined header q k with
+        | [] => run a emit (d.after kind q k) lc after spaces tokens comments ubs
+        | xubs =>
+          let off := byteOffset q
+          let lc := lc.advance a off
+          let ubs := xubs.foldl (init := ubs) fun acc b => acc.push (lc.line, off.toNat, b)
+          run a emit (d.after kind q k) lc after spaces tokens comments ubs
+  if n = 0 then rest spaces
+  else emit { kind? := none, start := p, after := q, length := n } >>= fun _ => rest (spaces + 1)
 termination_by (toList p).length
 decreasing_by all_goals exact step_shorter _hs _hx
 
-/-- Phase 3, printed: every lexeme with its physical line, byte offset, length and kind. -/
-@[specialize]
-def scanDump [ByteOffset ρ] [Phase3 ρ] (a : ByteArray)
-    (d : Directive) (lc : LineCounter) (p : ρ) (st : Stats) : IO Stats :=
-  Phase3.space p fun q n _hs =>
-  let lp := lc.advance a (byteOffset p)
-  let lc := lp.advance a (byteOffset q)
-  let d := if lc.line != lp.line && any p (· == '\n') n then .start else d
-  let st := if n == 0 then st else { st with spaces := st.spaces + 1 }
-  let header := d matches .include
-  Phase3.element header q (fun _ => pure { st with lines := (lc.advance a a.usize).line })
-    fun kind after m _hx => do
-      let off := (byteOffset q).toNat
-      println! s!"{lc.line}:{off} {(byteOffset after).toNat - off} {kind.name} \
-        {(String.ofList (read q m)).quote}"
-      let st := if kind.isPPToken then { st with tokens := st.tokens + 1 } else { st with comments := st.comments + 1 }
-      let undefined := (kind.undefined header q m).foldl (init := st.undefined) fun acc b => acc.push (lc.line, off, b)
-      scanDump a (Directive.after d kind q m) lc after { st with undefined }
-termination_by (toList p).length
-decreasing_by exact step_shorter _hs _hx
+/-- `run`, for the counts alone. -/
+@[inline]
+def count [ByteOffset ρ] [Phase3 ρ] (a : ByteArray) (d : Directive) (lc : LineCounter) (p : ρ)
+    (spaces tokens comments : Nat) (ubs : Array (Nat × Nat × Behavior)) : Stats :=
+  Id.run $ run a (fun _ => pure ()) d lc p spaces tokens comments ubs
+
+end Phase3
 
 end FiniteStream
 

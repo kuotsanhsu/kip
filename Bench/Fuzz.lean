@@ -7,21 +7,16 @@ import C17.Impl.Scan.Phase2
 
 Mutates a seed corpus using `Bench.Gen`'s specification dictionaries, line splices, trigraphs, and
 UTF-8 edge bytes, tracks newly covered `(route, kind)` pairs via `Bench.Profile`, and checks that
-the fast path (`scanPure`) agrees with the verified model (`Phase2.model`). Any divergence is
+the fast path counts what the verified lexers do (`Phase2.model`). Any divergence is
 automatically shrunk with `Bench.Shrink.ddmin`. -/
 
 namespace Bench.Fuzz
 
-/-- True iff `bytes` is valid UTF-8 and fast-path `scanPure` diverges from `Phase2.model`. -/
+/-- True iff `bytes` is valid UTF-8 and the fast path counts something else than the verified lexers. -/
 def diverges (bytes : ByteArray) : Bool :=
   match Utf8.Source.check bytes with
   | .error _ => false
-  | .ok s =>
-    let fast := FiniteStream.scanPure s.bytes .start {} (FiniteStream.Phase2.start s)
-      0 0 0 #[]
-    let model := @FiniteStream.scanPure _ _ _ FiniteStream.Phase2.model
-      s.bytes .start {} (FiniteStream.Phase2.start s) 0 0 0 #[]
-    fast != model
+  | .ok s => s.count false != s.count true
 
 /-- Dictionary fragments used by mutation operators. -/
 def dictTokens : Array ByteArray :=

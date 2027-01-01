@@ -198,5 +198,32 @@ else
   fail "c17bench smoke" "list=$rc_list gen=$rc_gen prof=$rc_prof ir=$rc_ir"
 fi
 
+# 12. --dump: every comment and token with its physical line, offset, bytes, kind and text, then the
+# report; the same with --model
+printf '#include <a.h>\n/* b\n */ x ??/\n+= "\303\251"' > "$TMP/dump.c"
+cat > "$TMP/dump.expected" << EOF
+0:0 1 pp-token "#"
+0:1 7 pp-token "include"
+0:9 5 pp-token "<a.h>"
+1:15 8 block "/* b\\n */"
+2:24 1 pp-token "x"
+2:26 6 pp-token "+="
+3:33 4 pp-token "\\"é\\""
+$TMP/dump.c: 37 bytes, 3 lines, 6 preprocessing tokens, 1 comments, 5 white-space runs
+  3:37: Behavior.sourceFileEnd (5.1.1.2p1 (phase 2))
+EOF
+set +e
+"$SCAN" --dump "$TMP/dump.c" >"$TMP/dump.fast" 2>"$TMP/t12.err"
+rc_fast=$?
+"$SCAN" --dump --model "$TMP/dump.c" >"$TMP/dump.model" 2>>"$TMP/t12.err"
+rc_model=$?
+set -e
+if [ "$rc_fast" -eq 0 ] && [ "$rc_model" -eq 0 ] && diff "$TMP/dump.expected" "$TMP/dump.fast" >"$TMP/t12.diff" && \
+   cmp -s "$TMP/dump.fast" "$TMP/dump.model"; then
+  ok "--dump prints every lexeme and the report, with and without --model"
+else
+  fail "--dump output" "rc_fast=$rc_fast rc_model=$rc_model diff='$(cat "$TMP/t12.diff")'"
+fi
+
 echo "Outer-layer tests: $PASS passed, $SKIP skipped, $FAIL failed."
 [ "$FAIL" -eq 0 ]

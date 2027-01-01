@@ -15,7 +15,7 @@ The loops of `c17scan` by name, and the rules of `performance.md` by example. -/
   FiniteStream.any FiniteStream.isWord allowing FiniteStream.Splices.backslash
 -- Over lexemes: only where the fast path gives up, where behavior is undefined, and at a header
 -- name.
-#guard_no_alloc FiniteStream.scanPure allowing FiniteStream.Phase2.space FiniteStream.element?
+#guard_no_alloc FiniteStream.Phase3.run allowing FiniteStream.Phase2.space FiniteStream.element?
   FiniteStream.Splices.backslash LineCounter.mk List.foldl
   FiniteStream.read FiniteStream.Element.headerNameCharacters
 

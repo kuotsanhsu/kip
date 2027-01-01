@@ -3,7 +3,7 @@ import Cli.Scan
 /-! # Examples: the command line of `c17scan`
 
 What `c17scan`'s arguments mean (`C17Scan.command`, `C17Scan.parse`, `Cli.Command.parse`) and what
-it prints (`C17Scan.summaryLine`, `behaviorLine`, `errorLine`), checked on examples. -/
+it prints (`C17Scan.summaryLine`, `lexemeLine`, `behaviorLine`, `errorLine`), checked on examples. -/
 
 open C17Scan
 
@@ -49,5 +49,6 @@ def mkAction (mode : Mode) (files : Array String) (h : 0 < files.size := by deci
   "a.c: 9 bytes, 2 lines, 4 preprocessing tokens, 0 comments, 3 white-space runs"
 #guard summaryLine "a.c" 9 {} (some 12) ==
   "a.c: 9 bytes, 0 lines, 0 preprocessing tokens, 0 comments, 0 white-space runs, 12 ms"
+#guard lexemeLine 1 7 5 .ppToken "\"a\"" == "1:7 5 pp-token \"\\\"a\\\"\""
 #guard behaviorLine 1 7 .quoteOther == "  1:7: Behavior.quoteOther (6.4p3)"
 #guard errorLine "b.c" (.malformed 0 3) == "b.c:0: invalid UTF-8 at byte 3"

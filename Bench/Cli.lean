@@ -455,7 +455,7 @@ def readsCmd : Cli.Command ReadsArgs where
   name := "c17bench reads"
   summary := "how often each layer is asked for a character, by the verified lexers, per case"
   model := corpusModel ++ "\n\n\
-Each case is scanned in this process as `scanPure` scans it, by the verified lexers (no fast
+Each case is scanned in this process as `c17scan` scans it, by the verified lexers (no fast
 path), over phases 1 and 2 with a counter under each layer (`Bench.Counted`). The line of a case:
 its characters after phase 2 and its lexemes; the reads asked of the splice layer by the lexers
 (lexers) and by the scan loop besides (loop), the reads the splice layer asked of the trigraph
@@ -658,7 +658,7 @@ def fuzzCmd : Cli.Command FuzzArgs where
   model := "\
 Mutates a seed corpus using the specification dictionaries, line splices, trigraphs, and UTF-8
 fragments, tracking newly covered `(route, kind)` pairs via `Bench.Profile`. For each candidate,
-compares fast-path `scanPure` against `Phase2.model`; on divergence, automatically shrinks the
+compares what the fast path counts against `Phase2.model`; on divergence, automatically shrinks the
 counterexample with `ddmin` and writes it to --out."
   init := {}
   opts := corpusOpts (·.corpus) ({ · with corpus := · }) ++ [

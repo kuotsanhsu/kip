@@ -99,8 +99,8 @@ def layer2 (a b : Array Nat) : Nat := b[2]?.getD 0 - a[2]?.getD 0
 def Reads.addDriver (r : Reads) (d : Array Nat) : Reads :=
   { r with driver := (r.driver.zip d).map Nat.add.uncurry }
 
-/-- Phase 3 by the verified lexers over `p`, as `scanPure` reads it, counting each lexeme's reads;
-`c` holds the counts before it. What `scanPure` reads besides the lexers (white space with a
+/-- Phase 3 by the verified lexers over `p`, as `Phase3.run` reads it, counting each lexeme's reads;
+`c` holds the counts before it. What `run` reads besides the lexers (white space with a
 new-line byte, read again for a new-line; header names, read again for undefined behavior) is
 counted apart, and the spellings come from the file's bytes, not from the counted stream. -/
 def readsLoop {s : Utf8.Source} (top : Nat) (d : Directive) (p : Stack s) (c : Array Nat)

@@ -16,8 +16,8 @@ open Lean Elab Command
 namespace AllocGuard
 
 /-- The parts of the name of a compiled function: what it is a copy of, then, if it was specialized,
-where for, from the inside out. `skip._at_.scanPure._at_.scanPhase2.spec_0.spec_3` is the copy of
-`skip` for the copy of `scanPure` for `scanPhase2`. -/
+where for, from the inside out. `skip._at_.run._at_.count.spec_0.spec_3` is the copy of
+`skip` for the copy of `Phase3.run` for `Utf8.Source.count`. -/
 def parts (f : Name) : List Name :=
   let isMark | .str _ s => s == "_redArg" || s.startsWith "spec_" | _ => false
   f.components.filter (!isMark ·) |>.splitOn `_at_ |>.map fun cs => privateToUserName $ cs.foldl (· ++ ·) .anonymous

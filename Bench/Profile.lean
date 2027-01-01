@@ -76,7 +76,7 @@ def Profile.add (pr : Profile) (r : Route) (len : Nat) : Profile :=
     lexemes := pr.lexemes.modify r.index (· + 1)
     bytes := pr.bytes.modify r.index (· + len) }
 
-/-- Phase 3 over the file, as `scanPure` reads it, with each piece's route. -/
+/-- Phase 3 over the file, as `Phase3.run` reads it, with each piece's route. -/
 def profileLoop {s : Utf8.Source} (d : Directive) (p : Phase2 s) (pr : Profile) : Profile :=
   let a := s.bytes
   Phase2.spaceK Phase2.space p fun r q n _hs =>

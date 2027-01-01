@@ -7,9 +7,10 @@ public import C17.Impl.Scan.Phase2
 
 The command line of `c17scan`, its raw parsed options (`Raw`), its validated middle-layer `Action`
 (making illegal flag combinations and empty file lists unrepresentable), and the outer-layer
-functions it runs. `Main` routes a validated `Action` to `scanFile` or `validateFile`; everything
-printed is built by the pure functions `summaryLine`, `behaviorLine` and `errorLine`, which
-`C17.Example.Cli` checks. -/
+functions it runs. `Main` routes a validated `Action` to `scanFile` or `validateFile`. This is where
+IO is: `C17` has none. What `scanFile` prints is built by the pure functions
+`summaryLine`, `lexemeLine`, `behaviorLine` and `errorLine`, which `C17.Example.Cli` checks; that it
+prints them is for `scripts/test_outer.sh`. -/
 
 public section
 
@@ -106,6 +107,10 @@ def summaryLine (path : String) (bytes : Nat) (st : Stats) (ms? : Option Nat) : 
     {st.comments} comments, {st.spaces} white-space runs\
     {ms?.elim "" (s!", {·} ms")}"
 
+/-- One lexeme of a dump. -/
+def lexemeLine (line offset bytes : Nat) (kind : FiniteStream.Element.Kind) (text : String) : String :=
+  s!"{line}:{offset} {bytes} {kind.name} {text.quote}"
+
 /-- One undefined behavior of a report. -/
 def behaviorLine (line offset : Nat) (b : Behavior) : String :=
   s!"  {line}:{offset}: {b.name} ({b.ref})"
@@ -128,6 +133,16 @@ def readFile (path : String) : IO (Except FileError ByteArray) := do
   try return .ok (← IO.FS.readBinFile path)
   catch e => return .error $ .io $ toString e
 
+/-- What `--dump` does with a piece that phase 3 reads: a comment or preprocessing token is printed,
+with its physical line, counted on from the one before. -/
+def dumpEvent {s : Utf8.Source} : FiniteStream.Phase3.Event (FiniteStream.Phase2 s) → StateT LineCounter IO Unit
+  | { kind? := none, .. } => pure ()
+  | e@{ kind? := some kind, start, after, .. } => do
+    let i := FiniteStream.byteOffset start
+    let lc := (← get).advance s.bytes i
+    set lc
+    IO.println $ lexemeLine lc.line i.toNat ((FiniteStream.byteOffset after).toNat - i.toNat) kind e.text
+
 /-- Phases 1 to 3 over one file, printed as `model` says; `false` if it could not be read. -/
 def scanFile (dump model time : Bool) (path : String) : IO Bool := do
   let t₀ ← IO.monoMsNow
@@ -140,10 +155,7 @@ def scanFile (dump model time : Bool) (path : String) : IO Bool := do
       return false
     | .error .tooLarge => IO.eprintln $ errorLine path .tooLarge; return false
     | .ok s =>
-      let st : Stats :=
-        if endsBadly a then { undefined := #[((LineCounter.advance a {} a.usize).line, a.size,
-          .sourceFileEnd)] } else {}
-      let st ← FiniteStream.scanPhase2 s dump model st
+      let st ← if dump then (s.phase3 model dumpEvent).run' {} else pure (s.count model)
       let ms? ← if time then some <$> ((· - t₀) <$> IO.monoMsNow) else pure none
       IO.println $ summaryLine path a.size st ms?
       for (line, offset, b) in st.undefined do IO.println $ behaviorLine line offset b
