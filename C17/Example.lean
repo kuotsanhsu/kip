@@ -4,9 +4,6 @@ import C17.Example.IntegerConstant
 import C17.Example.Cli
 import C17.Example.Phases
 import C17.Example.PreprocessingToken
-import C17.Example.Scanner
-import C17.Example.Splice
-import C17.Example.Trigraph
 
 /-! # Examples and corollaries
 
