@@ -1,7 +1,7 @@
 module
 
 public import C17.Impl.Lexeme
-public import C17.Impl.Phases
+public import C17.Impl.Phase2
 public import C17.Impl.Plain.Classes -- shake: keep
 import C17.Theory.MaxMunch
 import C17.Data.Nat

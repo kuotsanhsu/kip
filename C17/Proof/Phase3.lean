@@ -1,9 +1,9 @@
 module
 
-public import C17.Impl.Scan.Collect
-import all C17.Impl.Scan
-import all C17.Impl.Scan.Phase2
-import all C17.Impl.Scan.Collect
+public import C17.Impl.Phase3.Collect
+import all C17.Impl.Phase3
+import all C17.Impl.Phase3.Source
+import all C17.Impl.Phase3.Collect
 import C17.Proof.Scanner
 
 /-! # What phase 3 emits

@@ -1,12 +1,11 @@
 module
 
-public import C17.Impl.Scan.Phase2
+public import C17.Impl.Phase3.Source
 import all C17.Impl.FiniteStream
 import all C17.Impl.NewLines
-import all C17.Impl.Scan
-import all C17.Impl.Scan.Phase2
-import all C17.Impl.Splice
-import all C17.Impl.Trigraph
+import all C17.Impl.Phase3
+import all C17.Impl.Phase3.Source
+import all C17.Impl.Phase2
 import C17.Proof.Utf8
 import C17.Theory.Phases
 

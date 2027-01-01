@@ -1,7 +1,7 @@
 import Bench.Gen
 import Bench.Profile
 import Bench.Shrink
-import C17.Impl.Scan.Collect
+import C17.Impl.Phase3.Collect
 
 /-! # Coverage-guided differential fuzzer
 

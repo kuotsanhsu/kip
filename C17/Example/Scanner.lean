@@ -1,5 +1,5 @@
 import C17.Proof.Scanner
-import C17.Impl.Scan.Collect
+import C17.Impl.Phase3.Collect
 
 /-! # Examples: phase 3, from the standard -/
 

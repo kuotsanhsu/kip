@@ -1,12 +1,12 @@
 module
 
-public import C17.Impl.Scan.Phase2
+public import C17.Impl.Phase3.Source
 
 /-! # Phases 1 to 3, collected
 
 For tests and the fuzzer, which so run the loop that `c17scan` runs. `c17scan` itself keeps no pieces
 and does not import this. That these are the pieces of the specification is
-`Utf8.Source.collect_eq`, in `C17.Proof.Scan`. -/
+`Utf8.Source.collect_eq`, in `C17.Proof.Phase3`. -/
 
 open FiniteStream
 

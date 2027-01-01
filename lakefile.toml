@@ -14,7 +14,10 @@ relaxedAutoImplicit = false
 # * `C17.Theory`: facts about the specification that the implementation's proofs use.
 # * `C17.Impl`: the code that runs, with the proofs it carries. A file `X.lean` holds definitions
 #   and what computes with them, and the files of `X/` what is proved of them, so that code does not
-#   wait for proofs it does not use, nor proofs for each other.
+#   wait for proofs it does not use, nor proofs for each other. `Phase2` (phases 1 and 2) and `Phase3`
+#   are the phases, made of the modules beside them.
+# * `C17.Spec` and `C17.Theory` follow the clauses of the standard, not the phases: phases 3 and 7
+#   share most of 6.4.
 # * `C17.Proof`: what the code itself does not need, such as that the fast path changes nothing that
 #   `c17scan` prints.
 # * `C17.Data`: what core lacks.
@@ -45,7 +48,7 @@ roots = ["Cli.Args", "Cli.Scan"]
 globs = ["Cli.+"]
 
 # Modules whose own C never runs, or hardly: their functions are generic or inlined, and run as the
-# copies that `C17.Impl.Model`, `C17.Impl.FastPath.Munch` and `C17.Impl.Scan.Phase2` specialize.
+# copies that `C17.Impl.Model`, `C17.Impl.FastPath.Munch` and `C17.Impl.Phase3.Source` specialize.
 # Compiled without optimization they take a quarter of the time. Lake takes the last library that
 # matches a module, so this one stays after the others. A module left out is only slower to build,
 # but one listed whose code does run makes `c17scan` slower (`c17bench instr` shows it).
@@ -60,8 +63,8 @@ globs = [
   "C17.Impl.Automaton.*", "C17.Impl.TokenAutomaton.*", "C17.Impl.Plain.*",
   "C17.Impl.CharSet", "C17.Impl.CharactersLexer", "C17.Impl.FiniteStream", "C17.Impl.Lexeme",
   "C17.Impl.Lexer", "C17.Impl.PreprocessingTokenLexer", "C17.Impl.Scanner", "C17.Impl.Scanner.Cases",
-  "C17.Impl.Small", "C17.Impl.Splice", "C17.Impl.Trigraph", "C17.Impl.Phases",
-  "C17.Impl.FastPath", "C17.Impl.FastPath.Span", "C17.Impl.Scan",
+  "C17.Impl.Small", "C17.Impl.Phase2",
+  "C17.Impl.FastPath", "C17.Impl.FastPath.Span", "C17.Impl.Phase3",
   "Cli.Args",
 ]
 moreLeancArgs = ["-O0"]

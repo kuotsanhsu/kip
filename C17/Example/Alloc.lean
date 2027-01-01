@@ -1,5 +1,5 @@
 import C17.Alloc
-import C17.Impl.Scan.Phase2
+import C17.Impl.Phase3.Source
 
 /-! # Loops that do not allocate
 

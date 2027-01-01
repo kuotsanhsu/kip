@@ -1,13 +1,13 @@
 module
 
-public import C17.Impl.Scan
+public import C17.Impl.Phase3
 public import C17.Impl.FastPath
 public import C17.Impl.Model
 
 /-! # Translation phases 1 to 3 over a file
 
 `Utf8.Source.phase3`: `Phase3.run` over the stream of phases 1 and 2, with the undefined behavior that
-phase 2 shows at the end of the file. The loop itself, in `C17.Impl.Scan`, waits for neither kind of
+phase 2 shows at the end of the file. The loop itself, in `C17.Impl.Phase3`, waits for neither kind of
 phase 3 that `c17scan` runs, the fast path and the verified lexers alone; it is compiled here for
 both, for the counts alone (`Utf8.Source.count`), and for another `emit` where that is passed. -/
 

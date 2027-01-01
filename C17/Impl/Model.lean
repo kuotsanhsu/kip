@@ -1,6 +1,6 @@
 module
 
-public import C17.Impl.Phases
+public import C17.Impl.Phase2
 public import C17.Impl.Scanner
 
 /-! # Phase 3 over phases 1 and 2, by the verified lexers

@@ -1,6 +1,6 @@
 module
 
-public import C17.Impl.Phases
+public import C17.Impl.Phase2
 public import C17.Impl.Scanner.Undefined
 public import C17.Impl.NewLines
 
@@ -10,7 +10,7 @@ public import C17.Impl.NewLines
 token, again and again, recognizing header names after `#include` (6.10.2). It counts what it reads,
 and gives each piece, a `Phase3.Event`, to `emit`, in whatever monad its caller runs in. So one loop
 serves to print, to collect for a test and to do nothing else (`Phase3.count`), and nothing here does
-IO. What `emit` is given, and what is counted, is proved in `C17.Proof.Scan`.
+IO. What `emit` is given, and what is counted, is proved in `C17.Proof.Phase3`.
 
 It is here rather than in `Main` so that the command line and the benchmarks share one compiled
 copy, and a change to either does not compile it again.
@@ -31,7 +31,8 @@ structure Stats where
   deriving BEq
 
 /-- Where a line stands on the way to an `#include` directive (6.10p2, 6.10.2): at its start,
-after `#`, after `# include` (so header names are recognized), or elsewhere. -/
+after `#`, after `# include` (so header names are recognized), or elsewhere. Directives are phase
+4's: this belongs there once there is one. -/
 inductive Directive where
   | start | hash | include | other
 

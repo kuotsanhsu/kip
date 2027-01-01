@@ -3,9 +3,9 @@ import C17.Decidable
 import C17.Impl.ByteArray
 import C17.Impl.IntegerConstantLexer
 import C17.Impl.Iter
-import C17.Impl.Scan.Collect
+import C17.Impl.Phase3.Collect
 import C17.Proof.Lines
-import C17.Proof.Scan
+import C17.Proof.Phase3
 import C17.Proof.Scanner
 import C17.Proof.Utf8
 import C17.Spec

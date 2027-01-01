@@ -17,9 +17,9 @@ spans compose.
 Each fast reader passes on what it read, a kind, an end and a length, with a proof that it is the
 lexeme there (`Element.Found`), and falls back to the verified lexers wherever its condition fails.
 So the common case is fast by proof, and the worst case is the verified lexers, by the same proof;
-`C17.Proof.Scan` concludes that `c17scan` prints the same either way. What to fall back on is an
+`C17.Proof.Phase3` concludes that `c17scan` prints the same either way. What to fall back on is an
 argument (`fast`): `C17.Impl.Model` compiles the verified lexers for these streams, the largest piece
-of code in the program, alongside this module, and `C17.Impl.Scan.Phase2` puts the two together.
+of code in the program, alongside this module, and `C17.Impl.Phase3.Source` puts the two together.
 
 **Panic and allocation discipline** (see `design.md`): all fast readers are total and panic-free
 (every byte read carries a proof of `c.pos.toNat < s.bytes.size`), and none allocates; the verified
