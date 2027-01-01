@@ -1,6 +1,9 @@
 module
 
 public import C17.Impl.Blocks
+import C17.Data.Nat
+import C17.Data.USize
+import C17.Impl.Small
 
 /-! # New-lines among bytes
 

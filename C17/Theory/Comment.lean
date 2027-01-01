@@ -1,7 +1,9 @@
 module
 
 public import C17.Spec.Comment
-public import C17.Theory.MaxMunch
+public import C17.Spec.MaxMunch
+public import C17.Theory.Grammar
+import C17.Theory.MaxMunch
 
 /-! # Facts about comments
 

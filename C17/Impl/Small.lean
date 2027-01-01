@@ -1,7 +1,5 @@
 module
 
-public import C17.Data.Nat
-public import C17.Data.USize
 
 namespace ByteArray
 

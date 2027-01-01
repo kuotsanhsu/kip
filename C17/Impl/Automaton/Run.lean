@@ -4,6 +4,7 @@ public import C17.Impl.Automaton
 import all C17.Impl.Automaton
 public import C17.Impl.Lexeme
 import C17.Impl.Automaton.Words
+import C17.Theory.MaxMunch
 
 /-! # Longest match of an automaton
 

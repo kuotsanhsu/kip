@@ -2,7 +2,11 @@ module
 
 public import C17.Impl.Blocks
 public import C17.Impl.FiniteStream
-import Std.WP
+public import C17.Impl.Small
+import Std.WP -- shake: keep
+import C17.Data.Nat
+import C17.Data.Option
+import C17.Data.USize
 
 /-! # UTF-8 source files
 

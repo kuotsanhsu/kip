@@ -1,6 +1,6 @@
 module
 
-public import C17.Data.Char
+import C17.Data.Char
 
 /-! # Character sets
 

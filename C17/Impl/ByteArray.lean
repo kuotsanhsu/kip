@@ -2,6 +2,7 @@ module
 
 public import C17.Impl.FiniteStream
 public import C17.Impl.Small
+public import C17.Data.USize -- shake: keep
 
 namespace ByteArray
 

@@ -3,7 +3,6 @@ module
 public import C17.Impl.FastPath.Munch
 public import C17.Impl.Model
 import C17.Impl.Scanner.Cases
-import C17.Impl.TokenAutomaton.Complete
 
 /-! # The fast path: phase 3 over plain bytes
 

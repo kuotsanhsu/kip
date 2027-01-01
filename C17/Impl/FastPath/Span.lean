@@ -2,7 +2,9 @@ module
 
 public import C17.Impl.Lexeme
 public import C17.Impl.Phases
-public import C17.Impl.Plain.Classes
+public import C17.Impl.Plain.Classes -- shake: keep
+import C17.Theory.MaxMunch
+import C17.Data.Nat
 
 /-! # Spans of plain bytes
 

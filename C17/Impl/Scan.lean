@@ -2,6 +2,7 @@ module
 
 public import C17.Impl.Phases
 public import C17.Impl.Scanner.Undefined
+public import C17.Impl.NewLines
 
 /-! # Phase 3 over a file, counted or printed
 

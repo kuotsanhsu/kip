@@ -3,6 +3,8 @@ module
 public import C17.Impl.Phases
 import all C17.Impl.NewLines
 import C17.Proof.Utf8
+public import C17.Impl.NewLines
+import C17.Theory.Phases
 
 /-! # Physical lines
 

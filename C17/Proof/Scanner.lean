@@ -1,9 +1,9 @@
 module
 
-public import C17.Impl.Scanner.Cases
 public import C17.Impl.Scanner.Undefined
 import C17.Impl.TokenAutomaton.Lang
-import C17.Theory.PreprocessingToken
+public import C17.Theory.Comment
+import C17.Impl.Scanner.Cases
 
 /-! # What phase 3 reads
 

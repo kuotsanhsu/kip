@@ -1,7 +1,7 @@
 module
 
-public import C17.Impl.FastPath
 public import C17.Impl.Scan
+import C17.Impl.FastPath
 
 /-! # The scan loops over phases 1 and 2
 

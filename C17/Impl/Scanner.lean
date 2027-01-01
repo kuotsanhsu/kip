@@ -2,6 +2,9 @@ module
 
 public import C17.Impl.CommentLexer
 public import C17.Impl.PreprocessingTokenLexer
+import C17.Impl.CharactersLexer
+import C17.Theory.Comment
+public import C17.Data.Option
 
 /-! # Translation phase 3 (5.1.1.2)
 

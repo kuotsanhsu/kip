@@ -1,7 +1,8 @@
 module
 
 public import C17.Impl.FiniteStream
-public import C17.Theory.Phases
+public import C17.Spec.Trigraph
+import C17.Theory.Phases
 
 /-! # The trigraph stream: see `C17.Spec.Trigraph` -/
 

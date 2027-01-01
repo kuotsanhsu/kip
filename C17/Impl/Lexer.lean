@@ -2,7 +2,8 @@ module
 
 public import C17.Impl.CharSet
 public import C17.Impl.Lexeme
-public import C17.Data.Option
+public import C17.Theory.MaxMunch -- shake: keep
+import C17.Data.Option
 
 /-! # Verified lexers
 

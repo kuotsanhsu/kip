@@ -1,6 +1,5 @@
 module
 
-public import C17.Data.Option
 public import C17.Data.Prod
 
 /-! # Finite streams

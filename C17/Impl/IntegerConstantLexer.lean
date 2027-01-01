@@ -2,8 +2,8 @@ module
 
 public import C17.Decidable
 import C17.Theory.IntegerConstant
-public import C17.Impl.CharactersLexer
 public import C17.Impl.Lexer
+import C17.Impl.CharactersLexer
 
 /-! # Lexing integer constants (6.4.4.1)
 

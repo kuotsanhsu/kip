@@ -1,7 +1,8 @@
 module
 
-public import C17.Theory.MaxMunch
 public import C17.Impl.FiniteStream
+public import C17.Spec.MaxMunch
+import C17.Theory.MaxMunch
 
 /-! # Lexemes, and what a run reads
 

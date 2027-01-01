@@ -1,7 +1,8 @@
 module
 
 public import C17.Impl.Plain
-public import C17.Decidable
+public import C17.Spec.Identifier
+import C17.Decidable
 
 /-! # Plain bytes and the characters they are
 

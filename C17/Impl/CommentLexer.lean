@@ -1,8 +1,11 @@
 module
 
-public import C17.Theory.Comment
-public import C17.Impl.CharactersLexer
 public import C17.Impl.Lexer
+public import C17.Decidable
+public import C17.Spec.Comment
+import C17.Impl.CharactersLexer
+import C17.Theory.Comment
+public import C17.Data.Char
 
 /-! # Lexing comments (6.4.9) and white space
 

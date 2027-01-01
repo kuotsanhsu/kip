@@ -4,6 +4,7 @@ public import C17.Impl.TokenAutomaton
 import C17.Impl.Automaton.Words
 import C17.Impl.CharactersLexer
 public import C17.Theory.PreprocessingToken
+import C17.Theory.Grammar
 
 /-! # What the automaton of preprocessing tokens reads is a word
 
@@ -60,10 +61,10 @@ variable {B L P : List Char → Prop} {u : List Char} {c d : Char}
 
 theorem Word.punctuator (h : u ∈ punctuatorWords) : Word u := .inr $ .inr $ .inr $ .inr $ Punctuator.iff_mem.mpr h
 
-theorem mem_snoc {ws : List (List Char)} (hc : c = d) (h : u ++ [d] ∈ ws := by decide) : u ++ [c] ∈ ws :=
+theorem mem_snoc {ws : List (List Char)} (hc : c = d) (h : u ++ [d] ∈ ws := by decide +kernel) : u ++ [c] ∈ ws :=
   hc ▸ h
 
-theorem Word.snoc (hc : c = d) (h : u ++ [d] ∈ punctuatorWords := by decide) : Word (u ++ [c]) :=
+theorem Word.snoc (hc : c = d) (h : u ++ [d] ∈ punctuatorWords := by decide +kernel) : Word (u ++ [c]) :=
   .punctuator $ mem_snoc hc h
 
 theorem concat_snoc (h : B u) (hc : c = d) : Concat B (· = [d]) (u ++ [c]) := ⟨u, [c], h, hc ▸ rfl, rfl⟩
@@ -152,8 +153,8 @@ theorem On.numRest (h : PPNumber u) : On (numRest c) (u ++ [c]) :=
 
 theorem On.punctuatorStart : On (punctuatorStart c) ([] ++ [c]) :=
   .ite (fun hc => .punctuator $ by
-    obtain rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl := hc <;> decide) $
-  .ite (fun hc => show [c] ∈ eqWords by obtain rfl | rfl | rfl | rfl | rfl := hc <;> decide) $
+    obtain rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl := hc <;> decide +kernel) $
+  .ite (fun hc => show [c] ∈ eqWords by obtain rfl | rfl | rfl | rfl | rfl := hc <;> decide +kernel) $
   .ite (· ▸ rfl) $ .ite (· ▸ rfl) $ .ite (· ▸ rfl) $ .ite (· ▸ rfl) $ .ite (· ▸ rfl) $
   .ite (· ▸ rfl) $ .ite (· ▸ rfl) $ .ite (· ▸ rfl) $ .ite (· ▸ rfl) trivial
 
@@ -206,7 +207,7 @@ theorem read_step : ∀ {q : State} {u : List Char}, Read q u → On (step q c) 
     .ite (StrPre.snoc h $ .inl ⟨c, ·, rfl⟩) $ .ite (concat_snoc h) $ .ite (· ▸ StrPre.close h) trivial
   | .done, _, _ => trivial
   | .eqOnly, u, h =>
-    .ite (Word.snoc · $ (show ∀ w ∈ eqWords, w ++ ['='] ∈ punctuatorWords by decide) u h) trivial
+    .ite (Word.snoc · $ (show ∀ w ∈ eqWords, w ++ ['='] ∈ punctuatorWords by decide +kernel) u h) trivial
   | .dot,  _, rfl => .ite (PPNumber.dot_digit c) $ .ite (congrArg (['.', ·])) trivial
   | .pct,  _, rfl => .ite (Or.rec (Word.snoc ·) (Word.snoc ·)) $ .ite (congrArg (['%', ·])) trivial
   | .pctC, _, rfl => .ite (congrArg (['%', ':', ·])) trivial
@@ -226,9 +227,9 @@ theorem Read.word {q : State} {u : List Char} (h : Read q u) (ha : accept q) : W
   | .num, _    => .inr $ .inl h
   | .numE, _   => .inr $ .inl $ ppNumber_exponent h
   | .done, _   => h
-  | .eqOnly, _ => .punctuator $ (show ∀ w ∈ eqWords, w ∈ punctuatorWords by decide) u h
+  | .eqOnly, _ => .punctuator $ (show ∀ w ∈ eqWords, w ∈ punctuatorWords by decide +kernel) u h
   | .dot, _ | .minus, _ | .plus, _ | .amp, _ | .pipe, _ | .pct, _ | .pctC, _ | .lt, _ | .gt, _
-  | .hash, _ | .colon, _ => .punctuator $ h ▸ by decide
+  | .hash, _ | .colon, _ => .punctuator $ h ▸ by decide +kernel
 
 end
 

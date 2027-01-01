@@ -3,8 +3,9 @@ module
 public import C17.Impl.FastPath.Span
 public import C17.Impl.Plain.Token
 public import C17.Theory.Comment
-import C17.Impl.TokenAutomaton.Complete
 import C17.Impl.TokenAutomaton.Lang
+import C17.Theory.MaxMunch
+import C17.Data.Nat
 
 /-! # Spans that are the longest lexeme
 

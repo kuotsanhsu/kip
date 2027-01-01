@@ -1,6 +1,8 @@
 module
 
-public import C17.Impl.Small
+import C17.Data.Nat
+import C17.Data.USize
+import C17.Impl.Small
 
 /-! # Folds over blocks of bytes
 

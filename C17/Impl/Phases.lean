@@ -1,6 +1,5 @@
 module
 
-public import C17.Impl.NewLines
 public import C17.Impl.Utf8
 public import C17.Impl.Trigraph
 public import C17.Impl.Splice

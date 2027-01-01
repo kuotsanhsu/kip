@@ -1,9 +1,8 @@
 module
 
-public import C17.Impl.Plain.Classes
 public import C17.Impl.TokenAutomaton.Complete
-import C17.Impl.CharactersLexer
-import C17.Theory.PreprocessingToken
+public import C17.Impl.Plain
+import C17.Impl.Plain.Classes
 
 /-! # What the automaton of preprocessing tokens does at plain bytes
 
