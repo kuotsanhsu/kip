@@ -8,7 +8,7 @@ public import C17.Impl.Scan.Phase2
 The command line of `c17scan`, its raw parsed options (`Raw`), its validated middle-layer `Action`
 (making illegal flag combinations and empty file lists unrepresentable), and the outer-layer
 functions it runs. `Main` routes a validated `Action` to `scanFile` or `validateFile`. This is where
-IO is: `C17` has none. What `scanFile` prints is built by the pure functions
+IO is: `C17` has none (`C17.Example.Layers`). What `scanFile` prints is built by the pure functions
 `summaryLine`, `lexemeLine`, `behaviorLine` and `errorLine`, which `C17.Example.Cli` checks; that it
 prints them is for `scripts/test_outer.sh`. -/
 

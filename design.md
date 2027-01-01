@@ -20,6 +20,14 @@ Separate programs and libraries into three explicit layers:
    - Handles file descriptors, `argv`, environment, signals, memory allocation, and full `errno` / `IO.Error` mapping, transforming raw `ByteArray`s into validated inputs for the middle layer.
    - Any boundary parser (fd, `argv`, signal) should itself follow its own core/middle/outer split to contain exceptions, panics, and allocation. Prefer composing typed library objects in-process over passing strings across processes.
 
+## Pull Between Phases, Emit to the Outside
+- A translation phase pulls from the one before it (`next?`, `Phase3.element`): the later phase decides how the earlier one reads, as header names only in `#include` (6.10.2), which is phase 4's to know.
+- Who only looks on (a dump, a trace, a test, a count) is given each piece: one loop, with `emit : Event ρ → m Unit` in any monad `m` (`Phase3.run`). Doing nothing, in `Id`, compiles to nothing.
+- Pass `emit` as an argument, not through a class: one monad has many uses for an event, and of two instances for it Lean takes the later, silently.
+- Say what is emitted as a list, and prove that the loop emits it (`Phase3.events`, `Phase3.run_eq`), without the monad laws, which core does not give for `IO`. What holds of the list then holds for every `emit`.
+- IO is only in `Cli`, `Main` and the tools. `C17.Example.Layers` fails if a module of the core names it.
+- Examples and the fuzzer run the loop that ships (`Utf8.Source.collect`), not a copy of it.
+
 ## Output as the Inverse of a Parser
 - Model output symmetrically to input: typed output records in the core, a pure `encode : Record → ByteArray` paired with a pure `decode : ByteArray → Except ParseError Record` (spec/impl/model with round-trip laws), and buffered OS writes with explicit error propagation and flushing in the outer layer.
 
