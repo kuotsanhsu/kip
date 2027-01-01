@@ -1,8 +1,7 @@
 module
 
-public import C17.Impl.Plain.Pred
-public import C17.Decidable.Characters
-public import C17.Decidable.PreprocessingToken
+public import C17.Impl.Plain
+public import C17.Decidable
 
 /-! # Plain bytes and the characters they are
 

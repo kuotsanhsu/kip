@@ -1,6 +1,6 @@
 module
 
-public import C17.Decidable.Characters
+public import C17.Decidable
 public import C17.Impl.CharSet
 public import C17.Impl.PPTokenBase
 

@@ -2,7 +2,7 @@ module
 
 public import C17.Impl.Scanner.Cases
 import C17.Impl.TokenAutomaton.Lang
-import C17.Proof.PreprocessingToken
+import C17.Theory.PreprocessingToken
 
 /-! # What phase 3 reads
 
@@ -80,7 +80,10 @@ theorem kind_element?_lineComment {w} (h : toList s = '/' :: '/' :: w) :
 public
 theorem isSome_element? {c w} (h : toList s = c :: w) (hc : ¬WhiteSpace c) : (element? header s).isSome :=
   have token (hn : c = '/' → w.head? ≠ some '*' ∧ w.head? ≠ some '/') : (element? header s).isSome :=
-    element?_eq_ppToken? h hn ▸ isSome_ppToken? (Lexer.preprocessingToken.lexeme?_isSome header s h hc)
+    let ⟨t, ht, _⟩ := (Lexer.preprocessingToken header).lexeme?_longest (origin := s) (k := 1)
+      (h ▸ w.length.succ_pos) (h ▸ PreprocessingToken.single hc)
+    have ht := (Lexer.preprocessingToken.lexeme?_eq header s).trans ht
+    element?_eq_ppToken? h hn ▸ isSome_ppToken? (Option.isSome_iff_exists.mpr ⟨t, ht⟩)
   if h₁ : c = '/' then match c, w, h₁, h with
     | _, [], _, _ => token fun _ => ⟨nofun, nofun⟩
     | _, d :: _, rfl, h =>

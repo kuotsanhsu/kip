@@ -1,6 +1,6 @@
 module
 
-public import C17.Decidable.PreprocessingToken
+public import C17.Decidable
 public import C17.Theory.Grammar
 
 /-! # Facts about preprocessing tokens -/

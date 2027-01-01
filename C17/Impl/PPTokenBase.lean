@@ -1,6 +1,6 @@
 module
 
-public import C17.Decidable.PreprocessingToken
+public import C17.Decidable
 
 /-! # Character classes of preprocessing tokens (6.4) -/
 

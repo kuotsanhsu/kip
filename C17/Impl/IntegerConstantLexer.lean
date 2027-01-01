@@ -1,6 +1,6 @@
 module
 
-public import C17.Decidable.IntegerConstant
+public import C17.Decidable
 import C17.Theory.IntegerConstant
 public import C17.Impl.CharactersLexer
 public import C17.Impl.Lexer

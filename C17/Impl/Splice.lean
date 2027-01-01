@@ -1,7 +1,7 @@
 module
 
 public import C17.Impl.FiniteStream
-public import C17.Theory.Splice
+public import C17.Theory.Phases
 
 /-! # The splice stream: see `C17.Spec.Splice` -/
 

@@ -1,4 +1,4 @@
-import C17.Theory.Splice
+import C17.Theory.Phases
 
 /-! # Examples: splices -/
 

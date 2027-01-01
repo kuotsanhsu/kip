@@ -8,28 +8,20 @@ autoImplicit = false
 relaxedAutoImplicit = false
 
 # The specification, the implementation and its proofs. Every file is a module, so an importer is
-# rebuilt only when what a file exports changes: not for its docstrings, line numbers or proofs. In
-# `C17.Impl`, a file `X.lean` holds definitions and what computes with them, and the files of `X/`
-# what is proved of them, so that code does not wait for proofs it does not use, nor proofs for each
-# other.
+# rebuilt only when what a file exports changes: not for its docstrings, line numbers or proofs.
+#
+# * `C17.Spec`: what C17 says, transcribed. `C17.Decidable`: its character classes decided.
+# * `C17.Theory`: facts about the specification that the implementation's proofs use.
+# * `C17.Impl`: the code that runs, with the proofs it carries. A file `X.lean` holds definitions
+#   and what computes with them, and the files of `X/` what is proved of them, so that code does not
+#   wait for proofs it does not use, nor proofs for each other.
+# * `C17.Proof`: what the code itself does not need, such as that the fast path changes nothing that
+#   `c17scan` prints.
+# * `C17.Data`: what core lacks.
 [[lean_lib]]
 name = "C17"
-roots = [
-  "C17.Spec",
-  "C17.Decidable",
-  "C17.Theory",
-  "C17.Impl",
-  "C17.Proof",
-  "C17.Data",
-]
-globs = [
-  "C17.Spec",
-  "C17.Decidable", "C17.Decidable.+",
-  "C17.Theory", "C17.Theory.+",
-  "C17.Impl", "C17.Impl.+",
-  "C17.Proof", "C17.Proof.+",
-  "C17.Data.+",
-]
+roots = ["C17.Spec"]
+globs = ["C17.Spec", "C17.Decidable", "C17.Data.+", "C17.Theory.+", "C17.Impl.+", "C17.Proof.+"]
 
 # The tools that make a page of the standard's text and serve it. Nothing imports them, and
 # `lake build` skips them: `lake build N2176`.

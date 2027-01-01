@@ -1,4 +1,4 @@
-import C17.Decidable.Characters
+import C17.Decidable
 
 /-! # The character classes agree with core Lean's -/
 
