@@ -43,6 +43,28 @@ name = "C17Cli"
 roots = ["Cli.Args", "Cli.Scan"]
 globs = ["Cli.+"]
 
+# Modules whose own C never runs, or hardly: their functions are generic or inlined, and run as the
+# copies that `C17.Impl.Model`, `C17.Impl.FastPath.Munch` and `C17.Impl.Scan.Phase2` specialize.
+# Compiled without optimization they take a quarter of the time. Lake takes the last library that
+# matches a module, so this one stays after the others. A module left out is only slower to build,
+# but one listed whose code does run makes `c17scan` slower (`c17bench instr` shows it).
+[[lean_lib]]
+name = "Cold"
+globs = [
+  "C17.Data.+",
+  "C17.Spec.Characters", "C17.Spec.Comment", "C17.Spec.Grammar", "C17.Spec.Identifier",
+  "C17.Spec.IntegerConstant", "C17.Spec.Literal", "C17.Spec.MaxMunch", "C17.Spec.PreprocessingToken",
+  "C17.Spec.Splice",
+  "C17.Theory.+",
+  "C17.Impl.Automaton.*", "C17.Impl.TokenAutomaton.*", "C17.Impl.Plain.*",
+  "C17.Impl.CharSet", "C17.Impl.CharactersLexer", "C17.Impl.FiniteStream", "C17.Impl.Lexeme",
+  "C17.Impl.Lexer", "C17.Impl.PreprocessingTokenLexer", "C17.Impl.Scanner.Cases",
+  "C17.Impl.Small", "C17.Impl.Splice", "C17.Impl.Trigraph", "C17.Impl.Phases",
+  "C17.Impl.FastPath", "C17.Impl.FastPath.Span", "C17.Impl.Scan",
+  "Cli.Args",
+]
+moreLeancArgs = ["-O0"]
+
 # The benchmarks: generated cases, a profile of which branch reads each lexeme, and runners for
 # instruction counts, wall time, dumps and builds. `lake exe c17bench` builds them; `lake build` and
 # `lake test` do not.
