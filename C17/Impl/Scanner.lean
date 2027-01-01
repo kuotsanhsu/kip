@@ -11,8 +11,7 @@ public import C17.Data.Option
 Phase 3 decomposes logical source lines into preprocessing tokens and white space, comments
 included (5.1.1.2p1, phase 3). `step` reads one piece of it: the white space, as much as there
 is, then the comment or preprocessing token after it. Each comes as a `Lexeme`: where it starts, how
-long it is, what follows it, and the proof that it is the longest of its kind there. Run over a
-stream of `Loc`ations, every position also carries its line, counted from 0 (`Loc.startLoc`).
+long it is, what follows it, and the proof that it is the longest of its kind there.
 
 * **DD 6.4.9p1–2, 6.4p4** `Behavior.commentPrecedence`: at a lexeme, `/*` begins a block comment
   and `//` a line comment, though `/` is a punctuator (`kind_element?_blockComment` and its kin).

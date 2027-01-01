@@ -63,9 +63,8 @@ inductive Behavior where
   it does not start a line. -/
   | commentNewLines
   /-- **DD 6.10.4p2**: a line number is one more than the new-lines read or introduced in phase 1.
-  Here: lines count from 0. `c17scan` counts physical lines, from the new-line bytes before a
-  lexeme's byte offset (`LineCounter`), so spliced lines still count; `Loc` counts the logical
-  new-lines of its own input, which over phase 2's output misses the spliced ones. -/
+  Here: lines count from 0, and are physical: the new-line bytes before a lexeme's byte offset
+  (`LineCounter`), so spliced lines still count. -/
   | lineCounter
   /-- **UB 5.2.1p3** (J.2): a character outside the basic source character set, outside an
   identifier, character constant, string literal, header name, comment, or preprocessing token

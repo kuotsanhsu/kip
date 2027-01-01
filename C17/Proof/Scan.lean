@@ -16,8 +16,9 @@ fast path (`Utf8.Source.phase3_eq`). The list loses nothing: its pieces, one aft
 characters of phase 2 (`Phase3.flatten_events`). The counts are the numbers of its pieces
 (`Phase3.counts_count`).
 
-Not proved, but checked on examples: which undefined behavior is reported and where, and where header
-names are recognized, as `events` and `run` share `Directive`. -/
+That the lines given are right is in `C17.Proof.Lines`. Not proved, but checked on examples: which
+undefined behavior is reported, and where header names are recognized, as `events` and `run` share
+`Directive`. -/
 
 namespace FiniteStream
 

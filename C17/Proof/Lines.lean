@@ -1,9 +1,13 @@
 module
 
-public import C17.Impl.Phases
+public import C17.Impl.Scan.Phase2
+import all C17.Impl.FiniteStream
 import all C17.Impl.NewLines
+import all C17.Impl.Scan
+import all C17.Impl.Scan.Phase2
+import all C17.Impl.Splice
+import all C17.Impl.Trigraph
 import C17.Proof.Utf8
-public import C17.Impl.NewLines
 import C17.Theory.Phases
 
 /-! # Physical lines
@@ -22,7 +26,11 @@ byte offsets, once per lexeme. This module shows the two agree:
 * `count_trigraphs`: replacing trigraph sequences neither adds nor removes new-lines.
 
 So the counter's line at a lexeme is the number of new-lines phase 1 read before it, counted from 0;
-spliced new-lines count, as 6.10.4p2 requires. -/
+spliced new-lines count, as 6.10.4p2 requires.
+
+Reading moves forward in the file (`Phase2.byteOffset_lt`), so the counter that phase 3 moves along
+is right wherever a line is given: to `emit` (`Utf8.Source.phase3_withLine`), for undefined
+behavior, and for the whole file (`Utf8.Source.lines_count`). -/
 
 open FiniteStream
 
@@ -207,6 +215,8 @@ end Utf8.Cursor
 
 /-! ## Positions are places in the file -/
 
+namespace FiniteStream
+
 namespace Phase2
 
 variable {s : Utf8.Source}
@@ -229,4 +239,221 @@ theorem newLines (p : Phase2 s) :
   let ⟨pre, e, h⟩ := Utf8.Cursor.newLines p.inner.inner
   ⟨pre, e, (count_trigraphs pre).trans h⟩
 
+/-- The physical line of a position, from 0: the new-line bytes before it. -/
+@[expose]
+public
+def line (p : Phase2 s) : Nat := (s.bytes.data.toList.take (byteOffset p).toNat).count 10
+
 end Phase2
+
+/-! ## Reading moves forward in the file -/
+
+section
+variable {ρ : Type} [FiniteStream ρ Char] {f : ρ → Nat}
+
+/-- What grows with each character read from `ρ` grows with each read through `Trigraphs`. -/
+theorem Trigraphs.lt_of_next? (hf : ∀ {p c q}, FiniteStream.next? p = some (c, q) → f p < f q)
+    {t u : Trigraphs ρ} {c} (h : t.next? = some (c, u)) : f t.inner < f u.inner :=
+  match e : FiniteStream.next? t.inner with
+  | none => nomatch (next?_of_none e).symm.trans h
+  | some (d, v) =>
+    if hd : d = '?' then by
+      cases (next?_of_question (hd ▸ e)).symm.trans h
+      exact question.fun_cases_unfolding v (fun q => f t.inner < f q.snd.inner)
+        (fun _ => hf e) (fun _ _ _ => hf e)
+        (fun _ _ _ hv _ _ ht => Nat.lt_trans (hf e) $ Nat.lt_trans (hf ht) (hf hv))
+        (fun _ _ _ _ _ _ => hf e) (fun _ _ _ _ => hf e)
+    else by cases (next?_of_ne e hd).symm.trans h; exact hf e
+
+theorem Splices.le_backslash (hf : ∀ {p c q}, FiniteStream.next? p = some (c, q) → f p < f q) :
+    ∀ (t : ρ) {c u}, backslash t = some (c, u) → f t ≤ f u.inner :=
+  backslash.induct_unfolding (fun t r => ∀ {c u}, r = some (c, u) → f t ≤ f u.inner)
+    (fun _ _ _ _ => nofun)
+    (fun _ _ _ hx hu ih _ _ h => Nat.le_of_lt $ Nat.lt_of_lt_of_le (Nat.lt_trans (hf hx) (hf hu)) (ih h))
+    (fun _ _ _ _ hu _ hx _ _ h => by cases h; exact Nat.le_of_lt $ Nat.lt_trans (hf hx) (hf hu))
+    (fun _ _ _ _ _ _ _ h => by cases h; exact Nat.le_refl _)
+    (fun _ _ _ _ h => by cases h; exact Nat.le_refl _)
+
+theorem Splices.lt_of_next? (hf : ∀ {p c q}, FiniteStream.next? p = some (c, q) → f p < f q)
+    {t u : Splices ρ} {c} (h : t.next? = some (c, u)) : f t.inner < f u.inner :=
+  match e : FiniteStream.next? t.inner with
+  | none => nomatch (next?_of_none e).symm.trans h
+  | some (d, v) =>
+    if hd : d = '\\' then
+      Nat.lt_of_lt_of_le (hf e) $ le_backslash hf v $ (next?_of_backslash (hd ▸ e)).symm.trans h
+    else by cases (next?_of_ne e hd).symm.trans h; exact hf e
+
+end
+
+namespace Phase2
+
+variable {s : Utf8.Source}
+
+/-- Each character read ends further on in the file than it starts. -/
+public
+theorem byteOffset_lt {p q : Phase2 s} {c} (h : FiniteStream.next? p = some (c, q)) :
+    (byteOffset p).toNat < (byteOffset q).toNat :=
+  let cursor {c d : Utf8.Cursor s} {ch : Char} (h : FiniteStream.next? c = some (ch, d)) : c.pos.toNat < d.pos.toNat :=
+    (Utf8.Cursor.next?_eq_some h).right ▸ Nat.lt_add_of_pos_right ch.utf8Size_pos
+  Splices.lt_of_next? (f := fun t : Trigraphs (Utf8.Cursor s) => t.inner.pos.toNat)
+    (Trigraphs.lt_of_next? (f := fun c : Utf8.Cursor s => c.pos.toNat) cursor) h
+
+theorem byteOffset_drop : ∀ (n : Nat) (p : Phase2 s), byteOffset p ≤ byteOffset (drop p n)
+  | 0, _ => USize.le_refl _
+  | n + 1, p => match e : FiniteStream.next? p with
+    | none => (drop_of_none e (n + 1)).symm ▸ USize.le_refl _
+    | some (_, q) => drop_succ_of_next? e n ▸
+      USize.le_iff_toNat_le.mpr (Nat.le_trans (Nat.le_of_lt (byteOffset_lt e)) $ USize.le_iff_toNat_le.mp $ byteOffset_drop n q)
+
+/-- A position further on in the stream is not before it in the file. -/
+public
+theorem byteOffset_after {p : Phase2 s} (q : Pos p) : byteOffset p ≤ byteOffset q.after :=
+  q.after_eq ▸ byteOffset_drop ..
+
+end Phase2
+
+/-! ## The lines that phase 3 gives -/
+
+namespace Phase3
+
+variable {s : Utf8.Source}
+
+theorem elim_ind {α : Type} {header} {q : Phase2 s} {x? : Option (Element header q)} {stop : x? = none → α} {found} (P : α → Prop)
+    (hs : ∀ h, P (stop h)) (hf : ∀ kind after n hx, P (found kind after n hx)) : P (Element.elim x? stop found) :=
+  match x? with
+  | none => hs rfl
+  | some _ => hf ..
+
+theorem elim_rel {α β : Type} {header} {q : Phase2 s} {x? : Option (Element header q)} {stop : x? = none → α} {found}
+    {stop' : x? = none → β} {found'} (R : α → β → Prop) (hs : ∀ h, R (stop h) (stop' h))
+    (hf : ∀ kind after n hx, R (found kind after n hx) (found' kind after n hx)) :
+    R (Element.elim x? stop found) (Element.elim x? stop' found') :=
+  match x? with
+  | none => hs rfl
+  | some _ => hf ..
+
+theorem le_after {header} {p q : Phase2 s} {n m kind} {after : Phase2 s} {x? : Option (Element header q)}
+    (hs : IsLexeme WhiteSpaces p q n) (hx : Element.Found x? kind after m) : byteOffset p ≤ byteOffset q ∧ byteOffset q ≤ byteOffset after :=
+  ⟨match q, n, hs with | _, _, .mk w => Phase2.byteOffset_after w.toPos,
+    match kind, after, m, hx with | _, _, _, .mk x => Phase2.byteOffset_after x.toPos⟩
+
+/-- A report whose lines are right: the lines of the file, and for each undefined behavior the
+new-line bytes before it. -/
+public
+structure Lines (s : Utf8.Source) (st : Stats) : Prop where
+  lines_eq : st.lines = s.bytes.data.toList.count 10
+  undefined : ∀ x ∈ st.undefined, x.fst = (s.bytes.data.toList.take x.snd.fst).count 10
+
+theorem mem_push {l i : Nat} {x} (bs : List Behavior) : ∀ {ubs : Array (Nat × Nat × Behavior)},
+    x ∈ bs.foldl (init := ubs) (fun acc b => acc.push (l, i, b)) → x ∈ ubs ∨ x.fst = l ∧ x.snd.fst = i := by
+  induction bs with
+  | nil => exact .inl
+  | cons b bs ih =>
+    intro ubs h
+    rcases ih h with h | h
+    · rcases Array.mem_push.mp h with h | rfl
+      · exact .inl h
+      · exact .inr ⟨rfl, rfl⟩
+    · exact .inr h
+
+theorem lines_count [I : Phase3 (Phase2 s)] (d : Directive) (lc : LineCounter) (p : Phase2 s)
+    (spaces tokens comments : Nat) (ubs : Array (Nat × Nat × Behavior)) (hc : lc.Holds s.bytes) (hle : lc.offset ≤ byteOffset p)
+    (hu : ∀ x ∈ ubs, x.fst = (s.bytes.data.toList.take x.snd.fst).count 10) :
+    Lines s (count s.bytes d lc p spaces tokens comments ubs) := by
+  have hend {spaces} : Lines s { lines := (lc.advance s.bytes s.bytes.usize).line, spaces, tokens, comments, undefined := ubs } := {
+    lines_eq := by
+      have hp : byteOffset p ≤ s.bytes.usize := USize.le_iff_toNat_le.mpr $
+        ByteArray.toNat_usize_of_lt s.small ▸ p.inner.inner.pos_le
+      exact (LineCounter.advance_line s.small hc (USize.le_trans hle hp)).trans $ congrArg (List.count 10) $
+        List.take_of_length_le $ Nat.le_of_eq (ByteArray.toNat_usize_of_lt s.small).symm
+    undefined := hu
+  }
+  rw [count, run.eq_def]
+  let w : Lexeme WhiteSpaces p := Lexer.whiteSpaces.lexemeOfEmpty nofun p
+  rw [I.space_eq _ w]
+  dsimp only
+  rw [I.element_eq, I.element_eq]
+  have next {kind after k} {header d : _} {spaces tokens comments} (hx : Element.Found (element? header w.after) kind after k) :
+      Lines s (match kind.undefined header w.after k with
+        | [] => count s.bytes d lc after spaces tokens comments ubs
+        | xubs =>
+          let lc := lc.advance s.bytes (byteOffset w.after)
+          count s.bytes d lc after spaces tokens comments $
+            xubs.foldl (init := ubs) fun acc b => acc.push (lc.line, (byteOffset w.after).toNat, b)) := by
+    have := step_shorter (.mk w) hx
+    have ⟨h₁, h₂⟩ := le_after (.mk w) hx
+    split
+    · exact lines_count _ _ _ _ _ _ _ hc (USize.le_trans hle (USize.le_trans h₁ h₂)) hu
+    · have hc := LineCounter.advance_line s.small hc (USize.le_trans hle h₁)
+      exact lines_count _ _ _ _ _ _ _ hc h₂ fun x hx => (mem_push _ hx).elim (hu x) fun ⟨e₁, e₂⟩ => e₁ ▸ e₂ ▸ hc
+  split <;> exact elim_ind (Lines s ·) (fun _ => hend) fun _ _ _ hx => next hx
+termination_by (toList p).length
+
+/-- **A counter that moves on gives each piece its line**: `withLine` is the same as counting the
+new-line bytes before each piece from the start of the file. -/
+theorem run_withLine {m : Type → Type} [Monad m] [LawfulMonad m] [I : Phase3 (Phase2 s)] (emit : Nat → Event (Phase2 s) → m Unit)
+    (d : Directive) (lc : LineCounter) (p : Phase2 s) (spaces tokens comments : Nat) (ubs : Array (Nat × Nat × Behavior))
+    (c : LineCounter) (hc : c.Holds s.bytes) (hle : c.offset ≤ byteOffset p) :
+    (run s.bytes (withLine s.bytes emit) d lc p spaces tokens comments ubs).run' c =
+      run s.bytes (fun e => emit e.start.line e) d lc p spaces tokens comments ubs := by
+  rw [run.eq_def, run.eq_def]
+  let w : Lexeme WhiteSpaces p := Lexer.whiteSpaces.lexemeOfEmpty nofun p
+  rw [I.space_eq _ w, I.space_eq _ w]
+  dsimp only
+  rw [I.element_eq, I.element_eq, I.element_eq, I.element_eq]
+  have emits {α} (e : Event (Phase2 s)) (k : Unit → StateT LineCounter m α) {c : LineCounter} (hc : c.Holds s.bytes)
+      (hle : c.offset ≤ byteOffset e.start) :
+      (withLine s.bytes emit e >>= k).run' c = emit e.start.line e >>= fun _ => (k ()).run' (c.advance s.bytes (byteOffset e.start)) := by
+    have hl : (c.advance s.bytes (byteOffset e.start)).line = e.start.line := LineCounter.advance_line s.small hc hle
+    simp [withLine, StateT.run', hl, bind, StateT.bind]
+  have hw : byteOffset p ≤ byteOffset w.after := Phase2.byteOffset_after w.toPos
+  split
+  case' isTrue => replace hle := USize.le_trans hle hw
+  case' isFalse =>
+    refine (emits { kind? := none, start := p, after := w.after, length := w.offset } _ hc hle).trans $
+      congrArg (emit _ _ >>= ·) $ funext fun _ => ?_
+    replace hc := LineCounter.advance_line s.small hc hle
+    replace hle := hw
+  all_goals
+    exact elim_rel (fun (x : StateT LineCounter m Stats) y => x.run' _ = y)
+      (fun _ => by simp [StateT.run', pure, StateT.pure]) fun kind after k hx =>
+      (emits { kind? := some kind, start := w.after, after, length := k } _ hc hle).trans $
+        congrArg (emit _ _ >>= ·) $ funext fun _ => by
+          have := step_shorter (.mk w) hx
+          have hc := LineCounter.advance_line s.small hc hle
+          split <;> exact run_withLine emit _ _ _ _ _ _ _ _ hc (le_after (.mk w) hx).right
+termination_by (toList p).length
+
+end Phase3
+
+end FiniteStream
+
+namespace Utf8.Source
+
+open FiniteStream
+
+/-- **Every line reported is right**: how many lines a file has, and the line of each undefined
+behavior. -/
+public
+theorem lines_count (s : Utf8.Source) (model : Bool) : Phase3.Lines s (s.count model) :=
+  have hu : ∀ x ∈ s.phase2Undefined, x.fst = (s.bytes.data.toList.take x.snd.fst).count 10 := fun x hx => by
+    rw [phase2Undefined] at hx
+    split at hx
+    · cases Array.mem_singleton.mp hx
+      exact (LineCounter.advance_line s.small (LineCounter.holds_start _) (USize.le_iff_toNat_le.mpr $ Nat.zero_le _)).trans $
+        congrArg (fun n => (s.bytes.data.toList.take n).count 10) s.toSmall.toNat_usize
+    · exact nomatch hx
+  match model with
+  | true => show Phase3.Lines s (@Phase3.count ..) from
+    Phase3.lines_count (I := Phase2.model) _ _ _ _ _ _ _ (LineCounter.holds_start _) (USize.le_refl _) hu
+  | false => Phase3.lines_count _ _ _ _ _ _ _ (LineCounter.holds_start _) (USize.le_refl _) hu
+
+/-- **Every line given to `emit` is right**: a piece of phase 3 comes with the line of its start. -/
+public
+theorem phase3_withLine {m : Type → Type} [Monad m] [LawfulMonad m] (s : Utf8.Source)
+    (emit : Nat → Phase3.Event (Phase2 s) → m Unit) :
+    ∀ model, (s.phase3 model (Phase3.withLine s.bytes emit)).run' {} = s.phase3 model fun e => emit e.start.line e
+  | true => Phase3.run_withLine (I := Phase2.model) _ _ _ _ _ _ _ _ _ (LineCounter.holds_start _) (USize.le_refl _)
+  | false => Phase3.run_withLine _ _ _ _ _ _ _ _ _ (LineCounter.holds_start _) (USize.le_refl _)
+
+end Utf8.Source

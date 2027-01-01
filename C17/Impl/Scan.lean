@@ -109,7 +109,7 @@ def Event.text (e : Event ρ) : String := .ofList $ read e.start e.length
 
 /-- Phase 3 from `p` to the end: each piece is given to `emit`, and white-space runs, preprocessing
 tokens and comments are counted. The line counter moves only to where a lexeme shows undefined
-behavior, and to the end: an `emit` that wants lines keeps a counter of its own. -/
+behavior, and to the end: an `emit` that wants lines keeps a counter of its own (`withLine`). -/
 @[specialize]
 def run {m : Type → Type} [Monad m] [ByteOffset ρ] [Phase3 ρ] (a : ByteArray) (emit : Event ρ → m Unit)
     (d : Directive) (lc : LineCounter) (p : ρ)
@@ -134,6 +134,13 @@ def run {m : Type → Type} [Monad m] [ByteOffset ρ] [Phase3 ρ] (a : ByteArray
   else emit { kind? := none, start := p, after := q, length := n } >>= fun _ => rest (spaces + 1)
 termination_by (toList p).length
 decreasing_by all_goals exact step_shorter _hs _hx
+
+/-- `emit`, given the physical line of each piece too: a counter moves on from piece to piece. -/
+@[inline]
+def withLine {m : Type → Type} [Monad m] [ByteOffset ρ] (a : ByteArray) (emit : (line : Nat) → Event ρ → m Unit)
+    (e : Event ρ) : StateT LineCounter m Unit := fun lc =>
+  let lc := lc.advance a (byteOffset e.start)
+  emit lc.line e >>= fun _ => pure ((), lc)
 
 /-- `run`, for the counts alone. -/
 @[inline]

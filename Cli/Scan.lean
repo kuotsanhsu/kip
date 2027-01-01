@@ -133,15 +133,13 @@ def readFile (path : String) : IO (Except FileError ByteArray) := do
   try return .ok (← IO.FS.readBinFile path)
   catch e => return .error $ .io $ toString e
 
-/-- What `--dump` does with a piece that phase 3 reads: a comment or preprocessing token is printed,
-with its physical line, counted on from the one before. -/
-def dumpEvent {s : Utf8.Source} : FiniteStream.Phase3.Event (FiniteStream.Phase2 s) → StateT LineCounter IO Unit
+/-- What `--dump` does with a piece that phase 3 reads on `line`: a comment or preprocessing token is
+printed. -/
+def dumpEvent {s : Utf8.Source} (line : Nat) : FiniteStream.Phase3.Event (FiniteStream.Phase2 s) → IO Unit
   | { kind? := none, .. } => pure ()
-  | e@{ kind? := some kind, start, after, .. } => do
-    let i := FiniteStream.byteOffset start
-    let lc := (← get).advance s.bytes i
-    set lc
-    IO.println $ lexemeLine lc.line i.toNat ((FiniteStream.byteOffset after).toNat - i.toNat) kind e.text
+  | e@{ kind? := some kind, start, after, .. } =>
+    let i := (FiniteStream.byteOffset start).toNat
+    IO.println $ lexemeLine line i ((FiniteStream.byteOffset after).toNat - i) kind e.text
 
 /-- Phases 1 to 3 over one file, printed as `model` says; `false` if it could not be read. -/
 def scanFile (dump model time : Bool) (path : String) : IO Bool := do
@@ -155,7 +153,7 @@ def scanFile (dump model time : Bool) (path : String) : IO Bool := do
       return false
     | .error .tooLarge => IO.eprintln $ errorLine path .tooLarge; return false
     | .ok s =>
-      let st ← if dump then (s.phase3 model dumpEvent).run' {} else pure (s.count model)
+      let st ← if dump then (s.phase3 model $ FiniteStream.Phase3.withLine s.bytes dumpEvent).run' {} else pure (s.count model)
       let ms? ← if time then some <$> ((· - t₀) <$> IO.monoMsNow) else pure none
       IO.println $ summaryLine path a.size st ms?
       for (line, offset, b) in st.undefined do IO.println $ behaviorLine line offset b

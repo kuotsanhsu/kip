@@ -3,7 +3,6 @@ import C17.Decidable
 import C17.Impl.ByteArray
 import C17.Impl.IntegerConstantLexer
 import C17.Impl.Iter
-import C17.Impl.Loc
 import C17.Impl.Scan.Collect
 import C17.Proof.Lines
 import C17.Proof.Scan

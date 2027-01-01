@@ -1,3 +1,4 @@
+import C17.Proof.Lines
 import Cli.Scan
 
 /-! # Examples: the command line of `c17scan`
@@ -52,3 +53,27 @@ def mkAction (mode : Mode) (files : Array String) (h : 0 < files.size := by deci
 #guard lexemeLine 1 7 5 .ppToken "\"a\"" == "1:7 5 pp-token \"\\\"a\\\"\""
 #guard behaviorLine 1 7 .quoteOther == "  1:7: Behavior.quoteOther (6.4p3)"
 #guard errorLine "b.c" (.malformed 0 3) == "b.c:0: invalid UTF-8 at byte 3"
+
+/-! ## The lines of a dump
+
+Proved for every lawful monad, which `IO` is, though core has no instance. -/
+
+instance {ε σ : Type} : LawfulMonad (EST ε σ) := .mk'
+  (id_map := fun x => funext fun s => by
+    change (match x s with | .ok a s => .ok a s | .error e s => .error e s) = x s
+    cases x s <;> rfl)
+  (pure_bind := fun _ _ => rfl)
+  (bind_assoc := fun x f g => funext fun s => by
+    change (match (match x s with | .ok a s => f a s | .error e s => .error e s) with
+        | .ok b s => g b s | .error e s => .error e s) =
+      match x s with
+      | .ok a s => (match f a s with | .ok b s => g b s | .error e s => .error e s)
+      | .error e s => .error e s
+    cases x s <;> rfl)
+
+/-- `--dump` prints each piece with the number of new-line bytes before it. -/
+theorem dump_line (s : Utf8.Source) (model : Bool) :
+    (s.phase3 model $ FiniteStream.Phase3.withLine s.bytes dumpEvent).run' {} =
+      s.phase3 model fun e => dumpEvent e.start.line e :=
+  have : LawfulMonad IO := inferInstanceAs (LawfulMonad (EST IO.Error IO.RealWorld))
+  s.phase3_withLine dumpEvent model
