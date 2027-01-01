@@ -28,56 +28,43 @@ open FiniteStream
 
 namespace countNewLines
 
-variable {a : ByteArray} {j k : USize}
-
 /-- A byte counts one more, while the count fits. -/
 theorem toNat_add_toUInt8 {n : UInt8} (h : n.toNat < 255) (b : Bool) : (n + b.toUInt8).toNat = n.toNat + b.toNat := by
   cases b <;> simp [UInt8.toNat_add, Bool.toUInt8] <;> omega
 
-/-- The bytes 10 among the `m` bytes of `a` from the `i`th on. -/
-abbrev tens (a : ByteArray) (i m : Nat) : Nat := ((a.data.toList.drop i).take m).count 10
+theorem foldl_eq : ∀ {l : List UInt8} {n : UInt8}, n.toNat + l.length < 256 →
+    (l.foldl (fun n b => n + (b == 10).toUInt8) n).toNat = n.toNat + l.count 10
+  | [], _, _ => rfl
+  | b :: l, n, h =>
+    have h : n.toNat + (l.length + 1) < 256 := h
+    have e := toNat_add_toUInt8 (n := n) (by omega) (b == 10)
+    have := (b == 10).toNat_le
+    calc (l.foldl _ (n + (b == 10).toUInt8)).toNat
+     _ = (n + (b == 10).toUInt8).toNat + l.count 10 := foldl_eq (by omega)
+     _ = n.toNat + (b :: l).count 10 := by
+      rw [e, List.count_cons, Nat.add_assoc, Nat.add_comm _ (l.count 10)]
+      cases b == 10 <;> rfl
 
-theorem tens_succ {i m : Nat} (h : i < a.size) :
-    tens a i (m + 1) = (a[i] == 10).toNat + tens a (i + 1) m := by
-  simp [tens, List.drop_eq_getElem_cons (l := a.data.toList) (i := i) (by simpa using h), List.count_cons, Nat.add_comm,
-    Bool.toNat, ByteArray.getElem_eq_getElem_data]
+open ByteArray (block)
 
-theorem tens_add (i m l : Nat) : tens a i (m + l) = tens a i m + tens a (i + m) l := by
-  simp [tens, List.take_add, List.count_append, List.drop_drop]
-
-theorem block_eq (hk : k ≤ a.usize) (i : USize) (n : UInt8) (h : n.toNat + (k.toNat - i.toNat) < 256) :
-    (block a hk i n).toNat = n.toNat + tens a i.toNat (k.toNat - i.toNat) := by
-  rw [block]
-  split
-  next hi =>
-    have hi' := USize.lt_iff_toNat_lt.mp hi
-    have hs := USize.toNat_succ_of_lt_usize hi
-    have hlt := ByteArray.lt_of_lt_usize $ USize.lt_of_lt_of_le hi hk
-    have e := toNat_add_toUInt8 (n := n) (by omega) (a.uget i hlt == 10)
-    have := (a.uget i hlt == 10).toNat_le
-    calc (block a hk (i + 1) _).toNat
-     _ = _ + tens a (i + 1).toNat (k.toNat - (i + 1).toNat) := block_eq hk _ _ (by omega)
-     _ = n.toNat + ((a[i.toNat] == 10).toNat + tens a (i.toNat + 1) (k.toNat - (i.toNat + 1))) := by
-      rw [e, hs, Nat.add_assoc]; rfl
-     _ = n.toNat + tens a i.toNat (k.toNat - (i.toNat + 1) + 1) := congrArg _ (tens_succ hlt).symm
-     _ = n.toNat + tens a i.toNat (k.toNat - i.toNat) := congrArg (_ + tens a _ ·) (by omega)
-  next hi => simp [tens, Nat.sub_eq_zero_of_le (Nat.le_of_not_lt $ hi ∘ USize.lt_iff_toNat_lt.mpr)]
-termination_by k.toNat - i.toNat
-decreasing_by omega
-
-theorem go_eq (hj : j ≤ a.usize) (i : USize) (n : Nat) : go a hj i n = n + tens a i.toNat (j.toNat - i.toNat) := by
+theorem go_eq {a : ByteArray} {j : USize} (hj : j ≤ a.usize) (i : USize) (n : Nat) :
+    go a hj i n = n + (a.block i.toNat j.toNat).count 10 := by
   rw [go]
   split
   next hi =>
-    match blockEnd i j hi with
+    match ByteArray.blockEnd i j hi with
     | ⟨k, hk⟩ =>
     have h₁ := USize.lt_iff_toNat_lt.mp hk.left
     have h₂ := USize.le_iff_toNat_le.mp hk.right.left
+    have hl : (a.block i.toNat k.toNat).length ≤ k.toNat - i.toNat := List.length_take_le ..
+    have e : a.block i.toNat j.toNat = a.block i.toNat k.toNat ++ a.block k.toNat j.toNat := by
+      rw [block, show j.toNat - i.toNat = (k.toNat - i.toNat) + (j.toNat - k.toNat) by omega,
+        List.take_add, List.drop_drop, show i.toNat + (k.toNat - i.toNat) = k.toNat by omega]
+      rfl
     show go a hj k _ = _
-    rw [go_eq hj, block_eq _ _ _ (by simpa using by omega), show j.toNat - i.toNat = (k.toNat - i.toNat) + (j.toNat - k.toNat) by omega,
-      tens_add, show i.toNat + (k.toNat - i.toNat) = k.toNat by omega]
-    simp [Nat.add_assoc]
-  next hi => simp [tens, Nat.sub_eq_zero_of_le (Nat.le_of_not_lt $ hi ∘ USize.lt_iff_toNat_lt.mpr)]
+    rw [go_eq hj, ByteArray.foldBlock_eq, foldl_eq (by simpa using by omega), e, List.count_append, Nat.add_assoc]
+    simp
+  next hi => simp [ByteArray.block_of_le (Nat.le_of_not_lt $ hi ∘ USize.lt_iff_toNat_lt.mpr)]
 termination_by j.toNat - i.toNat
 decreasing_by omega
 
@@ -93,7 +80,7 @@ theorem countNewLines_eq {a : ByteArray} (hs : a.size < USize.size) (i j : USize
   next h =>
     have h := USize.lt_iff_toNat_lt.mp (USize.not_le.mp h)
     rw [ByteArray.toNat_usize_of_lt hs] at h
-    rw [countNewLines.go_eq, ByteArray.toNat_usize_of_lt hs, countNewLines.tens, List.take_of_length_le (by simp),
+    rw [countNewLines.go_eq, ByteArray.toNat_usize_of_lt hs, ByteArray.block, List.take_of_length_le (by simp),
       List.take_of_length_le (by simp; omega)]
 
 /-- What a counter holds: the new-line bytes before its offset. -/

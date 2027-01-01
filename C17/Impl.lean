@@ -15,6 +15,7 @@ public import C17.Impl.Lexeme
 public import C17.Impl.Lexer
 public import C17.Impl.Loc
 public import C17.Impl.Model
+public import C17.Impl.Blocks
 public import C17.Impl.NewLines
 public import C17.Impl.Phases
 public import C17.Impl.Plain
