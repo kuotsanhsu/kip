@@ -73,24 +73,37 @@ theorem read_sChars : ∀ {w}, Plus SChar w → read .str w = .to .str
 /-! ### Identifiers and numbers -/
 
 /-- The states that have read an identifier. -/
+@[expose]
+public
 def isId : State → Bool | .id | .u | .u8 | .ul => true | _ => false
 
 /-- The states that have read a pp-number. -/
+@[expose]
+public
 def isNum : State → Bool | .num | .numE => true | _ => false
 
+public
+theorem isId_accept : ∀ q, isId q → accept q | .id, _ | .u, _ | .u8, _ | .ul, _ => rfl
+public
+theorem isNum_accept : ∀ q, isNum q → accept q | .num, _ | .numE, _ => rfl
+
 /-- From `q`, `w` leads to one of the states `P`. -/
+@[expose]
+public
 def Leads (P : State → Bool) (q : State) (w : List Char) : Prop := ∃ r, read q w = .to r ∧ P r
 
 variable {P : State → Bool}
 
 theorem Leads.one (h : step q c = .to r) (hr : P r) : Leads P q [c] := ⟨r, read_cons h rfl, hr⟩
 
+public
 theorem Leads.append : Leads P q u → (∀ r, P r → Leads P r v) → Leads P q (u ++ v)
   | ⟨_, hu, hr⟩, h => let ⟨r, hv, hr⟩ := h _ hr; ⟨r, read_trans hu hv, hr⟩
 
 theorem Leads.lang (h : ∀ q, P q → accept q) : Leads P q w → automaton.Lang (.to q) w
   | ⟨r, e, hr⟩ => show automaton.accepts (read q w) from e ▸ h r hr
 
+public
 theorem isId_step (hc : Nondigit c ∨ Digit c) : ∀ q, isId q → Leads isId q [c] :=
   have ne {d} (hd : ¬(Nondigit d ∨ Digit d)) : c ≠ d := fun e => hd (e ▸ hc)
   have h₁ : c ≠ '"' := ne (by decide)
@@ -102,9 +115,22 @@ theorem isId_step (hc : Nondigit c ∨ Digit c) : ∀ q, isId q → Leads isId q
     if h : c = '8' then Leads.one (ite_eq_left h) rfl
     else Leads.one (show ite _ _ _ = Step.to .id by simp [idRest, *]) rfl
 
+/-- Where an identifier stops. -/
+public
+theorem isId_stop (hc : ¬(Nondigit c ∨ Digit c)) (h₁ : c ≠ '"') (h₂ : c ≠ '\'') (h₃ : c ≠ '\\') :
+    ∀ q, isId q → step q c = .stop :=
+  have h : idRest c = .stop := (ite_eq_right hc).trans (ite_eq_right h₃)
+  have hul := (ite_eq_right h₁).trans $ (ite_eq_right h₂).trans h
+  fun
+  | .id, _ => h
+  | .u8, _ => (ite_eq_right h₁).trans h
+  | .ul, _ => hul
+  | .u, _ => (ite_eq_right fun e : c = '8' => hc $ .inr $ e ▸ by decide).trans hul
+
 theorem isId_ucn (h : UniversalCharacterName w) : ∀ q, isId q → Leads isId q w
   | .id, _ | .u, _ | .u8, _ | .ul, _ => ⟨.id, read_ucn rfl rfl rfl h, rfl⟩
 
+public
 theorem isId_identifier : ∀ {w}, Identifier w → Leads isId .start w
   | _, .nondigit _ (.inl ⟨c, h, rfl⟩) =>
     if h₁ : c = 'u' then Leads.one (ite_eq_left h₁) rfl
@@ -115,6 +141,7 @@ theorem isId_identifier : ∀ {w}, Identifier w → Leads isId .start w
   | _, .tail_nondigit _ _ h (.inr h') => Leads.append (isId_identifier h) (isId_ucn h')
   | _, .tail_digit _ _ h h' => Leads.append (isId_identifier h) (isId_step $ .inr h')
 
+public
 theorem isNum_step (hc : (Digit c ∨ c = '.') ∨ Nondigit c) : ∀ q, isNum q → Leads isNum q [c] :=
   have ⟨r, h, hr⟩ : ∃ r, numRest c = .to r ∧ isNum r :=
     if h₁ : Digit c ∨ c = '.' then ⟨.num, ite_eq_left h₁, rfl⟩
@@ -126,6 +153,17 @@ theorem isNum_step (hc : (Digit c ∨ c = '.') ∨ Nondigit c) : ∀ q, isNum q 
     if h' : Sign c then Leads.one (ite_eq_left h') rfl
     else Leads.one ((ite_eq_right h').trans h) hr
 
+/-- Where a pp-number stops. -/
+public
+theorem isNum_stop (hc : ¬(Nondigit c ∨ Digit c)) (h₁ : c ≠ '.') (h₂ : c ≠ '\\') (hs : ¬Sign c) :
+    ∀ q, isNum q → step q c = .stop :=
+  have h : numRest c = .stop :=
+    (ite_eq_right $ Or.rec (hc ∘ .inr) h₁).trans $ (ite_eq_right $ hc ∘ .inl ∘ ExponentChar.nondigit).trans $
+      (ite_eq_right $ hc ∘ .inl).trans $ ite_eq_right h₂
+  fun
+  | .num, _ => h
+  | .numE, _ => (ite_eq_right hs).trans h
+
 theorem isNum_ucn (h : UniversalCharacterName w) : ∀ q, isNum q → Leads isNum q w
   | .num, _ | .numE, _ => ⟨.num, read_ucn rfl rfl rfl h, rfl⟩
 
@@ -134,6 +172,7 @@ theorem isNum_sign (hc : ExponentChar c) (hd : Sign d) : ∀ q, isNum q → Lead
     have : step _ c = .to .numE := by obtain rfl | rfl | rfl | rfl := hc <;> rfl
     ⟨.num, read_cons this $ read_cons (ite_eq_left hd) rfl, rfl⟩
 
+public
 theorem isNum_number : ∀ {w}, PPNumber w → Leads isNum .start w
   | _, .digit d h =>
     have h₁ : d ≠ 'u' := CharClass.ne h
@@ -150,7 +189,7 @@ theorem isNum_number : ∀ {w}, PPNumber w → Leads isNum .start w
 /-- **The automaton reads every word.** -/
 public
 theorem complete : Word w → automaton.Lang (.to .start) w
-  | .inl h => (isId_identifier h).lang fun | .id, _ | .u, _ | .u8, _ | .ul, _ => rfl
+  | .inl h => (isId_identifier h).lang isId_accept
   | .inr $ .inr $ .inl $ .mk p s hs =>
     have hp : read .start (p ++ ['\'']) = .to .ch0 := match p with
       | none | some ⟨_, .inl rfl⟩ | some ⟨_, .inr $ .inl rfl⟩ | some ⟨_, .inr $ .inr rfl⟩ => rfl
@@ -162,7 +201,7 @@ theorem complete : Word w → automaton.Lang (.to .start) w
       | none => rfl
       | some ⟨_, hs⟩ => read_sChars hs
     done hp $ read_trans hs rfl
-  | .inr $ .inl h => (isNum_number h).lang fun | .num, _ | .numE, _ => rfl
+  | .inr $ .inl h => (isNum_number h).lang isNum_accept
   | .inr $ .inr $ .inr $ .inr h =>
     (show ∀ w ∈ punctuatorWords, automaton.accepts (read .start w) by decide +kernel) w (Punctuator.iff_mem.mp h)
 where

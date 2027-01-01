@@ -2,8 +2,8 @@ module
 
 /-! # Plain byte predicates, for the fast path
 
-The predicates that the readers of `C17.Impl.FastPath` run, and `Plain.all`, by which a fact is
-checked for all 256 bytes. The facts are in `Plain.Classes` and `Plain.Token`. -/
+The predicates that the readers of `C17.Impl.FastPath` run. What they say of characters is in
+`Plain.Classes`, and of the automaton of preprocessing tokens in `Plain.Token`. -/
 
 namespace Plain
 
@@ -85,6 +85,23 @@ def isPunctCont (b : UInt8) : Bool :=
   | 0x2E => true
   | _ => false
 
+/-- Where a punctuator of one byte may stop, other than `.` and `<`. -/
+@[expose, inline]
+public
+def punctStop (b : UInt8) : Bool := isPlain b && !isPunctCont b
+/-- Where `.` may stop: at neither a digit nor another `.`. -/
+@[expose, inline]
+public
+def dotStop (b : UInt8) : Bool := isPlain b && !isDigit b && b != 0x2E
+/-- Where `<` may stop: at none of `=`, `<`, `:` and `%`. -/
+@[expose, inline]
+public
+def ltStop (b : UInt8) : Bool := isPlain b && b != 0x3D && b != 0x3C && b != 0x3A && b != 0x25
+/-- Where `<<` may stop: not at `=`. -/
+@[expose, inline]
+public
+def ltLtStop (b : UInt8) : Bool := isPlain b && b != 0x3D
+
 /-- The bytes `a` of the punctuators `a=` that no punctuator continues. -/
 @[expose, inline]
 public
@@ -106,12 +123,6 @@ def isTwiceMax (a : UInt8) : Bool :=
 public
 def isPunct2Max (a b : UInt8) : Bool :=
   (b == 0x3D && isEqMax a) || (b == 0x3E && isGtMax a) || (a == b && isTwiceMax a)
-
-/-- Facts of each byte, checked for all 256: over a list, which the kernel evaluates in a third of the
-time that `∀ n : Fin 256` takes. -/
-public
-theorem all (P : UInt8 → Prop) [DecidablePred P] (h : (List.range 256).all fun n => P (.ofNat n)) (b : UInt8) : P b :=
-  UInt8.ofNat_toNat (x := b) ▸ of_decide_eq_true (List.all_eq_true.mp h _ (List.mem_range.mpr b.toNat_lt))
 
 /-- A byte known by its value is plain, if the value is. -/
 public

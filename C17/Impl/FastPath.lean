@@ -92,7 +92,7 @@ def elementK {α : Type} (header : Bool) (p : Phase2 s) (stop : FiniteStream.ele
         (fun hs => found .ident .ppToken (ofCursor d) (d.pos - c.pos).toNat $
           found_ppToken p hlt ha.left ha.right.left $ lexemeSpan p _ _
             (span_step_skip _ _ c hlt ha.left)
-            (run_munch Plain.ids c hlt ha hq Plain.ident Plain.ident_stop Plain.ids_accept hs))
+            (run_munch Token.isId c hlt ha hq Plain.ident Plain.ident_stop Token.isId_accept hs))
         (fun _ => model .identModel)
     -- A preprocessing number: a digit, then letters, digits, `_` and `.`, up to `numberStop`.
     else if ha : Plain.isDigit a then
@@ -102,7 +102,7 @@ def elementK {α : Type} (header : Bool) (p : Phase2 s) (stop : FiniteStream.ele
         (fun hs => found .number .ppToken (ofCursor d) (d.pos - c.pos).toNat $
           found_ppToken p hlt ha.left ha.right.left $ lexemeSpan p _ _
             (span_step_skip _ _ c hlt ha.left)
-            (run_munch Plain.nums c hlt ha hq Plain.number Plain.number_stop Plain.nums_accept hs))
+            (run_munch Token.isNum c hlt ha hq Plain.number Plain.number_stop Token.isNum_accept hs))
         (fun _ => model .numberModel)
     -- A string literal, to the next `"`.
     else if ha : a = 0x22 then
@@ -152,7 +152,7 @@ def elementK {α : Type} (header : Bool) (p : Phase2 s) (stop : FiniteStream.ele
       if h₁ : c₁.pos < s.usize then
         have h₁ := c₁.lt_of_lt_usize h₁
         let b := s.bytes.uget c₁.pos h₁
-        if hb : Plain.isPlain b && !Plain.isPunctCont b then
+        if hb : Plain.punctStop b then
           found .punct1 .ppToken (ofCursor c₁) 1 $
             found_ppToken p hlt ha.left ha.right.left $ lexemeSpan p _ _ ⟨_, hs, rfl⟩ $
               punct1_munch hs ha hq $ .inr ⟨h₁, hb⟩
@@ -204,7 +204,7 @@ def elementK {α : Type} (header : Bool) (p : Phase2 s) (stop : FiniteStream.ele
       have ⟨ha, hq⟩ := Plain.dot _ ha
       have hs := Span.step c hlt ha.left
       let c₁ := past c hlt ha.left
-      withStop c₁ (fun b => Plain.isPlain b && !Plain.isDigit b && b != 0x2E)
+      withStop c₁ Plain.dotStop
         (fun h => found .dot .ppToken (ofCursor c₁) 1 $
           found_ppToken p hlt ha.left ha.right.left $ lexemeSpan p _ _ ⟨_, hs, rfl⟩ $
             token_munch hs (Token.read_cons hq rfl) rfl (fun _ _ _ => ha.not_header) $
@@ -230,13 +230,13 @@ def elementK {α : Type} (header : Bool) (p : Phase2 s) (stop : FiniteStream.ele
           have ⟨hb, hq'⟩ := Plain.ltLt _ hb
           have hs := Span.step₂ c hlt hp h₁ hb
           let c₂ := past c₁ h₁ hb
-          withStop c₂ (fun b => Plain.isPlain b && b != 0x3D)
+          withStop c₂ Plain.ltLtStop
             (fun h => found .lt .ppToken (ofCursor c₂) 2 $
               found_ppToken (header := false) p hlt hp hne $ lexemeSpan p _ _ ⟨_, hs, rfl⟩ $
                 token_munch hs (Token.read_cons hq $ Token.read_cons hq' rfl) rfl nofun $
                   h.imp_right fun ⟨h, hb⟩ => ⟨h, Plain.ltLt_stop _ hb⟩)
             (fun _ => model .ltModel)
-        else if hb : Plain.isPlain b && b != 0x3D && b != 0x3C && b != 0x3A && b != 0x25 then
+        else if hb : Plain.ltStop b then
           found .lt .ppToken (ofCursor c₁) 1 $
             found_ppToken (header := false) p hlt hp hne $ lexemeSpan p _ _ ⟨_, hs, rfl⟩ $
               token_munch hs (Token.read_cons hq rfl) rfl nofun $ .inr ⟨h₁, Plain.lt_stop _ hb⟩

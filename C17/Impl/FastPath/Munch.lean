@@ -26,11 +26,11 @@ theorem space_munch (c : Utf8.Cursor s) :
   let ⟨w, hs, hw⟩ := skip_spec Plain.isSpace Plain.plain_of_space c
   have hw x (hx : x ∈ w) : WhiteSpace x :=
     let ⟨b, hb, e⟩ := hw x hx
-    e ▸ (Plain.space_iff b (Plain.plain_of_space b hb)).mp hb
+    e ▸ (Plain.space_iff b).mp hb
   munch_of_stop hs hw $
     h.imp_right fun ⟨hlt, hb⟩ => ⟨hlt, hb, fun _ hx => Bool.false_ne_true $
       (skip_stop Plain.isSpace Plain.plain_of_space c hlt).symm.trans $
-      (Plain.space_iff _ hb).mpr $ hx _ $ List.mem_append_right w $ .head _⟩
+      (Plain.space_iff _).mpr $ hx _ $ List.mem_append_right w $ .head _⟩
 
 /-! ### Preprocessing tokens
 
@@ -56,32 +56,37 @@ theorem done_munch (hs : Span c d w) (hw : Token.read .start w = .to .done)
     MaxMunch (PreprocessingToken header) (toList (ofCursor c)) (some (toList (ofCursor d))) :=
   hs.toList_eq ▸ .of_longest (.of_read hw rfl) fun c x => PreprocessingToken.stop hw rfl rfl (hh · c x)
 
-/-- The states `qs` read what `skip` skips, if each takes each of its bytes to one of them. -/
-theorem read_run {qs : List Token.State} {f : UInt8 → Bool}
-    (h : ∀ b, f b → ∀ q ∈ qs, ∃ r ∈ qs, Token.step q (Char.ofUInt8 b) = .to r) : ∀ {w : List Char} {q},
-    q ∈ qs → (∀ y ∈ w, ∃ b, f b ∧ y = Char.ofUInt8 b) → ∃ r ∈ qs, Token.read q w = .to r
-  | [], q, hq, _ => ⟨q, hq, rfl⟩
-  | _ :: _, _, hq, hw =>
+/-- States `P` read what `skip` skips, if each takes each of its bytes to one of them. -/
+theorem read_run {P : Token.State → Bool} {f : UInt8 → Bool}
+    (h : ∀ b, f b → ∀ q, P q → Token.Leads P q [Char.ofUInt8 b]) : ∀ {w : List Char} {q},
+    P q → (∀ y ∈ w, ∃ b, f b ∧ y = Char.ofUInt8 b) → Token.Leads P q w
+  | [], q, hq, _ => ⟨q, rfl, hq⟩
+  | y :: _, q, hq, hw =>
     let ⟨⟨b, hb, e⟩, hw⟩ := List.forall_mem_cons.mp hw
-    let ⟨_, hr, e'⟩ := h b hb _ hq
-    let ⟨r, hr, h⟩ := read_run h hr hw
-    ⟨r, hr, Token.read_cons (e ▸ e') h⟩
+    have : Token.Leads P q [y] := e ▸ h b hb q hq
+    this.append fun _ hr => read_run h hr hw
 
-/-- **A run of plain bytes is the longest token**: its first byte leads to one of the states `qs`,
-`skip f` keeps to them, and none takes a byte of `P` that `f` leaves. -/
-theorem run_munch (qs : List Token.State) {f P : UInt8 → Bool} {hf} (c : Utf8.Cursor s)
+/-- One state reads what `skip` skips, if each of its bytes keeps to it. -/
+theorem read_same {f : UInt8 → Bool} (h : ∀ b, f b → Token.step q (Char.ofUInt8 b) = .to q) : ∀ {w : List Char},
+    (∀ y ∈ w, ∃ b, f b ∧ y = Char.ofUInt8 b) → Token.read q w = .to q
+  | [], _ => rfl
+  | _ :: _, hw =>
+    let ⟨⟨b, hb, e⟩, hw⟩ := List.forall_mem_cons.mp hw
+    Token.read_cons (e ▸ h b hb) $ read_same h hw
+
+/-- **A run of plain bytes is the longest token**: its first byte leads to one of the states `P`,
+`skip f` keeps to them, and none takes a byte of `S` that `f` leaves. -/
+theorem run_munch (P : Token.State → Bool) {f S : UInt8 → Bool} {hf} (c : Utf8.Cursor s)
     (hlt : c.pos.toNat < s.bytes.size) (ha : Plain.Starts (byte c hlt))
-    (h₀ : ∃ q ∈ qs, Token.step .start (Char.ofUInt8 (byte c hlt)) = .to q)
-    (h : ∀ b, f b → ∀ q ∈ qs, ∃ r ∈ qs, Token.step q (Char.ofUInt8 b) = .to r)
-    (h' : ∀ b, P b → f b = false → Plain.isPlain b ∧ ∀ q ∈ qs, Token.step q (Char.ofUInt8 b) = .stop)
-    (hq : ∀ q ∈ qs, Token.accept q) :
+    (h₀ : Token.Leads P .start [Char.ofUInt8 (byte c hlt)])
+    (h : ∀ b, f b → ∀ q, P q → Token.Leads P q [Char.ofUInt8 b])
+    (h' : ∀ b, S b → f b = false → Plain.isPlain b ∧ ∀ q, P q → Token.step q (Char.ofUInt8 b) = .stop)
+    (hq : ∀ q, P q → Token.accept q) :
     let d := skip f hf (past c hlt ha.left)
-    Stop d (P ·) → MaxMunch (PreprocessingToken header) (toList (ofCursor c)) (some (toList (ofCursor d))) := fun hd =>
+    Stop d (S ·) → MaxMunch (PreprocessingToken header) (toList (ofCursor c)) (some (toList (ofCursor d))) := fun hd =>
   let ⟨_, hs, hw⟩ := skip_spec f hf (past c hlt ha.left)
-  let ⟨_, h₁, e₁⟩ := h₀
-  let ⟨r, hr, e⟩ := read_run h h₁ hw
-  have hs := (Span.step c hlt ha.left).trans hs
-  token_munch hs (Token.read_cons e₁ e) (hq r hr) (fun _ _ _ => ha.not_header) $
+  let ⟨r, e, hr⟩ := h₀.append fun _ hq => read_run h hq hw
+  token_munch ((Span.step c hlt ha.left).trans hs) e (hq r hr) (fun _ _ _ => ha.not_header) $
     hd.imp_right fun ⟨hd, hb⟩ => ⟨hd, (h' _ hb (skip_stop f hf _ hd)).imp_right (· r hr)⟩
 
 /-- **A literal of plain bytes is the longest token**, if the automaton reads it to `done`. -/
@@ -102,8 +107,7 @@ theorem string_read : ∀ {a e : UInt8}, a = 0x22 → e = 0x22 →
     let l := Char.ofUInt8 a :: (w ++ [Char.ofUInt8 e])
     Token.read .start l = .to .done ∧ ∀ c x, ¬HeaderName (l ++ c :: x)
   | _, _, rfl, rfl, hw =>
-    let ⟨_, .head _, h⟩ := read_run Plain.str (.head _) hw
-    ⟨Token.read_cons (r := .str) rfl $ Token.read_trans h rfl, fun _ _ => HeaderName.quote_stop⟩
+    ⟨Token.read_cons (r := .str) rfl $ Token.read_trans (read_same Plain.str hw) rfl, fun _ _ => HeaderName.quote_stop⟩
 
 theorem char_read : ∀ {a e : UInt8}, a = 0x27 → e = 0x27 →
     (∀ y ∈ w, ∃ b, Plain.isCChar b ∧ y = Char.ofUInt8 b) → w ≠ [] →
@@ -112,7 +116,7 @@ theorem char_read : ∀ {a e : UInt8}, a = 0x27 → e = 0x27 →
   | _, _, rfl, rfl, hw, hn => match w, hw, hn with
     | _ :: _, hw, _ =>
       let ⟨⟨b, hb, e⟩, hw⟩ := List.forall_mem_cons.mp hw
-      let ⟨_, .head _, h⟩ := read_run Plain.ch (.head _) hw
+      have h := read_same Plain.ch hw
       ⟨Token.read_cons (r := .ch0) rfl $ Token.read_cons (e ▸ Plain.ch0 b hb) $ Token.read_trans h rfl,
         fun _ _ => HeaderName.not_start (by decide) (by decide)⟩
 
@@ -121,11 +125,10 @@ end
 /-- A punctuator's first byte is the longest token, if none goes on with the byte after it. -/
 theorem punct1_munch {header} {c d : Utf8.Cursor s} {a : UInt8}
     (hs : Span c d [Char.ofUInt8 a]) (ha : Plain.Starts a)
-    (hq : ∃ q ∈ Plain.puncts, Token.step .start (Char.ofUInt8 a) = .to q)
-    (h : Stop d (fun b => Plain.isPlain b && !Plain.isPunctCont b)) :
+    (hq : Token.Leads Plain.isPunct1 .start [Char.ofUInt8 a]) (h : Stop d (Plain.punctStop ·)) :
     MaxMunch (PreprocessingToken header) (toList (ofCursor c)) (some (toList (ofCursor d))) :=
-  let ⟨q, hm, hq⟩ := hq
-  token_munch hs (Token.read_cons hq rfl) (Plain.puncts_accept q hm)
+  let ⟨q, hq, hm⟩ := hq
+  token_munch hs hq (Plain.isPunct1_accept q hm)
     (fun _ _ _ => ha.not_header) $ h.imp_right fun ⟨hd, hb⟩ => ⟨hd, (Plain.punct_stop _ hb).imp_right (· q hm)⟩
 
 /-! ### Line comments -/
