@@ -379,12 +379,15 @@ DIR, both builds side by side, and the functions whose size changed most. --only
 modules whose path contains TEXT. With --check, the specialized functions (_at_ or spec_ in their
 names) that make generic calls are listed, from the last DIR, and the exit status is 1 if there is
 one, else 0: a specialized copy that calls generic code is the regression to catch, while a
-module's own generic definitions are not run by the executable."
+module's own generic definitions are not run by the executable. --check also compiles each module
+that folds over blocks of bytes (`ByteArray.foldBlock`) again, and fails if the C compiler does not
+report the loop as vectorized: nothing in Lean can ask for that."
   init := {}
   opts := [
     .nat "top" "N" "how many functions to list (12)" ({ · with top := · }),
     .text "only" "TEXT" "only modules whose path contains TEXT" ({ · with only := · }),
-    .flag "check" "fail if a specialized function makes a generic call" ({ · with check := true })]
+    .flag "check" "fail if a specialized function makes a generic call, or a fold over bytes is not vectorized"
+      ({ · with check := true })]
   args := { value := "DIR", min := 1, max := some 2,
             help := "a Lake ir directory; a second one to compare with the first",
             add := fun a d => .ok { a with dirs := a.dirs.push d } }
@@ -432,7 +435,14 @@ def ir (a : IrArgs) : IO UInt32 := do
       (f.name.splitOn "_at_").length > 1 || (f.name.splitOn "spec_").length > 1
     let bad := fs.filter fun f => specialized f && f.generic > 0
     for f in bad do IO.println s!"generic calls: {f.generic} in {f.name} ({f.module})"
-    if bad.isEmpty then IO.println "check: no generic calls" else return 1
+    let folds := fs.filter fun f => specialized f && f.loops && (f.name.splitOn "foldBlock").length > 1
+    let dir := a.dirs.back?.getD ""
+    let scalar ← folds.filterM fun f => do
+      let lines ← vectorizedLines s!"{dir}/{f.module}.c"
+      return !lines.any fun n => f.line ≤ n && n < f.line + f.lines
+    for f in scalar do IO.println s!"not vectorized: {f.name} ({f.module})"
+    unless bad.isEmpty && scalar.isEmpty do return 1
+    IO.println s!"check: no generic calls, {folds.size} folds over bytes vectorized"
   return 0
 
 /-! ## `reads` -/

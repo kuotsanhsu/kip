@@ -23,6 +23,8 @@ def demangle (s : String) : String := (Lean.Name.demangle s).toString (escape :=
 structure CFun where
   module : String
   name : String
+  /-- Its first line in the file, from 1. -/
+  line : Nat
   lines : Nat
   /-- Constructors, closures and boxed `USize`, `UInt64` and `Float`: each a heap allocation. -/
   allocs : Nat
@@ -31,6 +33,8 @@ structure CFun where
   /-- Calls of a function lifted out of a lexer (`_elam_`) that was not specialized: generic
   code, passed the stream's instance as a record of functions. -/
   generic : Nat
+  /-- Whether it calls itself last, which Lean writes as a jump to its start. -/
+  loops : Bool
 
 /-- How often `sub` occurs in `s`. -/
 def occurrences (s sub : String) : Nat := (s.splitOn sub).length - 1
@@ -90,13 +94,14 @@ def cFunctions (module text : String) (prefixes : List String := fallbackPrefixe
       if let some mangled := stripped? then
         let calls := callees body
         out := out.push {
-          module, name := demangle mangled, lines := j - i
+          module, name := demangle mangled, line := i + 1, lines := j - i
           allocs := occurrences body "lean_alloc_ctor(" + occurrences body "lean_alloc_closure(" +
             occurrences body "lean_box_usize(" + occurrences body "lean_box_uint64(" +
             occurrences body "lean_box_float("
           closureCalls := occurrences body "lean_apply_"
           generic := (calls.filter fun c =>
-            (c.splitOn "_elam_").length > 1 && (c.splitOn "_at_").length == 1).length }
+            (c.splitOn "_elam_").length > 1 && (c.splitOn "_at_").length == 1).length
+          loops := occurrences body "goto _start;" > 0 }
       i := max j (i + 1)
     else i := i + 1
   return out
@@ -117,5 +122,16 @@ def irFunctions (dir : System.FilePath) : IO (Array CFun) := do
       let module := ((f.toString.drop (dir.toString.length + 1)).dropEnd 2).toString
       out := out ++ cFunctions module (← IO.FS.readFile f) prefixes
   return out
+
+/-- The lines of `file` at which the C compiler reports a loop that it vectorized, at the level that
+Lake asks for. -/
+def vectorizedLines (file : System.FilePath) : IO (Array Nat) := do
+  let out ← IO.Process.output {
+    cmd := "leanc", args := #["-O3", "-DNDEBUG", "-Rpass=loop-vectorize", "-c", "-o", "/dev/null", file.toString] }
+  if out.exitCode != 0 then throw $ IO.userError s!"leanc {file}: {out.stderr}"
+  return (out.stderr.splitOn "\n").toArray.filterMap fun l =>
+    match (l.splitOn "remark: vectorized loop") with
+    | pos :: _ :: _ => ((pos.splitOn ":").reverse.drop 2).head?.bind (·.toNat?)
+    | _ => none
 
 end Bench
