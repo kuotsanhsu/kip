@@ -9,8 +9,9 @@ relaxedAutoImplicit = false
 
 # The specification, the implementation and its proofs. Every file is a module, so an importer is
 # rebuilt only when what a file exports changes: not for its docstrings, line numbers or proofs. In
-# `C17.Impl`, a file `X.lean` holds definitions and what computes with them, and the files of `X/` what
-# is proved of them, so that code does not wait for proofs it does not use, nor proofs for each other.
+# `C17.Impl`, a file `X.lean` holds definitions and what computes with them, and the files of `X/`
+# what is proved of them, so that code does not wait for proofs it does not use, nor proofs for each
+# other.
 [[lean_lib]]
 name = "C17"
 roots = [
@@ -22,13 +23,19 @@ roots = [
   "C17.Data",
 ]
 globs = [
-  "C17.Spec", "C17.Spec.+",
+  "C17.Spec",
   "C17.Decidable", "C17.Decidable.+",
   "C17.Theory", "C17.Theory.+",
   "C17.Impl", "C17.Impl.+",
   "C17.Proof", "C17.Proof.+",
   "C17.Data.+",
 ]
+
+# The tools that make a page of the standard's text and serve it. Nothing imports them, and
+# `lake build` skips them: `lake build N2176`.
+[[lean_lib]]
+name = "N2176"
+roots = ["C17.Spec.ISO.N2176", "C17.Spec.ISO.Serve"]
 
 # The examples, checked by `lake test`. Nothing imports them, and `lake build` skips them. They are
 # not modules, so their `#guard`s can run the code they import.

@@ -21,7 +21,7 @@ FUZZ_MAX    ?= 4096
 
 ONLY_FLAG   := $(if $(ONLY),--only $(ONLY),)
 
-.PHONY: help build build-bench build-quirks build-all test test-outer clean \
+.PHONY: help build build-bench build-quirks build-n2176 build-all test test-outer clean \
         scan scan-dump scan-model scan-validate \
         bench-gen bench-list bench-profile bench-profile-check bench-reads \
         bench-wall bench-instr bench-dump bench-build bench-build-clean bench-shrink bench-fuzz \
@@ -33,7 +33,8 @@ help:
 	@echo "  make build                 Build default targets (C17, c17scan)"
 	@echo "  make build-bench           Build c17bench"
 	@echo "  make build-quirks          Build Quirks library"
-	@echo "  make build-all             Build C17, c17scan, c17bench, and Quirks"
+	@echo "  make build-n2176           Build the tools for the text of the standard"
+	@echo "  make build-all             Build all of the above"
 	@echo "  make test                  Run lake test (C17Examples)"
 	@echo "  make test-outer            Run outer-layer OS/errno/signal/concurrency tests"
 	@echo "  make clean                 Run lake clean"
@@ -77,7 +78,10 @@ build-bench:
 build-quirks:
 	$(LAKE) build Quirks
 
-build-all: build build-bench build-quirks
+build-n2176:
+	$(LAKE) build N2176
+
+build-all: build build-bench build-quirks build-n2176
 
 test:
 	$(LAKE) test
